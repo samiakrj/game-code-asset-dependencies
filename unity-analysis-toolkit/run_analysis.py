@@ -25,6 +25,7 @@ sys.path.insert(0, SCRIPT_DIR)
 
 from scripts.analyze_assets import run_analysis as run_asset_analysis
 from scripts.guid_analysis import run_analysis as run_guid_analysis
+from scripts.code_references import run_analysis as run_code_analysis
 
 
 def find_unity_project(path):
@@ -62,7 +63,7 @@ Examples:
     parser.add_argument(
         "--skip",
         nargs="*",
-        choices=["assets", "guid"],
+        choices=["assets", "guid", "code"],
         default=[],
         help="Skip specific analyses (e.g., --skip guid)",
     )
@@ -104,6 +105,14 @@ Examples:
         print("  Running GUID Analysis...")
         print(f"{'-' * 60}\n")
         run_guid_analysis(project_path, output_dir)
+        analyses_run += 1
+
+    # --- Code Reference Analysis ---
+    if "code" not in args.skip:
+        print(f"\n{'-' * 60}")
+        print("  Running Code Reference Analysis...")
+        print(f"{'-' * 60}\n")
+        run_code_analysis(project_path, output_dir)
         analyses_run += 1
 
     # Done

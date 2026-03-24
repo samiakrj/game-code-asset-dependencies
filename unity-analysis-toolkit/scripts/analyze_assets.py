@@ -3,19 +3,23 @@
 Unity Asset Analysis Module
 
 Walks a Unity project's Assets directory and produces a comprehensive report:
+- Project version detection
 - File counts by extension with category classification
 - Category summary with percentages
-- Special folder detection (Resources, StreamingAssets, Addressables)
+- Special folder detection (Resources, StreamingAssets, Addressables, AssetBundles)
 - Top-level subdirectory breakdown
 
+Outputs both markdown and JSON.
+
 Usage as standalone:
-    python analyze_assets.py <path-to-unity-project>
+    python analyze_assets.py <path-to-unity-project> [output-dir]
 
 Usage as module:
     from scripts.analyze_assets import run_analysis
     report = run_analysis("/path/to/unity/project")
 """
 
+import json
 import os
 import sys
 from collections import defaultdict
@@ -51,7 +55,18 @@ EXTENSION_CATEGORIES = {
     # Shaders
     ".shader": "Shaders", ".shadergraph": "Shaders", ".hlsl": "Shaders",
     ".cginc": "Shaders", ".shadersubgraph": "Shaders",
+    # Config/Data
+    ".json": "Config/Data", ".xml": "Config/Data",
+    ".txt": "Text/Data", ".bytes": "Binary/Data",
 }
+
+
+def _deterministic_walk(root):
+    """Walk directory tree in sorted order for reproducible output."""
+    for current_root, dirs, files in os.walk(root):
+        dirs[:] = sorted(dirs)
+        files = sorted(files)
+        yield current_root, dirs, files
 
 
 def get_category(ext):
@@ -59,21 +74,47 @@ def get_category(ext):
     return EXTENSION_CATEGORIES.get(ext.lower(), "Other")
 
 
+def read_project_version(project_path):
+    """Read Unity editor version from ProjectSettings/ProjectVersion.txt."""
+    version_file = os.path.join(project_path, "ProjectSettings", "ProjectVersion.txt")
+    if not os.path.isfile(version_file):
+        return {"exists": False, "editor_version": ""}
+
+    try:
+        with open(version_file, "r", encoding="utf-8", errors="ignore") as f:
+            content = f.read().strip()
+        for line in content.splitlines():
+            if line.strip().startswith("m_EditorVersion:"):
+                return {"exists": True, "editor_version": line.split(":", 1)[1].strip()}
+    except OSError:
+        pass
+    return {"exists": True, "editor_version": ""}
+
+
 def analyze_assets(assets_path):
     """Walk the Assets directory and collect file statistics.
 
     Returns:
-        dict with keys: extension_counts, category_counts, addressable_folders, total_files
+        dict with keys: extension_counts, category_counts, addressable_folders,
+                        assetbundle_folders, resources_folders, total_files
     """
     extension_counts = defaultdict(int)
     category_counts = defaultdict(int)
     addressable_folders = []
+    assetbundle_folders = []
+    resources_folders = []
     total_files = 0
 
-    for root, dirs, files in os.walk(assets_path):
+    for root, dirs, files in _deterministic_walk(assets_path):
         for d in dirs:
-            if "addressable" in d.lower():
-                addressable_folders.append(os.path.join(root, d))
+            d_lower = d.lower()
+            full = os.path.join(root, d)
+            if "addressable" in d_lower:
+                addressable_folders.append(full)
+            if "assetbundle" in d_lower:
+                assetbundle_folders.append(full)
+            if d_lower == "resources":
+                resources_folders.append(full)
 
         for filename in files:
             total_files += 1
@@ -89,6 +130,8 @@ def analyze_assets(assets_path):
         "extension_counts": dict(extension_counts),
         "category_counts": dict(category_counts),
         "addressable_folders": addressable_folders,
+        "assetbundle_folders": assetbundle_folders,
+        "resources_folders": resources_folders,
         "total_files": total_files,
     }
 
@@ -100,7 +143,8 @@ def check_special_folders(assets_path):
     for name in ("Resources", "StreamingAssets"):
         folder = os.path.join(assets_path, name)
         if os.path.isdir(folder):
-            count = sum(len(files) for _, _, files in os.walk(folder))
+            count = sum(1 for _, _, files in os.walk(folder)
+                        for f in files if not f.endswith(".meta"))
             specials[name] = {"exists": True, "file_count": count}
         else:
             specials[name] = {"exists": False, "file_count": 0}
@@ -122,6 +166,44 @@ def get_top_level_subdirs(assets_path):
     return subdirs
 
 
+def collect_data(project_path):
+    """Collect all analysis data as a structured dict (for JSON output).
+
+    Returns:
+        dict with all analysis data, or None if Assets/ not found.
+    """
+    assets_path = os.path.join(project_path, "Assets")
+    if not os.path.isdir(assets_path):
+        return None
+
+    project_name = os.path.basename(os.path.abspath(project_path))
+    version_info = read_project_version(project_path)
+    data = analyze_assets(assets_path)
+    specials = check_special_folders(assets_path)
+    subdirs = get_top_level_subdirs(assets_path)
+
+    return {
+        "project_name": project_name,
+        "project_path": os.path.abspath(project_path).replace("\\", "/"),
+        "generated": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "editor_version": version_info["editor_version"],
+        "total_files": data["total_files"],
+        "extension_counts": dict(sorted(data["extension_counts"].items(), key=lambda x: (-x[1], x[0]))),
+        "category_counts": dict(sorted(data["category_counts"].items(), key=lambda x: (-x[1], x[0]))),
+        "special_folders": {
+            name: {
+                "exists": info["exists"],
+                "file_count": info["file_count"],
+            }
+            for name, info in specials.items()
+        },
+        "addressable_folders": [os.path.relpath(f, assets_path).replace("\\", "/") for f in data["addressable_folders"]],
+        "assetbundle_folders": [os.path.relpath(f, assets_path).replace("\\", "/") for f in data["assetbundle_folders"]],
+        "resources_folders": [os.path.relpath(f, assets_path).replace("\\", "/") for f in data["resources_folders"]],
+        "top_level_subdirs": [{"name": n, "files": c} for n, c in subdirs],
+    }
+
+
 def generate_report(project_path):
     """Generate a full markdown report string for the given Unity project.
 
@@ -129,21 +211,20 @@ def generate_report(project_path):
         project_path: Path to the Unity project root (containing an Assets/ folder).
 
     Returns:
-        The markdown report as a string, or None if Assets/ not found.
+        Tuple of (markdown_string, data_dict), or (None, None) if Assets/ not found.
     """
-    assets_path = os.path.join(project_path, "Assets")
-    if not os.path.isdir(assets_path):
-        return None
+    data = collect_data(project_path)
+    if data is None:
+        return None, None
 
-    project_name = os.path.basename(os.path.abspath(project_path))
-    data = analyze_assets(assets_path)
-    specials = check_special_folders(assets_path)
-    subdirs = get_top_level_subdirs(assets_path)
+    assets_path = os.path.join(project_path, "Assets")
 
     lines = []
-    lines.append(f"# Asset Analysis Report: {project_name}")
-    lines.append(f"\n**Generated:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-    lines.append(f"**Project Path:** `{os.path.abspath(project_path)}`")
+    lines.append(f"# Asset Analysis Report: {data['project_name']}")
+    lines.append(f"\n**Generated:** {data['generated']}")
+    lines.append(f"**Project Path:** `{data['project_path']}`")
+    if data["editor_version"]:
+        lines.append(f"**Unity Version:** {data['editor_version']}")
     lines.append(f"**Total Files:** {data['total_files']}")
 
     # --- File counts by extension ---
@@ -151,8 +232,7 @@ def generate_report(project_path):
     lines.append("| Extension | Count | Percentage | Category |")
     lines.append("|-----------|------:|-----------:|----------|")
 
-    sorted_exts = sorted(data["extension_counts"].items(), key=lambda x: (-x[1], x[0]))
-    for ext, count in sorted_exts:
+    for ext, count in data["extension_counts"].items():
         pct = (count / data["total_files"] * 100) if data["total_files"] > 0 else 0
         cat = get_category(ext) if ext != "(no extension)" else "Other"
         lines.append(f"| {ext} | {count} | {pct:.1f}% | {cat} |")
@@ -162,55 +242,61 @@ def generate_report(project_path):
     lines.append("| Category | Total Files | Percentage |")
     lines.append("|----------|------------:|-----------:|")
 
-    sorted_cats = sorted(data["category_counts"].items(), key=lambda x: (-x[1], x[0]))
-    for cat, count in sorted_cats:
+    for cat, count in data["category_counts"].items():
         pct = (count / data["total_files"] * 100) if data["total_files"] > 0 else 0
         lines.append(f"| {cat} | {count} | {pct:.1f}% |")
 
     # --- Special folders ---
     lines.append("\n## Special Folders\n")
-    for name, info in specials.items():
+    for name, info in data["special_folders"].items():
         if info["exists"]:
-            lines.append(f"- **Assets/{name}/**: {info['file_count']} files")
+            lines.append(f"- **Assets/{name}/**: {info['file_count']} assets (non-meta)")
         else:
             lines.append(f"- **Assets/{name}/**: not found")
+
+    if data["resources_folders"]:
+        lines.append("\n### All Resources/ Folders\n")
+        for folder in data["resources_folders"]:
+            lines.append(f"- Assets/{folder}/")
 
     lines.append("\n### Addressables-related Folders\n")
     if data["addressable_folders"]:
         for folder in data["addressable_folders"]:
-            rel = os.path.relpath(folder, assets_path)
-            count = sum(len(files) for _, _, files in os.walk(folder))
-            lines.append(f"- **Assets/{rel}/**: {count} files")
+            full = os.path.join(assets_path, folder)
+            count = sum(len(files) for _, _, files in os.walk(full))
+            lines.append(f"- **Assets/{folder}/**: {count} files")
     else:
         lines.append("No Addressables-related folders found.")
 
-    addressable_data = os.path.join(assets_path, "AddressableAssetsData")
-    if os.path.isdir(addressable_data) and addressable_data not in data["addressable_folders"]:
-        count = sum(len(files) for _, _, files in os.walk(addressable_data))
-        lines.append(f"- **Assets/AddressableAssetsData/**: {count} files")
+    if data["assetbundle_folders"]:
+        lines.append("\n### AssetBundle-related Folders\n")
+        for folder in data["assetbundle_folders"]:
+            full = os.path.join(assets_path, folder)
+            count = sum(len(files) for _, _, files in os.walk(full))
+            lines.append(f"- **Assets/{folder}/**: {count} files")
 
     # --- Top-level subdirectories ---
     lines.append("\n## Top-Level Subdirectories\n")
     lines.append("| Directory | Files |")
     lines.append("|-----------|------:|")
-    for name, count in subdirs:
-        lines.append(f"| {name} | {count} |")
+    for entry in data["top_level_subdirs"]:
+        lines.append(f"| {entry['name']} | {entry['files']} |")
 
     lines.append("\n---\n*Report generated by Unity Analysis Toolkit*")
-    return "\n".join(lines)
+    return "\n".join(lines), data
 
 
 def run_analysis(project_path, output_dir=None):
-    """Run asset analysis and optionally write to a file.
+    """Run asset analysis and optionally write to files.
 
     Args:
         project_path: Path to the Unity project root.
-        output_dir: If provided, write the report to this directory.
+        output_dir: If provided, write reports to this directory.
 
     Returns:
         The report string.
     """
-    report = generate_report(project_path)
+    report, data = generate_report(project_path)
     if report is None:
         msg = f"Error: Assets directory not found at {os.path.join(project_path, 'Assets')}"
         print(msg)
@@ -220,10 +306,14 @@ def run_analysis(project_path, output_dir=None):
 
     if output_dir:
         os.makedirs(output_dir, exist_ok=True)
-        out_path = os.path.join(output_dir, "asset_analysis.md")
-        with open(out_path, "w", encoding="utf-8") as f:
+        md_path = os.path.join(output_dir, "asset_analysis.md")
+        json_path = os.path.join(output_dir, "asset_analysis.json")
+        with open(md_path, "w", encoding="utf-8") as f:
             f.write(report)
-        print(f"\nReport saved to: {out_path}")
+        with open(json_path, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+            f.write("\n")
+        print(f"\nReports saved to: {md_path}, {json_path}")
 
     return report
 
