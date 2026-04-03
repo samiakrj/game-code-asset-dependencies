@@ -1,0 +1,23 @@
+{
+  "name": "com.gamedev.asset-dependency-visualizer",
+  "version": "0.1.0",
+  "displayName": "Game Code Asset Dependencies",
+  "description": "Editor tool that scans all non-script assets in the project, extracts their dependencies (as GUIDs), and exports the results to a JSON file.",
+  "unity": "2021.3",
+  "unityRelease": "0f1",
+  "documentationUrl": "",
+  "changelogUrl": "",
+  "licensesUrl": "",
+  "dependencies": {},
+  "keywords": [
+    "dependencies",
+    "assets",
+    "visualization",
+    "graph"
+  ],
+  "author": {
+    "name": "Plazma",
+    "email": "",
+    "url": ""
+  }
+}
