@@ -64,7 +64,6 @@ namespace GameCodeAssetDependencies.Editor
                     if (string.IsNullOrEmpty(ext)) continue; // folder
                     if (ext == ".cs") continue;              // script
                     filteredGuids[filteredCount++] = guid;
-                    Debug.Log(path);
                 }
                 string[] finalGuids = new string[filteredCount];
                 System.Array.Copy(filteredGuids, finalGuids, filteredCount);
@@ -114,7 +113,10 @@ namespace GameCodeAssetDependencies.Editor
                 if (string.IsNullOrEmpty(guid)) continue;
                 string path = AssetDatabase.GUIDToAssetPath(guid);
                 string name = Path.GetFileName(path);
-                string type = AssetDatabase.GetMainAssetTypeAtPath(path).ToString();
+                var assetType = AssetDatabase.GetMainAssetTypeAtPath(path);
+                string fullType = assetType?.ToString() ?? "";
+                int dotIndex = fullType.LastIndexOf('.');
+                string type = dotIndex >= 0 ? fullType[(dotIndex + 1)..] : (fullType.Length > 0 ? fullType : "Unknown");
                 string[] dependencies = AssetDatabase.GetDependencies(path, false);
                 string[] cleanDependencies = new string[dependencies.Length];
 
