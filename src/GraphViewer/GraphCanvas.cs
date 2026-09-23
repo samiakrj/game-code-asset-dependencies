@@ -16,20 +16,20 @@ public sealed class GraphCanvas : System.Windows.Forms.Panel
     {
         _hint = new System.Windows.Forms.Label
         {
-            Text      = "Select an asset to view its dependency graph",
-            Dock      = System.Windows.Forms.DockStyle.Fill,
+            Text = "Select an asset to view its dependency graph",
+            Dock = System.Windows.Forms.DockStyle.Fill,
             TextAlign = System.Drawing.ContentAlignment.MiddleCenter,
             ForeColor = WinDraw.Color.FromArgb(120, 120, 130),
-            Font      = new WinDraw.Font("Segoe UI", 11f),
+            Font = new WinDraw.Font("Segoe UI", 11f),
             BackColor = WinDraw.Color.FromArgb(28, 28, 32),
         };
 
         _viewer = new GViewer
         {
-            Dock              = System.Windows.Forms.DockStyle.Fill,
+            Dock = System.Windows.Forms.DockStyle.Fill,
             NavigationVisible = false,
-            ToolBarIsVisible  = false,
-            Visible           = false,
+            ToolBarIsVisible = false,
+            Visible = false,
         };
 
         Controls.Add(_viewer);
@@ -50,9 +50,9 @@ public sealed class GraphCanvas : System.Windows.Forms.Panel
 
     private void ShowHint()
     {
-        _viewer.Graph   = null;
+        _viewer.Graph = null;
         _viewer.Visible = false;
-        _hint.Visible   = true;
+        _hint.Visible = true;
     }
 
     private void BuildSubgraph(string rootId)
@@ -60,16 +60,16 @@ public sealed class GraphCanvas : System.Windows.Forms.Panel
         // Subgraph = root + all transitive deps + full impact set
         var include = new HashSet<string> { rootId };
         foreach (var n in _geGraph!.GetTransitiveDependencies(rootId)) include.Add(n.Id);
-        foreach (var n in _geGraph!.GetImpactSet(rootId))              include.Add(n.Id);
+        foreach (var n in _geGraph!.GetImpactSet(rootId)) include.Add(n.Id);
 
-        var depIds       = _geGraph.GetDependencies(rootId).Select(n => n.Id).ToHashSet();
+        var depIds = _geGraph.GetDependencies(rootId).Select(n => n.Id).ToHashSet();
         var dependentIds = _geGraph.GetDependents(rootId).Select(n => n.Id).ToHashSet();
 
         var settings = new SugiyamaLayoutSettings
         {
-            NodeSeparation  = 20,
+            NodeSeparation = 20,
             LayerSeparation = 45,
-            AspectRatio     = (double)Height / Math.Max(Width, 1),
+            AspectRatio = (double)Height / Math.Max(Width, 1),
         };
 
         var msagl = new Graph();
@@ -78,35 +78,35 @@ public sealed class GraphCanvas : System.Windows.Forms.Panel
 
         foreach (var id in include)
         {
-            var src  = _geGraph.GetNode(id);
+            var src = _geGraph.GetNode(id);
             var node = msagl.AddNode(id);
-            node.LabelText      = $"{src.Name}\n{src.Type}";
-            node.Attr.Shape     = Shape.Box;
+            node.LabelText = $"{src.Name}\n{src.Type}";
+            node.Attr.Shape = Shape.Box;
             node.Label.FontSize = 9;
 
             if (id == rootId)
             {
-                node.Attr.FillColor  = new Color(45, 100, 195);
-                node.Attr.Color      = new Color(110, 175, 255);
-                node.Attr.LineWidth  = 2.5;
+                node.Attr.FillColor = new Color(45, 100, 195);
+                node.Attr.Color = new Color(110, 175, 255);
+                node.Attr.LineWidth = 2.5;
                 node.Label.FontColor = new Color(255, 255, 255);
             }
             else if (depIds.Contains(id))
             {
-                node.Attr.FillColor  = new Color(30, 100, 60);
-                node.Attr.Color      = new Color(70, 200, 110);
+                node.Attr.FillColor = new Color(30, 100, 60);
+                node.Attr.Color = new Color(70, 200, 110);
                 node.Label.FontColor = new Color(255, 255, 255);
             }
             else if (dependentIds.Contains(id))
             {
-                node.Attr.FillColor  = new Color(110, 45, 35);
-                node.Attr.Color      = new Color(210, 90, 70);
+                node.Attr.FillColor = new Color(110, 45, 35);
+                node.Attr.Color = new Color(210, 90, 70);
                 node.Label.FontColor = new Color(255, 255, 255);
             }
             else
             {
-                node.Attr.FillColor  = new Color(50, 50, 60);
-                node.Attr.Color      = new Color(90, 90, 105);
+                node.Attr.FillColor = new Color(50, 50, 60);
+                node.Attr.Color = new Color(90, 90, 105);
                 node.Label.FontColor = new Color(200, 200, 200);
             }
         }
@@ -117,16 +117,16 @@ public sealed class GraphCanvas : System.Windows.Forms.Panel
             foreach (var depId in src.Dependencies)
             {
                 if (!include.Contains(depId)) continue;
-                bool lit  = id == rootId || depId == rootId;
-                var edge  = msagl.AddEdge(id, depId);
-                edge.Attr.Color     = lit ? new Color(100, 180, 255) : new Color(100, 100, 115);
+                bool lit = id == rootId || depId == rootId;
+                var edge = msagl.AddEdge(id, depId);
+                edge.Attr.Color = lit ? new Color(100, 180, 255) : new Color(100, 100, 115);
                 edge.Attr.LineWidth = lit ? 2 : 1;
             }
         }
 
-        _hint.Visible   = false;
+        _hint.Visible = false;
         _viewer.Visible = true;
-        _viewer.Graph   = msagl;
-        _viewer.ZoomF   = 1.0;
+        _viewer.Graph = msagl;
+        _viewer.ZoomF = 1.0;
     }
 }
