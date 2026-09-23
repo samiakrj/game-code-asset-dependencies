@@ -1,9 +1,7 @@
 {
   "name": "GameCodeAssetDependencies.Editor",
   "rootNamespace": "GameCodeAssetDependencies.Editor",
-  "references": [
-    "GUID:GameCodeAssetDependencies"
-  ],
+  "references": [],
   "includePlatforms": [
     "Editor"
   ],
