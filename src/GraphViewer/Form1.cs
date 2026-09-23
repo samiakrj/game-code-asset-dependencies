@@ -61,10 +61,10 @@ public partial class Form1 : Form
             $"Type:  {node.Type}";
 
         _canvas.SetSelected(node.Id);
-        Populate(_listDeps,       _graph.GetDependencies(node.Id));
+        Populate(_listDeps, _graph.GetDependencies(node.Id));
         Populate(_listDependents, _graph.GetDependents(node.Id));
         Populate(_listTransitive, _graph.GetTransitiveDependencies(node.Id));
-        Populate(_listImpact,     _graph.GetImpactSet(node.Id));
+        Populate(_listImpact, _graph.GetImpactSet(node.Id));
     }
 
     private static void Populate(ListBox lb, IEnumerable<GE.GraphNode> nodes)

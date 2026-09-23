@@ -1,0 +1,46 @@
+# .NET
+**/bin/
+**/obj/
+TestResults/
+*.user
+*.suo
+*.trx
+*.coverage
+*.coverage.xml
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Unity-generated files inside the package or local smoke-test project
+unity/**/Library/
+unity/**/Temp/
+unity/**/Obj/
+unity/**/Build/
+unity/**/Builds/
+unity/**/Logs/
+unity/**/UserSettings/
+unity/**/MemoryCaptures/
+_UnityBuildCheck/
+
+# Local scan and report output
+/Data/
+/reports/
+/scan_output*.json
+tools/unity-analysis-toolkit/output/*
+!tools/unity-analysis-toolkit/output/.gitkeep
+docs/presentation/
+
+# Local environments and editor files
+.dotnet/
+.freebuff/
+.vs/
+.idea/
+.vscode/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini

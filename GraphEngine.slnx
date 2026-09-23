@@ -1,3 +1,9 @@
 <Solution>
-  <Project Path="GraphEngine/GraphEngine.csproj" />
+  <Folder Name="/src/">
+    <Project Path="src/GraphEngine/GraphEngine.csproj" />
+    <Project Path="src/GraphViewer/GraphViewer.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/GraphEngine.Tests/GraphEngine.Tests.csproj" />
+  </Folder>
 </Solution>
