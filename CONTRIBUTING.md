@@ -6,7 +6,7 @@ follow the style of the surrounding code.
 ## Start a branch
 
 ```sh
-git switch develop
+git switch main
 git pull
 git switch -c feat/short-description
 ```
@@ -28,5 +28,5 @@ Push the branch to your fork or project branch:
 git push -u origin feat/short-description
 ```
 
-Open a GitHub Pull Request targeting `develop` and get a review before
+Open a GitHub Pull Request targeting `main` and get a review before
 merging.
