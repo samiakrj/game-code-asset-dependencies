@@ -1,6 +1,6 @@
 # Contributing
 
-Use a short-lived branch created from `develop`. Keep the change focused and
+Use a short-lived branch created from `main`. Keep the change focused and
 follow the style of the surrounding code.
 
 ## Start a branch
