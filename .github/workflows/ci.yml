@@ -19,5 +19,5 @@ jobs:
           python-version: "3.13"
       - run: dotnet restore GraphEngine.slnx
       - run: dotnet build GraphEngine.slnx --no-restore
-      - run: dotnet test GraphEngine.slnx --no-build
+      - run: dotnet test --solution GraphEngine.slnx --no-build
       - run: python -m unittest discover -s tools/unity-analysis-toolkit/tests
