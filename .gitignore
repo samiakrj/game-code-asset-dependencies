@@ -29,6 +29,7 @@ _UnityBuildCheck/
 /Data/
 /reports/
 /scan_output*.json
+/code-graph.json
 tools/unity-analysis-toolkit/output/*
 !tools/unity-analysis-toolkit/output/.gitkeep
 docs/presentation/

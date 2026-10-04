@@ -1,0 +1,136 @@
+using System.Collections.Immutable;
+using System.Reflection;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Text;
+
+namespace CodeGraphExtractor;
+
+internal static class UnitySourceGeneratorRunner
+{
+    internal static CSharpCompilation RunUnitySourceGenerators(
+        CSharpCompilation compilation,
+        IReadOnlyList<string> analyzerDllPaths,
+        IReadOnlyList<string> additionalFilePaths,
+        string? analyzerConfigPath,
+        CancellationToken cancellationToken)
+    {
+        if (analyzerDllPaths.Count == 0) return compilation;
+
+        using var assemblyLoader = new ProjectAnalyzerAssemblyLoader();
+        var sourceGenerators = new List<ISourceGenerator>();
+        foreach (var analyzerDllPath in analyzerDllPaths)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!File.Exists(analyzerDllPath))
+                throw new FileNotFoundException("Unity analyzer DLL is missing. Export the manifest again.",
+                    analyzerDllPath);
+            assemblyLoader.AddDependencyLocation(analyzerDllPath);
+            var analyzerReference = new AnalyzerFileReference(analyzerDllPath, assemblyLoader);
+            var loadFailures = new List<string>();
+            analyzerReference.AnalyzerLoadFailed += (_, failure) => loadFailures.Add(failure.Message);
+            sourceGenerators.AddRange(analyzerReference.GetGenerators(LanguageNames.CSharp));
+            if (loadFailures.Count != 0)
+                throw new InvalidOperationException(
+                    $"Could not load Unity analyzer DLL '{analyzerDllPath}': {string.Join("; ", loadFailures)}");
+        }
+        if (sourceGenerators.Count == 0) return compilation;
+
+        var additionalTexts = additionalFilePaths.Select(path =>
+        {
+            if (!File.Exists(path))
+                throw new FileNotFoundException("Unity analyzer additional file is missing. Export again.", path);
+            return (AdditionalText)new FileAdditionalText(path);
+        }).ToArray();
+        var analyzerConfigOptionsProvider = CreateAnalyzerConfigOptionsProvider(analyzerConfigPath);
+        var cSharpParseOptions = compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions
+            ?? CSharpParseOptions.Default;
+        var sourceGeneratorDriver = CSharpGeneratorDriver.Create(
+            sourceGenerators, additionalTexts, cSharpParseOptions, analyzerConfigOptionsProvider);
+        sourceGeneratorDriver.RunGeneratorsAndUpdateCompilation(
+            compilation, out var updatedCompilation, out var sourceGeneratorDiagnostics, cancellationToken);
+        var sourceGeneratorErrors = sourceGeneratorDiagnostics
+            .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
+            .Take(10).ToArray();
+        if (sourceGeneratorErrors.Length != 0)
+            throw new InvalidOperationException($"Unity source generators failed for '{compilation.AssemblyName}':"
+                + Environment.NewLine + string.Join(Environment.NewLine,
+                    sourceGeneratorErrors.Select(error => error.ToString())));
+        return (CSharpCompilation)updatedCompilation;
+    }
+
+    private static AnalyzerConfigOptionsProvider? CreateAnalyzerConfigOptionsProvider(string? analyzerConfigPath)
+    {
+        if (string.IsNullOrWhiteSpace(analyzerConfigPath)) return null;
+        if (!File.Exists(analyzerConfigPath))
+            throw new FileNotFoundException("Unity analyzer config is missing. Export the manifest again.",
+                analyzerConfigPath);
+        var analyzerConfig = AnalyzerConfig.Parse(File.ReadAllText(analyzerConfigPath), analyzerConfigPath);
+        return new ProjectAnalyzerConfigOptionsProvider(AnalyzerConfigSet.Create(new[] { analyzerConfig }));
+    }
+
+    private sealed class FileAdditionalText(string additionalFilePath) : AdditionalText
+    {
+        public override string Path => additionalFilePath;
+        public override SourceText GetText(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return SourceText.From(File.ReadAllText(additionalFilePath));
+        }
+    }
+
+    private sealed class ProjectAnalyzerConfigOptionsProvider(AnalyzerConfigSet configSet)
+        : AnalyzerConfigOptionsProvider
+    {
+        public override AnalyzerConfigOptions GlobalOptions =>
+            new ProjectAnalyzerConfigOptions(configSet.GlobalConfigOptions.AnalyzerOptions);
+
+        public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) =>
+            GetOptionsForPath(tree.FilePath);
+
+        public override AnalyzerConfigOptions GetOptions(AdditionalText text) =>
+            GetOptionsForPath(text.Path);
+
+        private AnalyzerConfigOptions GetOptionsForPath(string path) =>
+            new ProjectAnalyzerConfigOptions(configSet.GetOptionsForSourcePath(path).AnalyzerOptions);
+    }
+
+    private sealed class ProjectAnalyzerConfigOptions(ImmutableDictionary<string, string> analyzerOptions)
+        : AnalyzerConfigOptions
+    {
+        public override bool TryGetValue(string key, out string value) =>
+            analyzerOptions.TryGetValue(key, out value!);
+    }
+
+    private sealed class ProjectAnalyzerAssemblyLoader : IAnalyzerAssemblyLoader, IDisposable
+    {
+        private readonly Dictionary<string, string> analyzerDependencyPaths =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        public ProjectAnalyzerAssemblyLoader() =>
+            AppDomain.CurrentDomain.AssemblyResolve += ResolveDependency;
+
+        public void AddDependencyLocation(string fullPath)
+        {
+            foreach (var dependencyPath in Directory.GetFiles(Path.GetDirectoryName(fullPath)!, "*.dll"))
+                analyzerDependencyPaths.TryAdd(Path.GetFileNameWithoutExtension(dependencyPath), dependencyPath);
+        }
+
+        public Assembly LoadFromPath(string fullPath)
+        {
+            return Assembly.LoadFrom(fullPath);
+        }
+
+        public void Dispose() => AppDomain.CurrentDomain.AssemblyResolve -= ResolveDependency;
+
+        private Assembly? ResolveDependency(object? sender, ResolveEventArgs args)
+        {
+            var assemblyName = new AssemblyName(args.Name).Name;
+            return assemblyName is not null
+                && analyzerDependencyPaths.TryGetValue(assemblyName, out var dependencyPath)
+                ? Assembly.LoadFrom(dependencyPath)
+                : null;
+        }
+    }
+}

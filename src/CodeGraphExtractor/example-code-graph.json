@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "nodes": [
+    {
+      "id": "UnityAssembly:Assembly-CSharp::T:Game.Inventory",
+      "name": "Inventory",
+      "qualifiedName": "global::Game.Inventory",
+      "kind": "Class",
+      "declarations": [
+        {
+          "filePath": "Assets/Inventory.cs",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "UnityAssembly:Assembly-CSharp::T:Game.Player",
+      "name": "Player",
+      "qualifiedName": "global::Game.Player",
+      "kind": "Class",
+      "declarations": [
+        {
+          "filePath": "Assets/Player.Combat.cs",
+          "line": 1
+        },
+        {
+          "filePath": "Assets/Player.Core.cs",
+          "line": 1
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "sourceNodeId": "UnityAssembly:Assembly-CSharp::T:Game.Player",
+      "targetNodeId": "UnityAssembly:Assembly-CSharp::T:Game.Inventory",
+      "relationship": "ReferencesType"
+    }
+  ],
+  "fileEdges": [
+    {
+      "sourceFilePath": "Assets/Player.Combat.cs",
+      "targetFilePath": "Assets/Inventory.cs",
+      "relationship": "ReferencesType"
+    }
+  ]
+}
