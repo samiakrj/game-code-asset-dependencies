@@ -4,25 +4,29 @@ This project scans Unity asset references and exports them as JSON. A .NET graph
 engine loads the scan and supports dependency, dependent, impact-set, and cycle
 queries; a Windows viewer displays the graph. A separate Python toolkit creates
 asset, GUID, and pattern-based C# reference reports. The Python reports are not
-merged into the .NET graph, and no Roslyn code graph is implemented.
+merged into the .NET graph. The Roslyn code graph extractor is documented in
+[CodeGraphExtractor](src/CodeGraphExtractor/README.md).
 
 ## Architecture
 
 ```text
 Unity project ── Unity scanner ──> scan_output.json ──> GraphEngine ──> GraphViewer (Windows)
-      └──────── Python analysis toolkit ──────────────> Markdown and JSON reports
+      ├──────── Python analysis toolkit ──────────────> Markdown and JSON reports
+      └──────── Editor manifest ──> Roslyn extractor ──> code-graph.json
 ```
 
 - `GraphEngine` loads Unity scan JSON and provides direct and transitive
   dependency queries, dependent queries, impact sets, and cycle detection.
 - The Unity Editor package records direct asset-to-asset references by GUID.
 - The Python toolkit analyzes project files independently of the Unity Editor.
+- The code graph JSON is an extractor output for a future merge; GraphEngine and
+  GraphViewer do not load it yet.
 
 ## Prerequisites
 
 - .NET 10 SDK
 - Python 3.10 or later (standard library only)
-- Unity 2021.3 or later to use the Editor scanner
+- Unity 2022.3 or later to use the Editor package
 - Windows to run the WinForms viewer
 
 ## Setup and build
@@ -35,7 +39,7 @@ dotnet build GraphEngine.slnx
 ## Tests
 
 ```sh
-dotnet test GraphEngine.slnx
+dotnet test --solution GraphEngine.slnx
 python -m unittest discover -s tools/unity-analysis-toolkit/tests
 ```
 
