@@ -1,4 +1,4 @@
-namespace AssetGraphEngine;
+namespace GraphEngine.Asset;
 
 using System.Text.Json.Serialization;
 

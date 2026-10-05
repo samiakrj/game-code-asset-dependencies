@@ -1,6 +1,6 @@
 namespace GraphViewer;
 
-using GE = AssetGraphEngine;
+using GE = GraphEngine.Asset;
 
 public partial class Form1 : Form
 {
