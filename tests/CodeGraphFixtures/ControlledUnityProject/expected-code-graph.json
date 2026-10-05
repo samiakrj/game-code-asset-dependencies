@@ -1,0 +1,30 @@
+{
+  "nodes": [
+    {
+      "qualifiedName": "global::CodeGraphFixture.Consumer",
+      "kind": "Class"
+    },
+    {
+      "qualifiedName": "global::CodeGraphFixture.Dependency",
+      "kind": "Class"
+    },
+    {
+      "qualifiedName": "global::CodeGraphFixture.Unrelated",
+      "kind": "Class"
+    }
+  ],
+  "edges": [
+    {
+      "source": "global::CodeGraphFixture.Consumer",
+      "target": "global::CodeGraphFixture.Dependency",
+      "relationship": "ReferencesType"
+    }
+  ],
+  "fileEdges": [
+    {
+      "sourceFile": "Assets/Consumer.cs",
+      "targetFile": "Assets/Dependency.cs",
+      "relationship": "ReferencesType"
+    }
+  ]
+}
