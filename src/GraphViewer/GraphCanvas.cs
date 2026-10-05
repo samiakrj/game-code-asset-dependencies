@@ -4,7 +4,7 @@ using WinDraw = System.Drawing;
 using Microsoft.Msagl.Drawing;
 using Microsoft.Msagl.GraphViewerGdi;
 using Microsoft.Msagl.Layout.Layered;
-using GE = AssetGraphEngine;
+using GE = GraphEngine.Asset;
 
 public sealed class GraphCanvas : System.Windows.Forms.Panel
 {

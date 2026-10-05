@@ -1,4 +1,4 @@
-namespace AssetGraphEngine;
+namespace GraphEngine.Asset;
 
 public class CycleDetector
 {

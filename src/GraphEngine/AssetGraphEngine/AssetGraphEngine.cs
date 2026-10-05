@@ -1,4 +1,4 @@
-namespace AssetGraphEngine;
+namespace GraphEngine.Asset;
 
 using System.Text.Json;
 using System.Threading.Channels;
@@ -47,7 +47,7 @@ public class AssetGraphEngine
             foreach (var dep in asset.Dependencies)
             {   
                 //Stops building if any node can not be connected 
-                if (!_graph.AddEdge(asset.Guid, dep))
+                if (!newGraph.AddEdge(asset.Guid, dep))
                     return false;
             }
         }
@@ -120,7 +120,7 @@ public class AssetGraph
     //Opposite of GetTransitiveDependencies, checks which assets are dependent of our asset
     public IEnumerable<AssetNode> GetImpactSet(string id)
     {   
-        return TraverseSet(id, _nodes[id].Dependencies, TraversalDirection.Dependents);
+        return TraverseSet(id, _nodes[id].Dependents, TraversalDirection.Dependents);
     }
 
     //Direction of set traversal

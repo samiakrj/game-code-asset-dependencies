@@ -1,4 +1,4 @@
-namespace AssetGraphEngine;
+namespace GraphEngine.Asset;
 
 //Representation of an asset as a node
 public class AssetNode
