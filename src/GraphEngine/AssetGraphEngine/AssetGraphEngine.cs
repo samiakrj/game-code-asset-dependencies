@@ -1,7 +1,6 @@
 namespace GraphEngine.Asset;
 
 using System.Text.Json;
-using System.Threading.Channels;
 
 public class AssetGraphEngine
 {
@@ -41,6 +40,7 @@ public class AssetGraphEngine
                 return false; //COME BACK, give error output at frontend
             }
         }
+        
         //Connect all created Nodes
         foreach (var asset in list.items)
         {
@@ -117,7 +117,7 @@ public class AssetGraph
         return TraverseSet(id, _nodes[id].Dependencies, TraversalDirection.Dependencies);
     }
 
-    //Opposite of GetTransitiveDependencies, checks which assets are dependent of our asset
+    //Opposite of GetTransitiveDependencies, checks which assets are dependent/affected by our asset
     public IEnumerable<AssetNode> GetImpactSet(string id)
     {   
         return TraverseSet(id, _nodes[id].Dependents, TraversalDirection.Dependents);
@@ -131,11 +131,11 @@ public class AssetGraph
     }
 
     //Traverses the graph in the specified direction.
-    private IEnumerable<AssetNode> TraverseSet(string rootId, IEnumerable<string> startingId, TraversalDirection direction)
+    private IEnumerable<AssetNode> TraverseSet(string rootId, IEnumerable<string> startingIds, TraversalDirection direction)
     {   
         //Uses BFS with queue and already explored nodes
         var visited = new HashSet<string> {rootId}; //Keeps track of rootId for cycle detection
-        var queue = new Queue<string>(startingId);
+        var queue = new Queue<string>(startingIds);
         while (queue.Count > 0)
         {
             var current = queue.Dequeue();
