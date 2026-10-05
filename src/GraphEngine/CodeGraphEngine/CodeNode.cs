@@ -1,7 +1,7 @@
 namespace GraphEngine.Code;
 
 //Representation of an methode or call as a node
-public class CodeNode
+public class CodeNode : IGraphNode
 {
     public string Id { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;

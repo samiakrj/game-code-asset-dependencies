@@ -53,7 +53,7 @@ public class AssetGraphEngine
         }
 
         //Runs cycle detector
-        var cycleDetector = new CycleDetector(newGraph);
+        var cycleDetector = new CycleDetector<AssetNode>(newGraph);
         cycleDetector.DetectCycles();
 
         _graph = newGraph; //Replace current graph with new one
@@ -62,7 +62,7 @@ public class AssetGraphEngine
 
 }
 
-public class AssetGraph
+public class AssetGraph : IGraph<AssetNode>
 {
     private readonly Dictionary<string, AssetNode> _nodes;
     public AssetGraph()

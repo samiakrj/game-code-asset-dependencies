@@ -1,7 +1,7 @@
 namespace GraphEngine.Asset;
 
 //Representation of an asset as a node
-public class AssetNode
+public class AssetNode : IGraphNode
 {
     public string Id { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
