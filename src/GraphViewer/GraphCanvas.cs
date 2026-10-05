@@ -10,7 +10,7 @@ public sealed class GraphCanvas : System.Windows.Forms.Panel
 {
     private readonly GViewer _viewer;
     private readonly System.Windows.Forms.Label _hint;
-    private GE.Graph? _geGraph;
+    private GE.AssetGraph? _geGraph;
 
     public GraphCanvas()
     {
@@ -36,7 +36,7 @@ public sealed class GraphCanvas : System.Windows.Forms.Panel
         Controls.Add(_hint);
     }
 
-    public void SetGraph(GE.Graph graph)
+    public void SetGraph(GE.AssetGraph graph)
     {
         _geGraph = graph;
         ShowHint();

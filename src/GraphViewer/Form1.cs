@@ -4,7 +4,7 @@ using GE = AssetGraphEngine;
 
 public partial class Form1 : Form
 {
-    private GE.Graph? _graph;
+    private GE.AssetGraph? _graph;
 
     public Form1()
     {
