@@ -61,12 +61,16 @@ public class CodeGraphEngine
                 return false;
         }
 
+        //Runs cycle detector
+        var cycleDetector = new CycleDetector<CodeNode>(newGraph);
+        cycleDetector.DetectCycles();
+
         _graph = newGraph;
         return true; //COME BACK (ADD VALIDATE)
     }
 }
 
-public class CodeGraph
+public class CodeGraph : IGraph<CodeNode>
 {    
     private readonly Dictionary<string, CodeNode> _nodes = [];
     private readonly List<CodeEdge> _edges = [];

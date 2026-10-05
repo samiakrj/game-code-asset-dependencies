@@ -1,16 +1,14 @@
-namespace GraphEngine.Asset;
+namespace GraphEngine;
 
-public class CycleDetector
+public class CycleDetector<TNode> where TNode : IGraphNode
 {
-    private readonly AssetGraph _graph;
-    private HashSet<AssetNode> _visited; //Nodes already explored
-    private HashSet<AssetNode> _visiting; //Nodes currently exploring
+    private readonly IGraph<TNode> _graph;
+    private readonly HashSet<TNode> _visited = []; //Nodes already explored
+    private readonly HashSet<TNode> _visiting = []; //Nodes currently exploring
 
-    public CycleDetector(AssetGraph graph)
+    public CycleDetector(IGraph<TNode> graph)
     {
         _graph = graph;
-        _visited = new HashSet<AssetNode>();
-        _visiting = new HashSet<AssetNode>(); 
     }
 
     //Checks if there are any cycles. Returns false if no cylce is found.
@@ -18,6 +16,7 @@ public class CycleDetector
     {
         _visited.Clear();
         _visiting.Clear();
+
         foreach (var node in _graph.GetNodes())
         {
             if (!_visited.Contains(node))
@@ -34,7 +33,7 @@ public class CycleDetector
 
     //DFS recursive search. Returns false if no cycle is detected.
     //If visiting detects a node that is already in the path it is following it will give cycle.
-    private bool DetectCyclesHelper(AssetNode node)
+    private bool DetectCyclesHelper(TNode  node)
     {
         _visiting.Add(node);
         foreach (var dep in node.Dependencies)
