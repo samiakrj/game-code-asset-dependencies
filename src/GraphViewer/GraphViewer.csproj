@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\GraphEngine\AssetGraphEngine\AssetGraphEngine.csproj" />
+    <ProjectReference Include="..\GraphEngine\CodeGraphEngine\CodeGraphEngine.csproj" />
     <PackageReference Include="Microsoft.Msagl.GraphViewerGDI" Version="1.1.7" />
   </ItemGroup>
 </Project>
