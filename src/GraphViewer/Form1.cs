@@ -1,6 +1,6 @@
 namespace GraphViewer;
 
-using GE = GraphEngine;
+using GE = AssetGraphEngine;
 
 public partial class Form1 : Form
 {
@@ -24,7 +24,7 @@ public partial class Form1 : Form
         try
         {
             var json = File.ReadAllText(dlg.FileName);
-            var engine = new GE.GraphEngine();
+            var engine = new GE.AssetGraphEngine();
             var valid = engine.Build(json);
 
             _graph = engine.GetGraph();
@@ -67,7 +67,7 @@ public partial class Form1 : Form
         Populate(_listImpact, _graph.GetImpactSet(node.Id));
     }
 
-    private static void Populate(ListBox lb, IEnumerable<GE.GraphNode> nodes)
+    private static void Populate(ListBox lb, IEnumerable<GE.AssetNode> nodes)
     {
         lb.Items.Clear();
         foreach (var n in nodes.OrderBy(n => n.Name))
@@ -84,9 +84,9 @@ public partial class Form1 : Form
             lb.Items.Clear();
     }
 
-    private sealed class NodeItem(GE.GraphNode node)
+    private sealed class NodeItem(GE.AssetNode node)
     {
-        public GE.GraphNode Node { get; } = node;
+        public GE.AssetNode Node { get; } = node;
         public override string ToString() => $"{Node.Name}  [{Node.Type}]";
     }
 }
