@@ -1,3 +1,5 @@
+using AssetGraphEngine;
+
 namespace GraphEngine.Tests.TestSupport;
 
 /// <summary>
@@ -20,10 +22,10 @@ internal static class TestGraphs
     internal static Graph BuildQueryGraph()
     {
         var graph = new Graph();
-        graph.AddNode(new GraphNode { Id = "a" });
-        graph.AddNode(new GraphNode { Id = "b" });
-        graph.AddNode(new GraphNode { Id = "c" });
-        graph.AddNode(new GraphNode { Id = "d" }); // isolated on purpose
+        graph.AddNode(new AssetNode { Id = "a" });
+        graph.AddNode(new AssetNode { Id = "b" });
+        graph.AddNode(new AssetNode { Id = "c" });
+        graph.AddNode(new AssetNode { Id = "d" }); // isolated on purpose
         graph.AddEdge("a", "b");
         graph.AddEdge("a", "c");
         graph.AddEdge("b", "c");
@@ -36,8 +38,8 @@ internal static class TestGraphs
     internal static Graph BuildSingleEdgeGraph()
     {
         var graph = new Graph();
-        graph.AddNode(new GraphNode { Id = "a" });
-        graph.AddNode(new GraphNode { Id = "b" });
+        graph.AddNode(new AssetNode { Id = "a" });
+        graph.AddNode(new AssetNode { Id = "b" });
         graph.AddEdge("b", "a");
         return graph;
     }
@@ -48,8 +50,8 @@ internal static class TestGraphs
     internal static Graph BuildTwoNodeCycleGraph()
     {
         var graph = new Graph();
-        graph.AddNode(new GraphNode { Id = "a" });
-        graph.AddNode(new GraphNode { Id = "b" });
+        graph.AddNode(new AssetNode { Id = "a" });
+        graph.AddNode(new AssetNode { Id = "b" });
         graph.AddEdge("a", "b");
         graph.AddEdge("b", "a");
         return graph;

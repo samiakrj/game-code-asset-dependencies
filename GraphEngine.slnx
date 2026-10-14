@@ -2,7 +2,8 @@
   <Folder Name="/src/">
     <Project Path="src/CodeGraph.Cli/CodeGraph.Cli.csproj" />
     <Project Path="src/CodeGraphExtractor/CodeGraphExtractor.csproj" />
-    <Project Path="src/GraphEngine/GraphEngine.csproj" />
+    <Project Path="src/GraphEngine/AssetGraphEngine/AssetGraphEngine.csproj" />
+    <Project Path="src/GraphEngine/CodeGraphEngine/CodeGraphEngine.csproj" />
     <Project Path="src/GraphViewer/GraphViewer.csproj" />
   </Folder>
   <Folder Name="/tests/">
