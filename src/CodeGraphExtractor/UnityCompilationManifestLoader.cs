@@ -82,8 +82,10 @@ internal sealed class UnityCompilationManifestLoader
             .Order(StringComparer.Ordinal)
             .Select(name => (MetadataReference)BuildUnityAssemblyCompilation(name).ToMetadataReference())
             .Concat(LoadMetadataReferences(compilerArguments)).ToArray();
+        var compilationOptions = compilerArguments.CompilationOptions
+            .WithStrongNameProvider(new DesktopStrongNameProvider(compilerArguments.KeyFileSearchPaths));
         var compilation = CSharpCompilation.Create(
-            assemblyName, LoadSourceTrees(compilerArguments), references, compilerArguments.CompilationOptions);
+            assemblyName, LoadSourceTrees(compilerArguments), references, compilationOptions);
         compilation = UnitySourceGeneratorRunner.RunUnitySourceGenerators(
             compilation,
             compilerArguments.AnalyzerReferences.Select(reference => ResolveManifestPath(reference.FilePath))
@@ -100,7 +102,7 @@ internal sealed class UnityCompilationManifestLoader
 
     private CSharpCommandLineArguments ParseCompilerArguments(ManifestAssembly manifestAssembly)
     {
-        // Start with Unity's settings, then let response files and extra arguments override them.
+        // Parse Unity's settings first, followed by response files and additional compiler arguments.
         var arguments = new List<string>
         {
             "/target:library",
