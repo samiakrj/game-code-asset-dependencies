@@ -1,9 +1,10 @@
 using GraphEngine.Tests.TestSupport;
+using GE = AssetGraphEngine;
 
 namespace GraphEngine.Tests.Unit;
 
 /// <summary>
-/// Tests for <c>GraphEngine.Build</c>: turning a Unity asset scan
+/// Tests for <c>AssetGraphEngine.Build</c>: turning a Unity asset scan
 /// (<c>{ "items": [ ... ] }</c>) into a validated in-memory graph.
 /// </summary>
 [TestClass]
@@ -12,7 +13,7 @@ public class GraphBuildTests
     [TestMethod]
     public void Build_ValidJson_ReturnsTrue()
     {
-        var engine = new GraphEngine();
+        var engine = new GE.AssetGraphEngine();
         var json = AssetJsonBuilder.Build(
             ("guid-a", "A", "path/a", "Texture", []),
             ("guid-b", "B", "path/b", "Script", ["guid-a"])
@@ -24,7 +25,7 @@ public class GraphBuildTests
     [TestMethod]
     public void Build_PopulatesNodesAndEdges()
     {
-        var engine = new GraphEngine();
+        var engine = new GE.AssetGraphEngine();
         engine.Build(AssetJsonBuilder.Build(
             ("guid-a", "A", "path/a", "Texture", []),
             ("guid-b", "B", "path/b", "Script", ["guid-a"])
@@ -39,7 +40,7 @@ public class GraphBuildTests
     [TestMethod]
     public void Build_MissingDependency_ReturnsFalse()
     {
-        var engine = new GraphEngine();
+        var engine = new GE.AssetGraphEngine();
         var json = AssetJsonBuilder.Build(
             ("guid-a", "A", "path/a", "Texture", ["guid-missing"])
         );
@@ -50,7 +51,7 @@ public class GraphBuildTests
     [TestMethod]
     public void Build_EmptyItems_ReturnsTrue()
     {
-        var engine = new GraphEngine();
+        var engine = new GE.AssetGraphEngine();
 
         Assert.IsTrue(engine.Build(AssetJsonBuilder.EmptyScan));
     }
@@ -58,7 +59,7 @@ public class GraphBuildTests
     [TestMethod]
     public void Build_InvalidJson_ThrowsArgumentException()
     {
-        var engine = new GraphEngine();
+        var engine = new GE.AssetGraphEngine();
 
         Assert.ThrowsExactly<ArgumentException>(() => engine.Build("null"));
     }
