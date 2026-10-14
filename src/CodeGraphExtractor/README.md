@@ -44,7 +44,7 @@ not graph nodes because they are outside `Assets/`. Dependencies originating
 only in generated code are not emitted.
 Unity response files and additional compiler arguments are parsed by Roslyn and
 applied to the compilation, including nullable settings, defines, language
-version, unsafe code, references, and source generator inputs. Relative paths
+version, unsafe code, signing, references, and source generator inputs. Relative paths
 are resolved from the Unity project root; reference lookup also uses `/lib`
 directories and the directories of the manifest's compiled references.
 Missing response files and invalid compiler options cause an error identifying

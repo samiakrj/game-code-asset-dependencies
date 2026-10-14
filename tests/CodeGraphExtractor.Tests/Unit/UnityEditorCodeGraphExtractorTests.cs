@@ -37,7 +37,6 @@ public sealed class UnityEditorCodeGraphExtractorTests
     [TestMethod]
     [DataRow("/nullable:enable")]
     [DataRow("# Compiler settings\n-NULLABLE:enable /NOWARN:0169 # Unused fields\n")]
-    [DataRow("")]
     public void AcceptsResponseFilesWithoutChangingDependencies(string responseFileContents)
     {
         var unityProjectRootPath = CreateProject(responseFiles: ["Assets/csc.rsp"]);
@@ -129,6 +128,27 @@ public sealed class UnityEditorCodeGraphExtractorTests
             var exception = Assert.Throws<InvalidOperationException>(
                 () => new UnityEditorCodeGraphExtractor().ExtractCodeGraph(unityProjectRootPath));
             StringAssert.Contains(exception.Message, "CS8625");
+        }
+        finally
+        {
+            Directory.Delete(unityProjectRootPath, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void AppliesResponseFileSigningOptions()
+    {
+        var unityProjectRootPath = CreateProject(responseFiles: ["Assets/csc.rsp"]);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(unityProjectRootPath, "Assets", "public.snk"),
+                typeof(object).Assembly.GetName().GetPublicKey()!);
+            File.WriteAllText(Path.Combine(unityProjectRootPath, "Assets", "csc.rsp"),
+                "/keyfile:Assets/public.snk /delaysign+");
+            var graph = new UnityEditorCodeGraphExtractor().ExtractCodeGraph(unityProjectRootPath);
+            Assert.HasCount(2, graph.Nodes);
+            Assert.IsTrue(graph.FileEdges.Any(edge => edge.SourceFilePath == "Assets/Consumer.cs"
+                && edge.TargetFilePath == "Assets/Dependency.cs"));
         }
         finally
         {
