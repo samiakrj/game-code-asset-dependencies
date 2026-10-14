@@ -1,3 +1,4 @@
+using AssetGraphEngine;
 using GraphEngine.Tests.TestSupport;
 
 namespace GraphEngine.Tests.Unit;

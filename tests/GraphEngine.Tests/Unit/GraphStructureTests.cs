@@ -1,3 +1,4 @@
+using AssetGraphEngine;
 using GraphEngine.Tests.TestSupport;
 
 namespace GraphEngine.Tests.Unit;
@@ -39,8 +40,8 @@ public class GraphStructureTests
     public void AddNode_DuplicateId_DoesNotOverwrite()
     {
         var graph = new Graph();
-        graph.AddNode(new GraphNode { Id = "a", Name = "original" });
-        graph.AddNode(new GraphNode { Id = "a", Name = "duplicate" });
+        graph.AddNode(new AssetNode { Id = "a", Name = "original" });
+        graph.AddNode(new AssetNode { Id = "a", Name = "duplicate" });
 
         Assert.AreEqual("original", graph.GetNode("a").Name);
     }
