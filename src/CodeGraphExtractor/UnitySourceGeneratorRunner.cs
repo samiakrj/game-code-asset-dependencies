@@ -13,7 +13,7 @@ internal static class UnitySourceGeneratorRunner
         CSharpCompilation compilation,
         IReadOnlyList<string> analyzerDllPaths,
         IReadOnlyList<string> additionalFilePaths,
-        string? analyzerConfigPath,
+        IReadOnlyList<string> analyzerConfigPaths,
         CancellationToken cancellationToken)
     {
         if (analyzerDllPaths.Count == 0) return compilation;
@@ -43,7 +43,7 @@ internal static class UnitySourceGeneratorRunner
                 throw new FileNotFoundException("Unity analyzer additional file is missing. Export again.", path);
             return (AdditionalText)new FileAdditionalText(path);
         }).ToArray();
-        var analyzerConfigOptionsProvider = CreateAnalyzerConfigOptionsProvider(analyzerConfigPath);
+        var analyzerConfigOptionsProvider = CreateAnalyzerConfigOptionsProvider(analyzerConfigPaths);
         var cSharpParseOptions = compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions
             ?? CSharpParseOptions.Default;
         var sourceGeneratorDriver = CSharpGeneratorDriver.Create(
@@ -60,14 +60,17 @@ internal static class UnitySourceGeneratorRunner
         return (CSharpCompilation)updatedCompilation;
     }
 
-    private static AnalyzerConfigOptionsProvider? CreateAnalyzerConfigOptionsProvider(string? analyzerConfigPath)
+    private static AnalyzerConfigOptionsProvider? CreateAnalyzerConfigOptionsProvider(
+        IReadOnlyList<string> analyzerConfigPaths)
     {
-        if (string.IsNullOrWhiteSpace(analyzerConfigPath)) return null;
-        if (!File.Exists(analyzerConfigPath))
-            throw new FileNotFoundException("Unity analyzer config is missing. Export the manifest again.",
-                analyzerConfigPath);
-        var analyzerConfig = AnalyzerConfig.Parse(File.ReadAllText(analyzerConfigPath), analyzerConfigPath);
-        return new ProjectAnalyzerConfigOptionsProvider(AnalyzerConfigSet.Create(new[] { analyzerConfig }));
+        if (analyzerConfigPaths.Count == 0) return null;
+        var analyzerConfigs = analyzerConfigPaths.Select(path =>
+        {
+            if (!File.Exists(path))
+                throw new FileNotFoundException("Unity analyzer config is missing. Export the manifest again.", path);
+            return AnalyzerConfig.Parse(File.ReadAllText(path), path);
+        }).ToArray();
+        return new ProjectAnalyzerConfigOptionsProvider(AnalyzerConfigSet.Create(analyzerConfigs));
     }
 
     private sealed class FileAdditionalText(string additionalFilePath) : AdditionalText
