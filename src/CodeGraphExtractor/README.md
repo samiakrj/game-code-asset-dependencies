@@ -42,9 +42,13 @@ then checks for compilation errors. This path is validated with Unity 2022.3.
 Generated code participates in semantic binding, but generated syntax trees are
 not graph nodes because they are outside `Assets/`. Dependencies originating
 only in generated code are not emitted.
-It rejects Unity response files and compiler arguments that can change binding.
-Unity's `/nowarn` warning suppressions are accepted because they do not change
-dependency resolution. It never returns a partial graph.
+Unity response files and additional compiler arguments are parsed by Roslyn and
+applied to the compilation, including nullable settings, defines, language
+version, unsafe code, references, and source generator inputs. Relative paths
+are resolved from the Unity project root; reference lookup also uses `/lib`
+directories and the directories of the manifest's compiled references.
+Missing response files and invalid compiler options cause an error identifying
+the assembly. It never returns a partial graph.
 
 ## JSON contract
 
