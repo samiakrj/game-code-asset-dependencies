@@ -44,19 +44,6 @@ internal sealed class UnityCompilationManifestLoader
             throw new InvalidDataException("Manifest belongs to a different Unity project. Export it again.");
 
         ValidateUnityVersion(manifest.UnityEditorVersion, unityProjectRootPath);
-        foreach (var manifestAssembly in manifest.Assemblies)
-        {
-            var unsupportedArguments = manifestAssembly.AdditionalCompilerArguments
-                .Where(argument => !argument.StartsWith("/nowarn:", StringComparison.OrdinalIgnoreCase)
-                    && !argument.StartsWith("-nowarn:", StringComparison.OrdinalIgnoreCase))
-                .ToArray();
-            if (manifestAssembly.ResponseFiles.Length != 0 || unsupportedArguments.Length != 0)
-                throw new NotSupportedException(
-                    $"Unity assembly '{manifestAssembly.Name}' uses unsupported compiler inputs "
-                    + $"(response files: {manifestAssembly.ResponseFiles.Length}; "
-                    + $"arguments: {string.Join(", ", unsupportedArguments)}).");
-        }
-
         var manifestLoader = new UnityCompilationManifestLoader(manifest, unityProjectRootPath, cancellationToken);
         return manifestLoader.assembliesByName.Keys.Order(StringComparer.Ordinal)
             .Select(manifestLoader.BuildUnityAssemblyCompilation).ToArray();
@@ -90,62 +77,101 @@ internal sealed class UnityCompilationManifestLoader
         if (!visiting.Add(assemblyName))
             throw new InvalidDataException($"Unity assembly reference cycle: {assemblyName}");
 
+        var compilerArguments = ParseCompilerArguments(manifestAssembly);
         var references = manifestAssembly.AssemblyReferences.Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .Select(name => (MetadataReference)BuildUnityAssemblyCompilation(name).ToMetadataReference())
-            .Concat(LoadMetadataReferences(manifestAssembly)).ToArray();
+            .Concat(LoadMetadataReferences(compilerArguments)).ToArray();
+        var compilationOptions = compilerArguments.CompilationOptions
+            .WithStrongNameProvider(new DesktopStrongNameProvider(compilerArguments.KeyFileSearchPaths));
         var compilation = CSharpCompilation.Create(
-            assemblyName, LoadSourceTrees(manifestAssembly), references,
-            new CSharpCompilationOptions(
-                OutputKind.DynamicallyLinkedLibrary, allowUnsafe: manifestAssembly.AllowUnsafeCode));
+            assemblyName, LoadSourceTrees(compilerArguments), references, compilationOptions);
         compilation = UnitySourceGeneratorRunner.RunUnitySourceGenerators(
             compilation,
-            manifestAssembly.RoslynAnalyzerDllPaths.Select(ResolveManifestPath).ToArray(),
-            manifestAssembly.RoslynAdditionalFilePaths.Select(ResolveManifestPath).ToArray(),
-            string.IsNullOrWhiteSpace(manifestAssembly.AnalyzerConfigPath)
-                ? null : ResolveManifestPath(manifestAssembly.AnalyzerConfigPath),
+            compilerArguments.AnalyzerReferences.Select(reference => ResolveManifestPath(reference.FilePath))
+                .Distinct(UnityProjectPaths.ProjectPathComparer).ToArray(),
+            compilerArguments.AdditionalFiles.Select(file => ResolveManifestPath(file.Path))
+                .Distinct(UnityProjectPaths.ProjectPathComparer).ToArray(),
+            compilerArguments.AnalyzerConfigPaths.Select(ResolveManifestPath)
+                .Distinct(UnityProjectPaths.ProjectPathComparer).ToArray(),
             cancellationToken);
         compilations.Add(assemblyName, compilation);
         visiting.Remove(assemblyName);
         return compilation;
     }
 
-    private IEnumerable<MetadataReference> LoadMetadataReferences(ManifestAssembly manifestAssembly)
+    private CSharpCommandLineArguments ParseCompilerArguments(ManifestAssembly manifestAssembly)
     {
-        var metadataReferencePaths = manifestAssembly.CompiledAssemblyReferences
-            .Select(ResolveManifestPath)
-            .Distinct(UnityProjectPaths.ProjectPathComparer)
-            .Order(UnityProjectPaths.ProjectPathComparer);
-        foreach (var metadataReferencePath in metadataReferencePaths)
+        // Parse Unity's settings first, followed by response files and additional compiler arguments.
+        var arguments = new List<string>
+        {
+            "/target:library",
+            $"/out:{manifestAssembly.Name}.dll",
+            "/nostdlib+",
+            $"/langversion:{manifestAssembly.LanguageVersion}",
+            manifestAssembly.AllowUnsafeCode ? "/unsafe+" : "/unsafe-"
+        };
+        if (manifestAssembly.Defines.Length != 0)
+            arguments.Add($"/define:{string.Join(";", manifestAssembly.Defines)}");
+        arguments.AddRange(manifestAssembly.SourceFiles.Select(path => $"\"{ResolveManifestPath(path)}\""));
+        arguments.AddRange(manifestAssembly.CompiledAssemblyReferences
+            .Select(path => $"/reference:\"{ResolveManifestPath(path)}\""));
+        arguments.AddRange(manifestAssembly.RoslynAnalyzerDllPaths
+            .Select(path => $"/analyzer:\"{ResolveManifestPath(path)}\""));
+        arguments.AddRange(manifestAssembly.RoslynAdditionalFilePaths
+            .Select(path => $"/additionalfile:\"{ResolveManifestPath(path)}\""));
+        if (!string.IsNullOrWhiteSpace(manifestAssembly.AnalyzerConfigPath))
+            arguments.Add($"/analyzerconfig:\"{ResolveManifestPath(manifestAssembly.AnalyzerConfigPath)}\"");
+        arguments.AddRange(manifestAssembly.ResponseFiles.Select(path => $"@\"{ResolveManifestPath(path)}\""));
+        arguments.AddRange(manifestAssembly.AdditionalCompilerArguments);
+
+        var referenceDirectories = manifestAssembly.CompiledAssemblyReferences
+            .Select(path => Path.GetDirectoryName(ResolveManifestPath(path)))
+            .Distinct(UnityProjectPaths.ProjectPathComparer);
+        var compilerArguments = CSharpCommandLineParser.Default.Parse(
+            arguments, unityProjectRootPath, sdkDirectory: null,
+            additionalReferenceDirectories: string.Join(";", referenceDirectories));
+        var errors = compilerArguments.Errors.Where(error => error.Severity == DiagnosticSeverity.Error)
+            .Take(10).ToArray();
+        if (errors.Length != 0)
+            throw new InvalidDataException($"Invalid compiler inputs for Unity assembly '{manifestAssembly.Name}':"
+                + Environment.NewLine + string.Join(Environment.NewLine, errors.Select(error => error.ToString())));
+        return compilerArguments;
+    }
+
+    private IEnumerable<MetadataReference> LoadMetadataReferences(CSharpCommandLineArguments compilerArguments)
+    {
+        foreach (var reference in compilerArguments.MetadataReferences.Distinct())
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var metadataReferencePath = ResolveManifestPath(reference.Reference);
             if (!File.Exists(metadataReferencePath))
-                throw new FileNotFoundException(
-                    "Unity metadata reference is missing. Export the manifest again.", metadataReferencePath);
+                metadataReferencePath = compilerArguments.ReferencePaths
+                    .Select(directory => Path.GetFullPath(reference.Reference, directory))
+                    .FirstOrDefault(File.Exists)
+                    ?? throw new FileNotFoundException(
+                        "Unity metadata reference is missing. Export the manifest again.", reference.Reference);
             if (!metadataReferences.TryGetValue(metadataReferencePath, out var metadataReference))
             {
                 metadataReference = MetadataReference.CreateFromFile(metadataReferencePath);
                 metadataReferences.Add(metadataReferencePath, metadataReference);
             }
 
-            yield return metadataReference;
+            yield return metadataReference.WithProperties(reference.Properties);
         }
     }
 
-    private IEnumerable<SyntaxTree> LoadSourceTrees(ManifestAssembly manifestAssembly)
+    private IEnumerable<SyntaxTree> LoadSourceTrees(CSharpCommandLineArguments compilerArguments)
     {
-        if (!LanguageVersionFacts.TryParse(manifestAssembly.LanguageVersion, out var languageVersion))
-            throw new InvalidDataException($"Unsupported Unity language version: {manifestAssembly.LanguageVersion}");
-        var parseOptions = new CSharpParseOptions(languageVersion).WithPreprocessorSymbols(manifestAssembly.Defines);
-        var sourceFilePaths = manifestAssembly.SourceFiles
-            .Select(ResolveManifestPath)
+        var sourceFilePaths = compilerArguments.SourceFiles.Select(file => ResolveManifestPath(file.Path))
             .Distinct(UnityProjectPaths.ProjectPathComparer)
             .Order(UnityProjectPaths.ProjectPathComparer);
         foreach (var sourceFilePath in sourceFilePaths)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            yield return CSharpSyntaxTree.ParseText(File.ReadAllText(sourceFilePath), parseOptions, sourceFilePath,
-                cancellationToken: cancellationToken);
+            yield return CSharpSyntaxTree.ParseText(
+                File.ReadAllText(sourceFilePath, compilerArguments.Encoding ?? System.Text.Encoding.UTF8),
+                compilerArguments.ParseOptions, sourceFilePath, cancellationToken: cancellationToken);
         }
     }
 

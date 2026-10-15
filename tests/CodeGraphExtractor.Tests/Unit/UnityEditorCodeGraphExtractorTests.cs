@@ -1,6 +1,8 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using CodeGraphExtractor;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 using System.Text;
 
@@ -33,14 +35,260 @@ public sealed class UnityEditorCodeGraphExtractorTests
     }
 
     [TestMethod]
-    public void RejectsUnsupportedCompilerArguments()
+    [DataRow("/nullable:enable")]
+    [DataRow("# Compiler settings\n-NULLABLE:enable /NOWARN:0169 # Unused fields\n")]
+    public void AcceptsResponseFilesWithoutChangingDependencies(string responseFileContents)
     {
-        var unityProjectRootPath = CreateProject(["-define:DIFFERENT_COMPILATION"]);
+        var unityProjectRootPath = CreateProject(responseFiles: ["Assets/csc.rsp"]);
         try
         {
-            var exception = Assert.Throws<NotSupportedException>(
+            var responseFilePath = Path.Combine(unityProjectRootPath, "Assets", "csc.rsp");
+            var manifestPath = UnityEditorManifestProcessRunner.GetManifestPath(unityProjectRootPath);
+            var manifest = JsonNode.Parse(File.ReadAllText(manifestPath))!;
+            manifest["assemblies"]![0]!["responseFiles"]![0] = responseFilePath;
+            File.WriteAllText(manifestPath, manifest.ToJsonString());
+            File.WriteAllText(responseFilePath, "");
+            var extractor = new UnityEditorCodeGraphExtractor();
+            var expectedGraph = CodeGraphJsonSerializer.SerializeCodeGraph(extractor.ExtractCodeGraph(unityProjectRootPath));
+            File.WriteAllText(responseFilePath, responseFileContents);
+            var actualGraph = CodeGraphJsonSerializer.SerializeCodeGraph(extractor.ExtractCodeGraph(unityProjectRootPath));
+            Assert.AreEqual(expectedGraph, actualGraph);
+        }
+        finally
+        {
+            Directory.Delete(unityProjectRootPath, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void CombinesManifestResponseFileAndAdditionalArgumentDefines()
+    {
+        var unityProjectRootPath = CreateProject(
+            extraArguments: ["/define:EXTRA_DEFINE"],
+            responseFiles: ["Assets/compiler options.rsp", "Assets/second.rsp"],
+            consumerSource: """
+                public class Consumer {
+                #if UNITY_EDITOR && RESPONSE_DEFINE && NESTED_DEFINE && SECOND_DEFINE && EXTRA_DEFINE
+                    private Dependency dependency;
+                #else
+                    private MissingType dependency;
+                #endif
+                }
+                """);
+        try
+        {
+            File.WriteAllText(Path.Combine(unityProjectRootPath, "Assets", "compiler options.rsp"),
+                "/define:RESPONSE_DEFINE\n@\"Assets/nested options.rsp\"\n");
+            File.WriteAllText(Path.Combine(unityProjectRootPath, "Assets", "nested options.rsp"),
+                "/define:NESTED_DEFINE");
+            File.WriteAllText(Path.Combine(unityProjectRootPath, "Assets", "second.rsp"),
+                "/define:SECOND_DEFINE");
+            var graph = new UnityEditorCodeGraphExtractor().ExtractCodeGraph(unityProjectRootPath);
+            Assert.IsTrue(graph.FileEdges.Any(edge => edge.SourceFilePath == "Assets/Consumer.cs"
+                && edge.TargetFilePath == "Assets/Dependency.cs"));
+        }
+        finally
+        {
+            Directory.Delete(unityProjectRootPath, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("/langversion:12", "public class Consumer { private Dependency[] dependencies = [new Dependency()]; }")]
+    [DataRow("/unsafe+", "public unsafe class Consumer { private int* pointer; private Dependency dependency; }")]
+    public void AppliesResponseFileCompilerOptions(string option, string consumerSource)
+    {
+        var unityProjectRootPath = CreateProject(responseFiles: ["Assets/csc.rsp"], consumerSource: consumerSource);
+        try
+        {
+            var responseFilePath = Path.Combine(unityProjectRootPath, "Assets", "csc.rsp");
+            File.WriteAllText(responseFilePath, "");
+            var extractor = new UnityEditorCodeGraphExtractor();
+            Assert.Throws<InvalidOperationException>(() => extractor.ExtractCodeGraph(unityProjectRootPath));
+            File.WriteAllText(responseFilePath, option);
+            var graph = extractor.ExtractCodeGraph(unityProjectRootPath);
+            Assert.HasCount(2, graph.Nodes);
+        }
+        finally
+        {
+            Directory.Delete(unityProjectRootPath, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void AppliesNullableAndWarningSettings()
+    {
+        var unityProjectRootPath = CreateProject(
+            responseFiles: ["Assets/csc.rsp"],
+            consumerSource: "public class Consumer { public Dependency dependency = null; }");
+        try
+        {
+            File.WriteAllText(Path.Combine(unityProjectRootPath, "Assets", "csc.rsp"),
+                "/nullable:enable /warnaserror:CS8625");
+            var exception = Assert.Throws<InvalidOperationException>(
+                () => new UnityEditorCodeGraphExtractor().ExtractCodeGraph(unityProjectRootPath));
+            StringAssert.Contains(exception.Message, "CS8625");
+        }
+        finally
+        {
+            Directory.Delete(unityProjectRootPath, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void AppliesResponseFileSigningOptions()
+    {
+        var unityProjectRootPath = CreateProject(responseFiles: ["Assets/csc.rsp"]);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(unityProjectRootPath, "Assets", "public.snk"),
+                typeof(object).Assembly.GetName().GetPublicKey()!);
+            File.WriteAllText(Path.Combine(unityProjectRootPath, "Assets", "csc.rsp"),
+                "/keyfile:Assets/public.snk /delaysign+");
+            var graph = new UnityEditorCodeGraphExtractor().ExtractCodeGraph(unityProjectRootPath);
+            Assert.HasCount(2, graph.Nodes);
+            Assert.IsTrue(graph.FileEdges.Any(edge => edge.SourceFilePath == "Assets/Consumer.cs"
+                && edge.TargetFilePath == "Assets/Dependency.cs"));
+        }
+        finally
+        {
+            Directory.Delete(unityProjectRootPath, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void ResolvesResponseFileReferencesWithAliasesAndLibraryPaths()
+    {
+        var unityProjectRootPath = CreateProject(
+            responseFiles: ["Assets/csc.rsp"],
+            consumerSource: "extern alias External; public class Consumer : External::ReferencedType { private Dependency dependency; }");
+        try
+        {
+            var referenceDirectory = Path.Combine(unityProjectRootPath, "Reference Libraries");
+            Directory.CreateDirectory(referenceDirectory);
+            var referenceCompilation = CSharpCompilation.Create("ReferencedLibrary",
+                [CSharpSyntaxTree.ParseText("public class ReferencedType { }")],
+                [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            var result = referenceCompilation.Emit(Path.Combine(referenceDirectory, "Referenced Library.dll"));
+            Assert.IsTrue(result.Success, string.Join(Environment.NewLine, result.Diagnostics));
+            File.WriteAllText(Path.Combine(unityProjectRootPath, "Assets", "csc.rsp"),
+                "/lib:\"Reference Libraries\" /reference:External=\"Referenced Library.dll\"");
+            var graph = new UnityEditorCodeGraphExtractor().ExtractCodeGraph(unityProjectRootPath);
+            Assert.HasCount(2, graph.Nodes);
+        }
+        finally
+        {
+            Directory.Delete(unityProjectRootPath, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void IncludesSourceFilesFromResponseFiles()
+    {
+        var unityProjectRootPath = CreateProject(
+            responseFiles: ["Assets/csc.rsp"],
+            consumerSource: "public class Consumer { private ResponseDependency dependency; }");
+        try
+        {
+            File.WriteAllText(Path.Combine(unityProjectRootPath, "Assets", "Response Dependency.cs"),
+                "public class ResponseDependency { }");
+            File.WriteAllText(Path.Combine(unityProjectRootPath, "Assets", "csc.rsp"),
+                "\"Assets/Response Dependency.cs\"");
+            var graph = new UnityEditorCodeGraphExtractor().ExtractCodeGraph(unityProjectRootPath);
+            Assert.HasCount(3, graph.Nodes);
+            Assert.IsTrue(graph.FileEdges.Any(edge => edge.SourceFilePath == "Assets/Consumer.cs"
+                && edge.TargetFilePath == "Assets/Response Dependency.cs"));
+        }
+        finally
+        {
+            Directory.Delete(unityProjectRootPath, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(false, "/unknown-option", "CS2007")]
+    [DataRow(true, "/unknown-option", "CS2007")]
+    [DataRow(true, "/nullable:invalid", "CS8636")]
+    public void RejectsInvalidCompilerArguments(bool useResponseFile, string argument, string diagnosticId)
+    {
+        var unityProjectRootPath = CreateProject(
+            extraArguments: useResponseFile ? [] : [argument],
+            responseFiles: useResponseFile ? ["Assets/csc.rsp"] : []);
+        try
+        {
+            if (useResponseFile)
+                File.WriteAllText(Path.Combine(unityProjectRootPath, "Assets", "csc.rsp"), argument);
+            var exception = Assert.Throws<InvalidDataException>(
                 () => new UnityEditorCodeGraphExtractor().ExtractCodeGraph(unityProjectRootPath));
             StringAssert.Contains(exception.Message, "Assembly-CSharp");
+            StringAssert.Contains(exception.Message, diagnosticId);
+        }
+        finally
+        {
+            Directory.Delete(unityProjectRootPath, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void ReportsMissingResponseFileWithAssemblyAndPath()
+    {
+        var unityProjectRootPath = CreateProject(responseFiles: ["Assets/missing.rsp"]);
+        try
+        {
+            var exception = Assert.Throws<InvalidDataException>(
+                () => new UnityEditorCodeGraphExtractor().ExtractCodeGraph(unityProjectRootPath));
+            StringAssert.Contains(exception.Message, "Assembly-CSharp");
+            StringAssert.Contains(exception.Message, "missing.rsp");
+        }
+        finally
+        {
+            Directory.Delete(unityProjectRootPath, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void ReportsMissingResponseFileReference()
+    {
+        var unityProjectRootPath = CreateProject(responseFiles: ["Assets/csc.rsp"]);
+        try
+        {
+            File.WriteAllText(Path.Combine(unityProjectRootPath, "Assets", "csc.rsp"), "/reference:Missing.dll");
+            var exception = Assert.Throws<FileNotFoundException>(
+                () => new UnityEditorCodeGraphExtractor().ExtractCodeGraph(unityProjectRootPath));
+            Assert.AreEqual("Missing.dll", exception.FileName);
+        }
+        finally
+        {
+            Directory.Delete(unityProjectRootPath, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void RunsSourceGeneratorsFromResponseFiles()
+    {
+        var unityProjectRootPath = CreateProject(
+            responseFiles: ["Assets/csc.rsp"],
+            analyzerDllPaths: ["Assets/CodeGraphExtractor.Tests.dll"],
+            additionalFilePaths: ["Assets/Generator Input.txt"],
+            analyzerConfigPath: "Assets/Manifest.globalconfig",
+            consumerSource: "public class Consumer { private GeneratedFromResponse value; }");
+        try
+        {
+            File.Copy(typeof(ManifestInputGenerator).Assembly.Location,
+                Path.Combine(unityProjectRootPath, "Assets", "CodeGraphExtractor.Tests.dll"));
+            File.WriteAllText(Path.Combine(unityProjectRootPath, "Assets", "csc.rsp"),
+                "/analyzer:Assets/CodeGraphExtractor.Tests.dll\n"
+                + "/additionalfile:\"Assets/Generator Input.txt\"\n"
+                + "/analyzerconfig:Assets/Manifest.globalconfig\n"
+                + "/analyzerconfig:Assets/Response.globalconfig\n");
+            File.WriteAllText(Path.Combine(unityProjectRootPath, "Assets", "Generator Input.txt"), "Dependency");
+            File.WriteAllText(Path.Combine(unityProjectRootPath, "Assets", "Manifest.globalconfig"),
+                "is_global = true\nglobal_level = 1\nbuild_property.GeneratedTypeName = GeneratedFromManifest\n");
+            File.WriteAllText(Path.Combine(unityProjectRootPath, "Assets", "Response.globalconfig"),
+                "is_global = true\nglobal_level = 2\nbuild_property.GeneratedTypeName = GeneratedFromResponse\n");
+            var graph = new UnityEditorCodeGraphExtractor().ExtractCodeGraph(unityProjectRootPath);
+            Assert.HasCount(2, graph.Nodes);
         }
         finally
         {
@@ -99,7 +347,8 @@ public sealed class UnityEditorCodeGraphExtractorTests
         string[]? analyzerDllPaths = null,
         string[]? additionalFilePaths = null,
         string analyzerConfigPath = "",
-        string consumerSource = "public class Consumer { private Dependency dependency; }")
+        string consumerSource = "public class Consumer { private Dependency dependency; }",
+        string[]? responseFiles = null)
     {
         var unityProjectRootPath = Path.Combine(Path.GetTempPath(), "CodeGraphTests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(unityProjectRootPath, "Assets"));
@@ -124,12 +373,12 @@ public sealed class UnityEditorCodeGraphExtractorTests
                     name = "Assembly-CSharp",
                     languageVersion = "10.0",
                     allowUnsafeCode = false,
-                    defines = Array.Empty<string>(),
+                    defines = new[] { "UNITY_EDITOR" },
                     sourceFiles = new[] { "Assets/Consumer.cs", "Assets/Dependency.cs" },
                     assemblyReferences = Array.Empty<string>(),
                     compiledAssemblyReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
                         .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries),
-                    responseFiles = Array.Empty<string>(),
+                    responseFiles = responseFiles ?? Array.Empty<string>(),
                     additionalCompilerArguments = extraArguments ?? Array.Empty<string>(),
                     roslynAnalyzerDllPaths = analyzerDllPaths ?? Array.Empty<string>(),
                     roslynAdditionalFilePaths = additionalFilePaths ?? Array.Empty<string>(),
