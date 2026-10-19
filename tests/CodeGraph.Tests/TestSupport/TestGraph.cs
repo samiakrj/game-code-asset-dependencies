@@ -16,6 +16,7 @@ internal static class TestGraphs
         graph.AddNode(new CodeNode { Id = "a"});
         graph.AddNode(new CodeNode { Id = "b"});
         graph.AddNode(new CodeNode { Id = "c"});
+        graph.AddNode(new CodeNode { Id = "d" });
 
         graph.AddEdge(new CodeEdge
         {
@@ -31,6 +32,13 @@ internal static class TestGraphs
             Relationship = "ReferencesType"
         });
 
+        graph.AddEdge(new CodeEdge
+        {
+            SourceNodeId = "a",
+            TargetNodeId = "c",
+            Relationship = "ReferencesType"
+        });
+
         return graph;
     }
 
@@ -42,8 +50,8 @@ internal static class TestGraphs
 
         graph.AddEdge(new CodeEdge
         {
-            SourceNodeId = "a",
-            TargetNodeId = "b",
+            SourceNodeId = "b",
+            TargetNodeId = "a",
             Relationship = "ReferencesType"
         });
 
