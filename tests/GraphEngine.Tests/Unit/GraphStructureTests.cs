@@ -1,10 +1,10 @@
-using AssetGraphEngine;
+using GraphEngine.Asset;
 using GraphEngine.Tests.TestSupport;
 
 namespace GraphEngine.Tests.Unit;
 
 /// <summary>
-/// Tests for mutating a <see cref="Graph"/> directly: adding nodes and edges
+/// Tests for mutating a <see cref="AssetGraph"/> directly: adding nodes and edges
 /// and the invariants that keeps up to date.
 /// </summary>
 [TestClass]
@@ -39,7 +39,7 @@ public class GraphStructureTests
     [TestMethod]
     public void AddNode_DuplicateId_DoesNotOverwrite()
     {
-        var graph = new Graph();
+        var graph = new AssetGraph();
         graph.AddNode(new AssetNode { Id = "a", Name = "original" });
         graph.AddNode(new AssetNode { Id = "a", Name = "duplicate" });
 
