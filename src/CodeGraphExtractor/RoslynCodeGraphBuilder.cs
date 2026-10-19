@@ -102,7 +102,7 @@ internal static class RoslynCodeGraphBuilder
             .OrderBy(location => location.FilePath, StringComparer.Ordinal)
             .ThenBy(location => location.Line).ToArray();
 
-    private static string CreateTypeId(INamedTypeSymbol namedType)
+    internal static string CreateTypeId(INamedTypeSymbol namedType)
     {
         var declarationId = namedType.GetDocumentationCommentId()
             ?? throw new InvalidOperationException($"Project type '{namedType}' has no declaration ID.");

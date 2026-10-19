@@ -36,6 +36,14 @@ namespace GameCodeAssetDependencies.Editor
 
             File.WriteAllText(manifestOutputPath, JsonUtility.ToJson(manifest, true));
             Debug.Log("Unity code graph manifest exported to " + manifestOutputPath);
+            var commandLineArguments = Environment.GetCommandLineArgs();
+            var assetGraphArgumentIndex = Array.IndexOf(commandLineArguments, "-codeAssetGraphInput");
+            if (assetGraphArgumentIndex >= 0)
+            {
+                if (assetGraphArgumentIndex + 1 >= commandLineArguments.Length)
+                    throw new ArgumentException("-codeAssetGraphInput requires an asset scan JSON path.");
+                UnityCodeAssetReferenceExporter.ExportReferenceData(commandLineArguments[assetGraphArgumentIndex + 1]);
+            }
             if (!Application.isBatchMode)
             {
                 EditorUtility.DisplayDialog(

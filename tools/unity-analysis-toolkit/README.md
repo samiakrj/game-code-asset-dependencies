@@ -33,10 +33,5 @@ The tool creates a Markdown and JSON report for each analysis:
   asset fields and common load calls. This is a report, not a Roslyn analysis
   or a graph merged with GraphEngine.
 
-## Tests
-
-From the repository root:
-
-```sh
-python -m unittest discover -s tools/unity-analysis-toolkit/tests
-```
+For prerequisites and the Python test command, see the
+[root build and test guide](../../README.md#build-and-test).

@@ -9,7 +9,7 @@ public static class UnityEditorManifestProcessRunner
         unityProjectRootPath, "Library", "CodeGraphExtractor", "unity-compilation-manifest.unity-code-graph.json");
 
     public static async Task RefreshManifestAsync(
-        string unityProjectRootPath, string unityEditorExecutablePath, CancellationToken cancellationToken = default)
+        string unityProjectRootPath, string unityEditorExecutablePath, CancellationToken cancellationToken = default, string? assetGraphPath = null)
     {
         if (string.IsNullOrWhiteSpace(unityEditorExecutablePath) || !File.Exists(unityEditorExecutablePath))
             throw new FileNotFoundException("The supplied Unity Editor executable does not exist.", unityEditorExecutablePath);
@@ -25,7 +25,7 @@ public static class UnityEditorManifestProcessRunner
         var unityLogFilePath = Path.Combine(Path.GetDirectoryName(manifestFilePath)!, "unity-editor.log");
         try
         {
-            using var process = new Process { StartInfo = CreateStartInfo(unityEditorExecutablePath, unityProjectRootPath, temporaryManifestFilePath, unityLogFilePath) };
+            using var process = new Process { StartInfo = CreateStartInfo(unityEditorExecutablePath, unityProjectRootPath, temporaryManifestFilePath, unityLogFilePath, assetGraphPath) };
             if (!process.Start()) throw new InvalidOperationException("Could not start Unity Editor.");
             try
             {
@@ -86,7 +86,7 @@ public static class UnityEditorManifestProcessRunner
     }
 
     private static ProcessStartInfo CreateStartInfo(
-        string unityEditorExecutablePath, string unityProjectRootPath, string manifestFilePath, string unityLogFilePath)
+        string unityEditorExecutablePath, string unityProjectRootPath, string manifestFilePath, string unityLogFilePath, string? assetGraphPath)
     {
         var startInfo = new ProcessStartInfo
         {
@@ -101,6 +101,11 @@ public static class UnityEditorManifestProcessRunner
             "-executeMethod", "GameCodeAssetDependencies.Editor.UnityCompilationManifestExporter.ExportCompilationManifest",
             "-codeGraphManifestOutput", manifestFilePath, "-logFile", unityLogFilePath
         }) startInfo.ArgumentList.Add(argument);
+        if (assetGraphPath is not null)
+        {
+            startInfo.ArgumentList.Add("-codeAssetGraphInput");
+            startInfo.ArgumentList.Add(Path.GetFullPath(assetGraphPath));
+        }
         return startInfo;
     }
 }

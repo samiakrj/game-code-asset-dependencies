@@ -1,11 +1,27 @@
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 namespace GameCodeAssetDependencies.Editor
 {
     public class ScanDependencies
     {
-
+        public static AssetInfo ExtractAssetInfo(string assetGuid)
+        {
+            var assetPath = AssetDatabase.GUIDToAssetPath(assetGuid);
+            var mainAssetType = AssetDatabase.GetMainAssetTypeAtPath(assetPath)?.ToString() ?? "";
+            var namespaceSeparator = mainAssetType.LastIndexOf('.');
+            var assetTypeName = namespaceSeparator >= 0 ? mainAssetType[(namespaceSeparator + 1)..]
+                : (mainAssetType.Length > 0 ? mainAssetType : "Unknown");
+            var dependencyGuids = AssetDatabase.GetDependencies(assetPath, false)
+                .Where(dependencyPath => !string.IsNullOrEmpty(Path.GetExtension(dependencyPath)) && Path.GetExtension(dependencyPath) != ".cs")
+                .Select(AssetDatabase.AssetPathToGUID).ToArray();
+            return new AssetInfo
+            {
+                _guid = assetGuid, _name = Path.GetFileName(assetPath), _path = assetPath,
+                _type = assetTypeName, _dependencies = dependencyGuids
+            };
+        }
     }
 
     [System.Serializable]
@@ -108,49 +124,11 @@ namespace GameCodeAssetDependencies.Editor
         {
             _scanned = 0;
             _progress = 0f;
-            foreach (string guid in _filteredGuids)
+            foreach (var assetGuid in _filteredGuids)
             {
-                if (string.IsNullOrEmpty(guid)) continue;
-                string path = AssetDatabase.GUIDToAssetPath(guid);
-                string name = Path.GetFileName(path);
-                var assetType = AssetDatabase.GetMainAssetTypeAtPath(path);
-                string fullType = assetType?.ToString() ?? "";
-                int dotIndex = fullType.LastIndexOf('.');
-                string type = dotIndex >= 0 ? fullType[(dotIndex + 1)..] : (fullType.Length > 0 ? fullType : "Unknown");
-                string[] dependencies = AssetDatabase.GetDependencies(path, false);
-                string[] cleanDependencies = new string[dependencies.Length];
-
-                //get the guid for each dependency
-                int filteredDepCount = 0;
-                for (int i = 0; i < dependencies.Length; i++)
-                {   
-                    
-                    string ext = Path.GetExtension(dependencies[i]);
-                    if (string.IsNullOrEmpty(ext)) continue; // folder
-                    if (ext == ".cs") continue;              // script
-                    string depGuid = AssetDatabase.AssetPathToGUID(dependencies[i]);
-                    cleanDependencies[filteredDepCount++] = depGuid;
-                }
-                string[] finalDeps = new string[filteredDepCount];
-                System.Array.Copy(cleanDependencies, finalDeps, filteredDepCount);
-
-                // Store info in _assetInfos
-                _assetInfos[_scanned] = new AssetInfo
-                {
-                    _guid = guid,
-                    _name = name,
-                    _path = path,
-                    _type = type,
-                    _dependencies = finalDeps
-                };
-                _scanned++;
-
-
-
+                if (string.IsNullOrEmpty(assetGuid)) continue;
+                _assetInfos[_scanned++] = ScanDependencies.ExtractAssetInfo(assetGuid);
             }
-
-
-
             _running = false;
         }
 

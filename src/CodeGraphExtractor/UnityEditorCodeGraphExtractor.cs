@@ -9,6 +9,23 @@ public sealed class UnityEditorCodeGraphExtractor
         string unityProjectPath,
         CancellationToken cancellationToken = default)
     {
+        var compilations = LoadProjectCompilations(unityProjectPath, cancellationToken);
+        return RoslynCodeGraphBuilder.BuildCodeGraph(compilations, Path.GetFullPath(unityProjectPath), cancellationToken);
+    }
+
+    public (CodeGraph CodeGraph, CodeAssetEdgeDocument CodeAssetEdges) ExtractCodeGraphWithAssetEdges(
+        string unityProjectPath, string assetGraphPath, CancellationToken cancellationToken = default)
+    {
+        var compilations = LoadProjectCompilations(unityProjectPath, cancellationToken);
+        var projectRootPath = Path.GetFullPath(unityProjectPath);
+        var codeGraph = RoslynCodeGraphBuilder.BuildCodeGraph(compilations, projectRootPath, cancellationToken);
+        var assetEdges = CodeAssetEdgeExtractor.ExtractEdges(compilations, projectRootPath, assetGraphPath, codeGraph, cancellationToken);
+        return (codeGraph, assetEdges);
+    }
+
+    private static IReadOnlyList<CSharpCompilation> LoadProjectCompilations(
+        string unityProjectPath, CancellationToken cancellationToken)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(unityProjectPath);
         var unityProjectRootPath = Path.GetFullPath(unityProjectPath);
         if (!File.Exists(Path.Combine(unityProjectRootPath, "ProjectSettings", "ProjectVersion.txt")))
@@ -22,7 +39,7 @@ public sealed class UnityEditorCodeGraphExtractor
         var compilations = UnityCompilationManifestLoader.LoadUnityCompilationAssemblies(
             manifestPath, unityProjectRootPath, cancellationToken);
         ThrowIfCompilationHasErrors(compilations, cancellationToken);
-        return RoslynCodeGraphBuilder.BuildCodeGraph(compilations, unityProjectRootPath, cancellationToken);
+        return compilations;
     }
 
     internal static void ThrowIfCompilationHasErrors(

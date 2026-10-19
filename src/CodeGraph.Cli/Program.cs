@@ -1,7 +1,7 @@
 using CodeGraphExtractor;
 
 const string usageMessage =
-    "Usage: CodeGraph.Cli --project <Unity project> --output <graph.json> [--unity-editor <executable>]";
+    "Usage: CodeGraph.Cli --project <Unity project> --output <graph.json> [--unity-editor <executable>] [--asset-graph <scan.json> --code-asset-output <edges.json>]";
 if (args is ["--help"] or ["-h"])
 {
     Console.WriteLine(usageMessage);
@@ -10,32 +10,61 @@ if (args is ["--help"] or ["-h"])
 
 try
 {
-    var commandLineOptions = new Dictionary<string, string>(StringComparer.Ordinal);
-    for (var index = 0; index < args.Length; index += 2)
-    {
-        if (index + 1 >= args.Length
-            || args[index] is not ("--project" or "--output" or "--unity-editor")
-            || args[index + 1].StartsWith("--", StringComparison.Ordinal)
-            || !commandLineOptions.TryAdd(args[index], args[index + 1]))
-            throw new ArgumentException(usageMessage);
-    }
+    var commandLineOptions = ParseCommandLineOptions(args);
     if (!commandLineOptions.TryGetValue("--project", out var unityProjectPath)
         || !commandLineOptions.TryGetValue("--output", out var outputFilePath))
         throw new ArgumentException(usageMessage);
 
+    var exportAssetEdges = commandLineOptions.TryGetValue("--asset-graph", out var assetGraphPath);
+    if (exportAssetEdges != commandLineOptions.TryGetValue("--code-asset-output", out var edgeOutputPath))
+        throw new ArgumentException("Supply --asset-graph and --code-asset-output together.");
+    if (exportAssetEdges) ValidateOutputPaths(outputFilePath, edgeOutputPath!, assetGraphPath!);
+
     if (commandLineOptions.TryGetValue("--unity-editor", out var unityEditorExecutablePath))
         await UnityEditorManifestProcessRunner.RefreshManifestAsync(
-            Path.GetFullPath(unityProjectPath), unityEditorExecutablePath);
-    var codeGraph = new UnityEditorCodeGraphExtractor().ExtractCodeGraph(unityProjectPath);
+            Path.GetFullPath(unityProjectPath), unityEditorExecutablePath, assetGraphPath: assetGraphPath);
+    var extractor = new UnityEditorCodeGraphExtractor();
+    var extraction = exportAssetEdges
+        ? extractor.ExtractCodeGraphWithAssetEdges(unityProjectPath, assetGraphPath!)
+        : (extractor.ExtractCodeGraph(unityProjectPath), (CodeAssetEdgeDocument?)null);
+    var (codeGraph, codeAssetEdges) = extraction;
     await CodeGraphJsonSerializer.WriteCodeGraphToFileAsync(codeGraph, outputFilePath);
     Console.WriteLine($"Wrote {codeGraph.Nodes.Count} type nodes, "
         + $"{codeGraph.Edges.Count} type edges, and "
         + $"{codeGraph.FileEdges.Count} file edges to {outputFilePath}.");
+    if (codeAssetEdges is not null)
+    {
+        await CodeGraphJsonSerializer.WriteCodeAssetEdgesToFileAsync(codeAssetEdges, edgeOutputPath!);
+        Console.WriteLine($"Wrote {codeAssetEdges.Edges.Count} cross-graph edges and {codeAssetEdges.Diagnostics.Count} diagnostics to {edgeOutputPath}.");
+    }
     return 0;
 }
 catch (Exception exception) when (exception is ArgumentException or IOException or InvalidDataException
-    or System.Text.Json.JsonException or UnauthorizedAccessException or NotSupportedException)
+    or System.Text.Json.JsonException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException)
 {
     Console.Error.WriteLine(exception.Message);
     return 1;
+}
+
+static void ValidateOutputPaths(string codeOutputPath, string edgeOutputPath, string assetGraphPath)
+{
+    if (!File.Exists(assetGraphPath)) throw new FileNotFoundException("Asset graph input does not exist.", assetGraphPath);
+    var pathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    var fullPaths = new[] { codeOutputPath, edgeOutputPath, assetGraphPath }.Select(Path.GetFullPath).ToArray();
+    if (fullPaths.Distinct(pathComparer).Count() != fullPaths.Length)
+        throw new ArgumentException("Code graph, asset graph, and edge output paths must be different.");
+}
+
+static Dictionary<string, string> ParseCommandLineOptions(string[] commandLineArguments)
+{
+    var commandLineOptions = new Dictionary<string, string>(StringComparer.Ordinal);
+    for (var argumentIndex = 0; argumentIndex < commandLineArguments.Length; argumentIndex += 2)
+    {
+        if (argumentIndex + 1 >= commandLineArguments.Length
+            || commandLineArguments[argumentIndex] is not ("--project" or "--output" or "--unity-editor" or "--asset-graph" or "--code-asset-output")
+            || commandLineArguments[argumentIndex + 1].StartsWith("--", StringComparison.Ordinal)
+            || !commandLineOptions.TryAdd(commandLineArguments[argumentIndex], commandLineArguments[argumentIndex + 1]))
+            throw new ArgumentException(usageMessage);
+    }
+    return commandLineOptions;
 }
