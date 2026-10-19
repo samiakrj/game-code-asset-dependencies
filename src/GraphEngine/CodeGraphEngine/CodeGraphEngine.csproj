@@ -5,4 +5,8 @@
     <Nullable>enable</Nullable>
     <RootNamespace>CodeGraphEngine</RootNamespace>
   </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Shared\Shared.csproj" />
+  </ItemGroup>
 </Project>

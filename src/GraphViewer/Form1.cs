@@ -1,10 +1,21 @@
 namespace GraphViewer;
 
-using GE = AssetGraphEngine;
+using GraphEngine;
+using AssetGE = GraphEngine.Asset;
+using CodeGE = GraphEngine.Code;
 
 public partial class Form1 : Form
 {
-    private GE.Graph? _graph;
+    private AssetGE.AssetGraph? _assetGraph;
+    private CodeGE.CodeGraph? _codeGraph;
+
+    private enum GraphMode
+    {
+        Asset,
+        Code
+    }
+
+    private GraphMode _mode = GraphMode.Asset;
 
     public Form1()
     {
@@ -16,7 +27,7 @@ public partial class Form1 : Form
         using var dlg = new OpenFileDialog
         {
             Filter = "JSON files (*.json)|*.json|All files (*.*)|*.*",
-            Title = "Select asset JSON file"
+            Title = _mode == GraphMode.Asset ? "Select asset JSON file" : "Select code JSON file"
         };
 
         if (dlg.ShowDialog() != DialogResult.OK) return;
@@ -24,14 +35,35 @@ public partial class Form1 : Form
         try
         {
             var json = File.ReadAllText(dlg.FileName);
-            var engine = new GE.AssetGraphEngine();
-            var valid = engine.Build(json);
+            if (_mode == GraphMode.Asset)
+            {
+                var engine = new AssetGE.AssetGraphEngine();
+                var valid = engine.Build(json);
 
-            _graph = engine.GetGraph();
-            _lblFile.Text = $"{dlg.FileName}{(valid ? "" : "  ⚠ validation failed")}";
+                _assetGraph = engine.GetGraph();
 
-            _canvas.SetGraph(_graph);
-            PopulateAssetList();
+                _lblFile.Text =
+                    $"{dlg.FileName}{(valid ? "" : "  ⚠ validation failed")}";
+
+                _canvas.SetGraph(_assetGraph);
+
+                PopulateNodeList();
+            }
+            else
+            {
+                var engine = new CodeGE.CodeGraphEngine();
+                var valid = engine.Build(json);
+
+                _codeGraph = engine.GetGraph();
+
+                _lblFile.Text =
+                    $"{dlg.FileName}{(valid ? "" : "  ⚠ validation failed")}";
+
+                _canvas.SetGraph(_codeGraph);
+
+                PopulateNodeList();
+            }
+
             ClearDetail();
         }
         catch (Exception ex)
@@ -40,38 +72,98 @@ public partial class Form1 : Form
         }
     }
 
-    private void PopulateAssetList()
+    private void BtnGraphMode_Click(object? sender, EventArgs e)
+    {
+        if (_mode == GraphMode.Asset)
+        {
+            _mode = GraphMode.Code;
+            _btnGraphMode.Text = "Asset Graph";
+            _grpInfo.Text = "Code Info";
+        }
+        else
+        {
+            _mode = GraphMode.Asset;
+            _btnGraphMode.Text = "Code Graph";
+            _grpInfo.Text = "Asset Info";
+        }
+
+        ClearDetail();
+    }
+
+    private void PopulateNodeList()
     {
         _listAssets.Items.Clear();
-        if (_graph == null) return;
+        if (_mode == GraphMode.Asset)
+        {
+            if (_assetGraph == null) return;
 
-        foreach (var node in _graph.GetNodes().OrderBy(n => n.Name))
-            _listAssets.Items.Add(new NodeItem(node));
+            foreach (var node in _assetGraph.GetNodes().OrderBy(n => n.Name))
+                _listAssets.Items.Add(new NodeItem(node, node.Type));
+        }
+        else
+        {
+            if (_codeGraph == null) return;
+
+            foreach (var node in _codeGraph.GetNodes().OrderBy(n => n.Name))
+                _listAssets.Items.Add(new NodeItem(node, node.Kind));
+        }
     }
 
     private void ListAssets_SelectedIndexChanged(object? sender, EventArgs e)
     {
-        if (_listAssets.SelectedItem is not NodeItem item || _graph is null) return;
+        if (_listAssets.SelectedItem is not NodeItem item) return;
         var node = item.Node;
 
-        _lblInfo.Text =
-            $"ID:    {node.Id}\n" +
-            $"Name:  {node.Name}\n" +
-            $"Path:  {node.Path}\n" +
-            $"Type:  {node.Type}";
-
         _canvas.SetSelected(node.Id);
-        Populate(_listDeps, _graph.GetDependencies(node.Id));
-        Populate(_listDependents, _graph.GetDependents(node.Id));
-        Populate(_listTransitive, _graph.GetTransitiveDependencies(node.Id));
-        Populate(_listImpact, _graph.GetImpactSet(node.Id));
+
+        if (_mode == GraphMode.Asset)
+        {
+            if (_assetGraph == null || node is not AssetGE.AssetNode assetNode)
+                return;
+
+            _lblInfo.Text =
+                $"ID:    {assetNode.Id}\n" +
+                $"Name:  {assetNode.Name}\n" +
+                $"Path:  {assetNode.Path}\n" +
+                $"Type:  {assetNode.Type}";
+
+            Populate(_listDeps, _assetGraph.GetDependencies(node.Id));
+            Populate(_listDependents, _assetGraph.GetDependents(node.Id));
+            Populate(_listTransitive, _assetGraph.GetTransitiveDependencies(node.Id));
+            Populate(_listImpact, _assetGraph.GetImpactSet(node.Id));
+        }
+        else
+        {
+            if (_codeGraph == null || node is not CodeGE.CodeNode codeNode)
+                return;
+
+            _lblInfo.Text =
+                $"ID:    {codeNode.Id}\n" +
+                $"Name:  {codeNode.Name}\n" +
+                $"Kind:  {codeNode.Kind}\n" +
+                $"Qualified:  {codeNode.QualifiedName}";
+
+            Populate(_listDeps, _codeGraph.GetDependencies(node.Id));
+            Populate(_listDependents, _codeGraph.GetDependents(node.Id));
+            Populate(_listTransitive, _codeGraph.GetTransitiveDependencies(node.Id));
+            Populate(_listImpact, _codeGraph.GetImpactSet(node.Id));
+        }
     }
 
-    private static void Populate(ListBox lb, IEnumerable<GE.AssetNode> nodes)
+    private static void Populate<TNode>(ListBox lb, IEnumerable<TNode> nodes) where TNode : IGraphNode
     {
         lb.Items.Clear();
         foreach (var n in nodes.OrderBy(n => n.Name))
-            lb.Items.Add(new NodeItem(n));
+        {
+            var displayType = n switch
+            {
+                AssetGE.AssetNode asset => asset.Type,
+                CodeGE.CodeNode code => code.Kind,
+                _ => ""
+            };
+
+            lb.Items.Add(new NodeItem(n, displayType));
+        }
         if (lb.Items.Count == 0)
             lb.Items.Add("(none)");
     }
@@ -84,9 +176,9 @@ public partial class Form1 : Form
             lb.Items.Clear();
     }
 
-    private sealed class NodeItem(GE.AssetNode node)
+    private sealed class NodeItem(IGraphNode node, string displayType)
     {
-        public GE.AssetNode Node { get; } = node;
-        public override string ToString() => $"{Node.Name}  [{Node.Type}]";
+        public IGraphNode  Node { get; } = node;
+        public override string ToString() => $"{Node.Name}  [{displayType}]";
     }
 }

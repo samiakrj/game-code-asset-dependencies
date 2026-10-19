@@ -1,23 +1,27 @@
-namespace AssetGraphEngine;
+namespace GraphEngine.Asset;
 
 using System.Text.Json;
 
 public class AssetGraphEngine
 {
-    private readonly Graph _graph;
+    private AssetGraph _graph; //Removed readonly to be able to edit in app if needed in future
 
     public AssetGraphEngine()
     {
-        _graph = new Graph();
+        _graph = new AssetGraph();
     }
 
     //Get that return _graph
-    public Graph GetGraph() => _graph;
+    public AssetGraph GetGraph() => _graph;
 
-    //Uses JSON to build for asset tree. Returns false if error occures
-    public bool Build(string json)
+    //Uses JSON to build for asset tree. Returns false if error occures. Added way to handle updates. 
+    public bool Build(string json) //COME BACK Add out string? error if needed
     {
         var list = JsonSerializer.Deserialize<AssetListDto>(json) ?? throw new ArgumentException("Invalid JSON");
+
+        //temp
+        var newGraph = new AssetGraph();
+
         //Create Node for each Asset
         foreach (var asset in list.items)
         {
@@ -30,40 +34,47 @@ public class AssetGraphEngine
                 Dependencies = []
             };
 
-            _graph.AddNode(node);
+            if (!newGraph.AddNode(node))
+            {   
+                Console.WriteLine($"Duplicate asset ID found: {node.Id} ({node.Name})");
+                return false; //COME BACK, give error output at frontend
+            }
         }
+        
         //Connect all created Nodes
         foreach (var asset in list.items)
         {
             foreach (var dep in asset.Dependencies)
             {   
                 //Stops building if any node can not be connected 
-                if (!_graph.AddEdge(asset.Guid, dep))
+                if (!newGraph.AddEdge(asset.Guid, dep))
                     return false;
             }
         }
-        return _graph.ValidateGraph(); //COME BACK (VALIDATE ALWAYS TRUE)
+
+        //Runs cycle detector
+        var cycleDetector = new CycleDetector<AssetNode>(newGraph);
+        cycleDetector.DetectCycles();
+
+        _graph = newGraph; //Replace current graph with new one
+        return _graph.ValidateGraph(); //COME BACK (VALIDATE ALWAYS TRUE) useful if we decided to give edit access in app
     }
 
 }
 
-public class Graph
+public class AssetGraph : IGraph<AssetNode>
 {
     private readonly Dictionary<string, AssetNode> _nodes;
-    public Graph()
+    public AssetGraph()
     {
         _nodes = new Dictionary<string, AssetNode>();
     }
 
     //Adds nodes to nodes dictionary to make it easier to find nodes just from their key = GUID
-    public void AddNode(AssetNode node)
+    public bool AddNode(AssetNode node)
     {   
-        //Check if it already exists
-        if (!_nodes.ContainsKey(node.Id))
-        {
-            _nodes[node.Id] = node;
-        }
-        //COME BACK it does not handle if it sees the node again
+        //Checks for duplicates
+        return _nodes.TryAdd(node.Id, node);
     }
     
     //Adds an edge between two nodes. Returns false if error occurs
@@ -84,7 +95,13 @@ public class Graph
     public IEnumerable<AssetNode> GetNodes() => _nodes.Values;
 
     //Get node using asset GUID 
-    public AssetNode GetNode(string id) => _nodes[id]; //COME BACK
+    public AssetNode GetNode(string id) => _nodes[id];
+
+    //Returns true if node was found. Returns node from out param.
+    public bool TryGetNode(string id, out AssetNode? node)
+    {
+        return _nodes.TryGetValue(id, out node);
+    }
 
     //Gets nodes for a given node's dependencies.
     public IEnumerable<AssetNode> GetDependencies(string id) =>
@@ -97,32 +114,41 @@ public class Graph
     //Gets which assets our choosen asset depends on directly or inderectly
     public IEnumerable<AssetNode> GetTransitiveDependencies(string id)
     {   
-        //Uses BFS with queue and already explored nodes
-        var visited = new HashSet<string>();
-        var queue = new Queue<string>(_nodes[id].Dependencies);
-        while (queue.Count > 0)
-        {
-            var current = queue.Dequeue();
-            if (!visited.Add(current)) continue;
-            yield return _nodes[current];
-            foreach (var dep in _nodes[current].Dependencies)
-                if (!visited.Contains(dep)) queue.Enqueue(dep);
-        }
+        return TraverseSet(id, _nodes[id].Dependencies, TraversalDirection.Dependencies);
     }
 
-    //Oposite of GetTransitiveDependencies, checks which assets are dependent of our asset
+    //Opposite of GetTransitiveDependencies, checks which assets are dependent/affected by our asset
     public IEnumerable<AssetNode> GetImpactSet(string id)
+    {   
+        return TraverseSet(id, _nodes[id].Dependents, TraversalDirection.Dependents);
+    }
+
+    //Direction of set traversal
+    public enum TraversalDirection
     {
-        var visited = new HashSet<string>();
-        var queue = new Queue<string>(_nodes[id].Dependents);
+        Dependencies,
+        Dependents
+    }
+
+    //Traverses the graph in the specified direction.
+    private IEnumerable<AssetNode> TraverseSet(string rootId, IEnumerable<string> startingIds, TraversalDirection direction)
+    {   
+        //Uses BFS with queue and already explored nodes
+        var visited = new HashSet<string> {rootId}; //Keeps track of rootId for cycle detection
+        var queue = new Queue<string>(startingIds);
         while (queue.Count > 0)
         {
             var current = queue.Dequeue();
             if (!visited.Add(current)) continue;
-            yield return _nodes[current];
-            foreach (var dep in _nodes[current].Dependents)
-                if (!visited.Contains(dep)) queue.Enqueue(dep);
+
+            var node = _nodes[current];
+            yield return node;
+
+            var nextIds = direction == TraversalDirection.Dependencies ? node.Dependencies : node.Dependents;
+            foreach (var nextId in nextIds)
+                if (!visited.Contains(nextId)) queue.Enqueue(nextId);
         }
+
     }
 
     //Checks if each node built in asset tree has successfuly connected to its dependencies. Returns false if error occures
@@ -141,64 +167,4 @@ public class Graph
         }
         return true;
     }
-}
-
-public class CycleDetector
-{
-    private readonly Graph _graph;
-    private HashSet<AssetNode> _visited; //Nodes already explored
-    private HashSet<AssetNode> _visiting; //Nodes currently exploring
-
-    public CycleDetector(Graph graph)
-    {
-        _graph = graph;
-        _visited = new HashSet<AssetNode>();
-        _visiting = new HashSet<AssetNode>(); 
-    }
-
-    //Checks if there are any cycles. Returns false if no cylce is found.
-    public bool DetectCycles()
-    {
-        _visited.Clear();
-        _visiting.Clear();
-        foreach (var node in _graph.GetNodes())
-        {
-            if (!_visited.Contains(node))
-            {   
-                //DFS Recursive search 
-                if (DetectCyclesHelper(node))
-                {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    //DFS recursive search. Returns false if no cycle is detected.
-    //If visiting detects a node that is already in the path it is following it will give cycle.
-    private bool DetectCyclesHelper(AssetNode node)
-    {
-        _visiting.Add(node);
-        foreach (var dep in node.Dependencies)
-        {
-            var depNode = _graph.GetNode(dep);
-            if (_visiting.Contains(depNode))
-            {
-                Console.WriteLine($"Cycle detected: {node.Id} -> {depNode.Id}");
-                return true;
-            }
-            if (!_visited.Contains(depNode))
-            {
-                if (DetectCyclesHelper(depNode))
-                {
-                    return true;
-                }
-            }
-        }
-        _visiting.Remove(node);
-        _visited.Add(node);
-        return false;
-    }
-
 }
