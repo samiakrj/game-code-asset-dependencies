@@ -16,7 +16,7 @@ Use a `fix/short-description` branch for a bug fix.
 ## Before opening a Pull Request
 
 - Add or update tests where relevant.
-- Run the build and test commands in [README.md](README.md).
+- Run the build and test commands in [root build and test guide](README.md#build-and-test).
 - Do not commit generated files, local scan or report output, credentials,
   personal IDE settings, or machine-specific configuration.
 

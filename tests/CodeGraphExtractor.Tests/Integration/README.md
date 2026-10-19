@@ -1,151 +1,71 @@
-# Code Graph Integration Testing
+# Extractor integration testing
 
-This folder contains the integration test used to validate the Code Graph extractor.
+Use the [root build/test commands](../../../README.md#build-and-test) for the
+normal suite. This guide covers expected-graph comparison against a real project
+and the additional Unity code-to-asset fixture.
 
-The test runs the extractor on a Unity project and compares the generated Code Graph against an expected graph.
+## Controlled code-graph fixture
 
-It can be used in two ways:
+With no external-project environment variables set, the integration test copies
+[ControlledUnityProject](../../CodeGraphFixtures/ControlledUnityProject/) to a
+temporary directory and generates a portable compilation manifest. It runs the
+real extractor without requiring Unity installation.
 
-- **Strict mode** for small controlled projects where the complete expected graph is known (the generated graph must match exactly the expected graph)
-- **Non-strict mode** for large real-world Unity projects where only a selected set of dependencies is manually verified.
+The [hand-written expected graph](../../CodeGraphFixtures/ControlledUnityProject/expected-code-graph.json)
+is the reference for nodes, type edges, and file edges. Duplicate records are
+always errors. `strict` defaults to `true`, which rejects missing and unexpected
+records. Set it to `false` for a manually verified subset of a larger project;
+additional records are then allowed.
 
-To run the test:
+## Validate a real Unity project
+
+Keep real game checkouts outside this repository. Use the correct project root,
+ensure it compiles, and [refresh its compilation manifest](../../../src/CodeGraphExtractor/README.md#export-a-code-graph).
+Create a hand-written expected graph following the controlled example, then run
+from the repository root:
 
 ```powershell
 .\tests\CodeGraphExtractor.Tests\Integration\run-code-graph-validation.ps1 `
   -ProjectPath "C:\path\to\UnityProject" `
-  -ExpectedPath ".\tests\CodeGraphExpected\Game.json"
+  -ExpectedPath "C:\path\to\Game.expected.json"
 ```
 
----
+The script supplies `CODE_GRAPH_PROJECT_PATH` and `CODE_GRAPH_EXPECTED_PATH`,
+runs only `CodeGraphIntegration_MatchesExpectedGraph`, and restores the previous
+environment values afterward. Both values must be supplied together when running
+that test directly.
 
-## How the test works
+`VALIDATION PASSED` means all expected conditions were met under the chosen
+strict/subset mode. Failures identify missing, unexpected, duplicate, or invalid
+references. The actual JSON is saved under `TestResults/CodeGraph/` for inspection.
 
-The validation process is:
+## Unity code-to-asset fixture
 
-```text
-Unity Project
-      ↓
-Code Graph Extractor
-      ↓
-Generated Graph
-      ↓
-Compare with Expected Graph
-      ↓
-PASS / FAIL
+Use a fresh disposable Unity project that meets the
+[root prerequisites](../../../README.md#prerequisites), with the local package
+installed. Copy [CodeAssetLinks](../../CodeGraphFixtures/CodeAssetLinks/) into
+`Assets/CodeAssetLinks`. Run the fixture with the project closed:
+
+```sh
+/path/to/Unity -batchmode -nographics -quit -projectPath /path/to/scratch-project \
+  -executeMethod CodeAssetLinkFixtureSetup.CreateAndVerify -logFile /path/to/fixture.log
 ```
 
-The expected graph is stored as a JSON file under:
+Creation refuses to overwrite existing fixture data. It creates a prefab with
+ordinary, inherited, and array references, two scene instances, a Resources
+prefab, a texture, and a built-in GUISkin example. The check verifies unchanged
+asset bytes, scene setup, and original scan bytes. A dirty scene must remain
+unsaved and produce a skip diagnostic.
 
-```text
-tests/CodeGraphExpected/
-```
+The original-format scan is written to
+`Library/CodeGraphExtractor/fixture-assets.json`; the manifest and reference cache
+are also prepared. Use that scan with the
+[edge-export command](../../../src/CodeGraphExtractor/README.md#export-code-to-asset-edges).
 
-The test compares the expected nodes, type-level dependencies, and file-level dependencies with the graph produced by the extractor.
-
-It also checks for duplicate nodes and duplicate dependencies.
-
----
-
-# Testing a Controlled Project
-
-Run the test suite from the repository root:
-
-```powershell
-dotnet restore GraphEngine.slnx
-dotnet build GraphEngine.slnx
-dotnet test .\tests\CodeGraphExtractor.Tests\CodeGraphExtractor.Tests.csproj
-```
-
-These tests are intended to verify the complete expected graph and detect regressions, missing dependencies, unexpected dependencies, and duplicates.
-
----
-
-# Testing a Real Unity Project
-
-Real games should remain outside this repository.
-
-Before running the validation, make sure:
-
-```text
-the correct Unity project root is used
-the required Unity version is installed
-the Unity project compiles successfully
-the Code Graph compilation manifest exists
-an expected JSON file has been created
-```
-
-The Unity project root must contain:
-
-```text
-Assets/
-Packages/
-ProjectSettings/
-```
-
----
-
-## Generate the Code Graph manifest
-
-If the Unity compilation manifest has not been generated yet, run:
-
-```powershell
-dotnet run --project .\src\CodeGraph.Cli -- `
-  --project "C:\path\to\UnityProject" `
-  --output "C:\path\to\code-graph.json" `
-  --unity-editor "C:\Program Files\Unity\Hub\Editor\<version>\Editor\Unity.exe"
-```
-
-The manifest should then exist under:
-
-```text
-<UnityProject>\Library\CodeGraphExtractor\
-unity-compilation-manifest.unity-code-graph.json
-```
-
-Once the manifest exists, it can be reused for validation.
-
----
-
-# Understanding the Result
-
-Successful validation:
-
-```text
-VALIDATION PASSED
-```
-
-means that the generated graph satisfies the expected graph.
-
-For non-strict validation, this means that all manually selected expected dependencies were found.
-
-Failed validation:
-
-```text
-VALIDATION FAILED
-```
-
-means that at least one expected condition was not satisfied.
-
-The failure message identifies what was missing or incorrect.
-
-Example:
-
-```text
-Missing file edge:
-Assets/.../StoreDownloaderTEST.cs
-|
-Assets/.../StorePath.cs
-|
-Calls
-```
-
-This means the expected `Calls` dependency between those two files was not found.
-
-The generated graph is also written under:
-
-```text
-TestResults/CodeGraph/
-```
-
-and can be inspected when investigating a failure.
+Check that code-only and edge-enabled extraction produce identical code JSON,
+and that the original `CodeGraphEngine` and `AssetGraphEngine` still accept their
+respective outputs. The edge file should retain inherited `icon` evidence,
+distinct scene/array sites, synchronous/asynchronous load sites, an Editor-only
+load from the fixture setup, and diagnostics for the dynamic load and GUISkin.
+The [contracts](../../../src/CodeGraphExtractor/README.md#cross-graph-json-contract)
+define the expected IDs, directions, and supported reference shapes.
