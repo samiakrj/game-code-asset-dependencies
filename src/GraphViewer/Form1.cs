@@ -9,6 +9,9 @@ public partial class Form1 : Form
     private AssetGE.AssetGraph? _assetGraph;
     private CodeGE.CodeGraph? _codeGraph;
 
+    private string? _assetFilePath;
+    private string? _codeFilePath;
+
     private enum GraphMode
     {
         Asset,
@@ -79,14 +82,26 @@ public partial class Form1 : Form
             _mode = GraphMode.Code;
             _btnGraphMode.Text = "Asset Graph";
             _grpInfo.Text = "Code Info";
+            //on mode change, tell the graphcanvas to switch modes
+            if (_codeGraph != null)
+                _canvas.SetGraph(_codeGraph);
         }
         else
         {
             _mode = GraphMode.Asset;
             _btnGraphMode.Text = "Code Graph";
             _grpInfo.Text = "Asset Info";
+            if (_assetGraph != null)
+                _canvas.SetGraph(_assetGraph);
         }
 
+        //on mode switch, change the top bar text to show the current .json filepath being displayed
+        _lblFile.Text = _mode == GraphMode.Asset
+            ? _assetFilePath ?? "No asset graph loaded"
+            : _codeFilePath ?? "No code graph loaded";
+
+        //repopulate node list with the correct ones
+        PopulateNodeList();
         ClearDetail();
     }
 
