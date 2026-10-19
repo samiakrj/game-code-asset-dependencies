@@ -1,5 +1,5 @@
 using GraphEngine.Tests.TestSupport;
-using GE = AssetGraphEngine;
+using GE = GraphEngine.Asset;
 
 namespace GraphEngine.Tests.Unit;
 

@@ -1,4 +1,4 @@
-using AssetGraphEngine;
+using GraphEngine.Asset;
 
 namespace GraphEngine.Tests.TestSupport;
 
@@ -19,9 +19,9 @@ internal static class TestGraphs
     /// </code>
     /// "a depends on b and c, b depends on c."
     /// </summary>
-    internal static Graph BuildQueryGraph()
+    internal static AssetGraph BuildQueryGraph()
     {
-        var graph = new Graph();
+        var graph = new AssetGraph();
         graph.AddNode(new AssetNode { Id = "a" });
         graph.AddNode(new AssetNode { Id = "b" });
         graph.AddNode(new AssetNode { Id = "c" });
@@ -35,9 +35,9 @@ internal static class TestGraphs
     /// <summary>
     /// A single edge: <c>b -&gt; a</c> (b depends on a).
     /// </summary>
-    internal static Graph BuildSingleEdgeGraph()
+    internal static AssetGraph BuildSingleEdgeGraph()
     {
-        var graph = new Graph();
+        var graph = new AssetGraph();
         graph.AddNode(new AssetNode { Id = "a" });
         graph.AddNode(new AssetNode { Id = "b" });
         graph.AddEdge("b", "a");
@@ -47,9 +47,9 @@ internal static class TestGraphs
     /// <summary>
     /// A two-node cycle: <c>a &lt;-&gt; b</c>.
     /// </summary>
-    internal static Graph BuildTwoNodeCycleGraph()
+    internal static AssetGraph BuildTwoNodeCycleGraph()
     {
-        var graph = new Graph();
+        var graph = new AssetGraph();
         graph.AddNode(new AssetNode { Id = "a" });
         graph.AddNode(new AssetNode { Id = "b" });
         graph.AddEdge("a", "b");

@@ -1,4 +1,4 @@
-using AssetGraphEngine;
+using GraphEngine.Asset;
 using GraphEngine.Tests.TestSupport;
 
 namespace GraphEngine.Tests.Unit;
@@ -16,7 +16,7 @@ public class CycleDetectorTests
     {
         var graph = TestGraphs.BuildSingleEdgeGraph();
 
-        var detector = new CycleDetector(graph);
+        var detector = new CycleDetector<AssetNode>(graph);
 
         Assert.IsFalse(detector.DetectCycles());
     }
@@ -26,7 +26,7 @@ public class CycleDetectorTests
     {
         var graph = TestGraphs.BuildTwoNodeCycleGraph();
 
-        var detector = new CycleDetector(graph);
+        var detector = new CycleDetector<AssetNode>(graph);
 
         Assert.IsTrue(detector.DetectCycles());
     }
@@ -34,7 +34,7 @@ public class CycleDetectorTests
     [TestMethod]
     public void CycleDetector_IsReusable()
     {
-        var detector = new CycleDetector(TestGraphs.BuildTwoNodeCycleGraph());
+        var detector = new CycleDetector<AssetNode>(TestGraphs.BuildTwoNodeCycleGraph());
 
         // Guards the state-clearing at the start of DetectCycles().
         Assert.IsTrue(detector.DetectCycles());
