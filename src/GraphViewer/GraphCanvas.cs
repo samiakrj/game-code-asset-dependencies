@@ -4,13 +4,20 @@ using WinDraw = System.Drawing;
 using Microsoft.Msagl.Drawing;
 using Microsoft.Msagl.GraphViewerGdi;
 using Microsoft.Msagl.Layout.Layered;
-using GE = AssetGraphEngine;
+
+using GraphEngine;
+using AssetGE = GraphEngine.Asset;
+using CodeGE = GraphEngine.Code;
 
 public sealed class GraphCanvas : System.Windows.Forms.Panel
 {
     private readonly GViewer _viewer;
     private readonly System.Windows.Forms.Label _hint;
-    private GE.Graph? _geGraph;
+    private Func<string, IGraphNode>? _getNode;
+    private Func<string, IEnumerable<IGraphNode>>? _getDependencies;
+    private Func<string, IEnumerable<IGraphNode>>? _getDependents;
+    private Func<string, IEnumerable<IGraphNode>>? _getTransitiveDependencies;
+    private Func<string, IEnumerable<IGraphNode>>? _getImpactSet;
 
     public GraphCanvas()
     {
@@ -36,15 +43,38 @@ public sealed class GraphCanvas : System.Windows.Forms.Panel
         Controls.Add(_hint);
     }
 
-    public void SetGraph(GE.Graph graph)
+    public void SetGraph(AssetGE.AssetGraph graph)
     {
-        _geGraph = graph;
+        SetGraphFunctions(graph);
+    }
+
+    public void SetGraph(CodeGE.CodeGraph graph)
+    {
+        SetGraphFunctions(graph);
+    }
+
+    private void SetGraphFunctions<TNode>(IGraph<TNode> graph) where TNode : IGraphNode
+    {
+        _getNode = id => graph.GetNode(id);
+
+        _getDependencies = id =>
+            graph.GetDependencies(id).Cast<IGraphNode>();
+
+        _getDependents = id =>
+            graph.GetDependents(id).Cast<IGraphNode>();
+
+        _getTransitiveDependencies = id =>
+            graph.GetTransitiveDependencies(id).Cast<IGraphNode>();
+
+        _getImpactSet = id =>
+            graph.GetImpactSet(id).Cast<IGraphNode>();
+
         ShowHint();
     }
 
     public void SetSelected(string? id)
     {
-        if (_geGraph == null || id == null) { ShowHint(); return; }
+        if (_getNode == null || id == null) { ShowHint(); return; }
         BuildSubgraph(id);
     }
 
@@ -59,11 +89,11 @@ public sealed class GraphCanvas : System.Windows.Forms.Panel
     {
         // Subgraph = root + all transitive deps + full impact set
         var include = new HashSet<string> { rootId };
-        foreach (var n in _geGraph!.GetTransitiveDependencies(rootId)) include.Add(n.Id);
-        foreach (var n in _geGraph!.GetImpactSet(rootId)) include.Add(n.Id);
+        foreach (var n in _getTransitiveDependencies!(rootId)) include.Add(n.Id);
+        foreach (var n in _getImpactSet!(rootId)) include.Add(n.Id);
 
-        var depIds = _geGraph.GetDependencies(rootId).Select(n => n.Id).ToHashSet();
-        var dependentIds = _geGraph.GetDependents(rootId).Select(n => n.Id).ToHashSet();
+        var depIds = _getDependencies!(rootId).Select(n => n.Id).ToHashSet();
+        var dependentIds = _getDependents!(rootId).Select(n => n.Id).ToHashSet();
 
         var settings = new SugiyamaLayoutSettings
         {
@@ -78,9 +108,9 @@ public sealed class GraphCanvas : System.Windows.Forms.Panel
 
         foreach (var id in include)
         {
-            var src = _geGraph.GetNode(id);
+            var src = _getNode!(id);
             var node = msagl.AddNode(id);
-            node.LabelText = $"{src.Name}\n{src.Type}";
+            node.LabelText = src.Name;
             node.Attr.Shape = Shape.Box;
             node.Label.FontSize = 9;
 
@@ -113,7 +143,7 @@ public sealed class GraphCanvas : System.Windows.Forms.Panel
 
         foreach (var id in include)
         {
-            var src = _geGraph.GetNode(id);
+            var src = _getNode!(id);
             foreach (var depId in src.Dependencies)
             {
                 if (!include.Contains(depId)) continue;

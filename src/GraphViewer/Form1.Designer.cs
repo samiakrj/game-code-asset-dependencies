@@ -16,6 +16,7 @@ partial class Form1
     private void InitializeComponent()
     {
         _btnOpen        = new Button();
+        _btnGraphMode   = new Button();
         _lblFile        = new Label();
         _pnlTop         = new Panel();
         _splitOuter     = new SplitContainer();  // list | center+right
@@ -61,6 +62,7 @@ partial class Form1
         _pnlTop.Height  = 40;
         _pnlTop.Padding = new Padding(6, 6, 6, 0);
         _pnlTop.Controls.Add(_lblFile);
+        _pnlTop.Controls.Add(_btnGraphMode);
         _pnlTop.Controls.Add(_btnOpen);
 
         // _btnOpen
@@ -68,6 +70,12 @@ partial class Form1
         _btnOpen.AutoSize = true;
         _btnOpen.Dock     = DockStyle.Left;
         _btnOpen.Click   += BtnOpen_Click;
+
+        // _btnGraphMode
+        _btnGraphMode.Text     = "Code Graph";
+        _btnGraphMode.AutoSize = true;
+        _btnGraphMode.Dock     = DockStyle.Left;
+        _btnGraphMode.Click   += BtnGraphMode_Click;
 
         // _lblFile
         _lblFile.Text      = "No file loaded";
@@ -164,6 +172,7 @@ partial class Form1
     #endregion
 
     private Button _btnOpen;
+    private Button _btnGraphMode;
     private Label _lblFile;
     private Panel _pnlTop;
     private SplitContainer _splitOuter;
