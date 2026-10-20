@@ -50,7 +50,7 @@ try
     $env:CODE_GRAPH_EXPECTED_PATH =
         $resolvedExpectedPath
 
-    dotnet test `
+    dotnet test --project `
         $testProject `
         --filter "FullyQualifiedName~CodeGraphIntegration_MatchesExpectedGraph"
 
