@@ -21,8 +21,9 @@ try
     if (exportAssetEdges) ValidateOutputPaths(outputFilePath, edgeOutputPath!, assetGraphPath!);
 
     if (commandLineOptions.TryGetValue("--unity-editor", out var unityEditorExecutablePath))
-        await UnityEditorManifestProcessRunner.RefreshManifestAsync(
-            Path.GetFullPath(unityProjectPath), unityEditorExecutablePath, assetGraphPath: assetGraphPath);
+        await UnityEditorBatchRunner.RunBatchExportAsync(Path.GetFullPath(unityProjectPath), unityEditorExecutablePath,
+            exportAssetEdges ? UnityBatchExports.CompilationManifest | UnityBatchExports.CodeAssetReferences : UnityBatchExports.CompilationManifest,
+            assetGraphPath);
     var extractor = new UnityEditorCodeGraphExtractor();
     var extraction = exportAssetEdges
         ? extractor.ExtractCodeGraphWithAssetEdges(unityProjectPath, assetGraphPath!)

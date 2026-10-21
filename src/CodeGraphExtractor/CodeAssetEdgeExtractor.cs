@@ -15,14 +15,11 @@ internal static class CodeAssetEdgeExtractor
         AllowDuplicateProperties = false
     };
 
-    internal static string GetReferenceDataPath(string unityProjectPath) =>
-        Path.Combine(unityProjectPath, "Library", "CodeGraphExtractor", "unity-code-asset-references.json");
-
     internal static CodeAssetEdgeDocument ExtractEdges(IReadOnlyList<CSharpCompilation> compilations,
         string unityProjectPath, string assetGraphPath, CodeGraph codeGraph, CancellationToken cancellationToken)
     {
         var assetGraphBytes = File.ReadAllBytes(assetGraphPath);
-        var referenceDataPath = GetReferenceDataPath(unityProjectPath);
+        var referenceDataPath = UnityProjectPaths.GetCodeAssetReferencesPath(unityProjectPath);
         if (!File.Exists(referenceDataPath))
             throw new FileNotFoundException("Refresh Unity reference data with --unity-editor and --asset-graph first.", referenceDataPath);
         var referenceData = JsonSerializer.Deserialize<UnityCodeAssetReferenceData>(File.ReadAllBytes(referenceDataPath), ReferenceDataOptions)
@@ -102,7 +99,8 @@ internal static class CodeAssetEdgeExtractor
         var ownerAsset = GetOwnerAsset(scriptReference.OwnerGuid, linkState);
         if (!linkState.CodeNodesById.TryGetValue(scriptReference.CodeNodeId, out var codeNode))
         {
-            linkState.Diagnostics.Add(new CodeAssetDiagnostic("MissingScriptType", "The script type is outside the code graph.", ownerAsset.Guid));
+            linkState.Diagnostics.Add(new CodeAssetDiagnostic("MissingScriptType", "The script type is outside the code graph.",
+                ownerAsset.Guid, scriptReference.CodeNodeId, scriptReference.ScriptPath));
             return;
         }
         if (!codeNode.Declarations.Any(declaration => declaration.FilePath == scriptReference.ScriptPath))
@@ -139,47 +137,75 @@ internal static class CodeAssetEdgeExtractor
     {
         if (!linkState.CodeNodesById.ContainsKey(loadReference.CodeNodeId))
             throw new InvalidDataException("An asset load refers to an absent code node.");
-        var isEditorLoad = loadReference.Api == "AssetDatabase.LoadAssetAtPath";
-        if (!isEditorLoad && loadReference.Api is not ("Resources.Load" or "Resources.LoadAsync"))
+        var isEditorLoad = loadReference.Api == CodeAssetLoadApis.AssetDatabaseLoadAssetAtPath;
+        var isFolderLoad = loadReference.Api == CodeAssetLoadApis.ResourcesLoadAll;
+        if (!isEditorLoad && !isFolderLoad
+            && loadReference.Api is not (CodeAssetLoadApis.ResourcesLoad or CodeAssetLoadApis.ResourcesLoadAsync))
             throw new InvalidDataException($"Unknown asset load API '{loadReference.Api}'.");
-        if (loadReference.LookupKey is null || loadReference.HasDynamicTypeFilter)
+        if (loadReference.LookupKey is null)
         {
-            AddLoadDiagnostic(loadReference.LookupKey is null ? "DynamicAssetPath" : "DynamicTypeFilter", loadReference, linkState);
+            AddLoadDiagnostic("DynamicAssetPath", $"{loadReference.Api} uses a non-constant path.", loadReference, linkState);
             return;
         }
-        if (!IsValidLookupKey(loadReference.LookupKey, isEditorLoad))
+        if (loadReference.HasDynamicTypeFilter)
         {
-            AddLoadDiagnostic("InvalidAssetPath", loadReference, linkState);
+            AddLoadDiagnostic("DynamicTypeFilter", $"{loadReference.Api}('{loadReference.LookupKey}') uses a generic or non-constant type filter.",
+                loadReference, linkState);
             return;
         }
-        var assetsByLookupKey = isEditorLoad ? linkState.AssetsByPath : linkState.AssetsByResourceKey;
-        var candidateAssets = assetsByLookupKey.GetValueOrDefault(loadReference.LookupKey) ?? [];
+        // Resources.LoadAll("Folder/") and LoadAll("") are valid: they load a folder and every Resources asset.
+        var lookupKey = isFolderLoad ? loadReference.LookupKey.TrimEnd('/') : loadReference.LookupKey;
+        if (!(isFolderLoad && lookupKey.Length == 0) && !IsValidLookupKey(lookupKey, isEditorLoad))
+        {
+            AddLoadDiagnostic("InvalidAssetPath", $"{loadReference.Api}('{loadReference.LookupKey}') is not a valid lookup path.", loadReference, linkState);
+            return;
+        }
+        var candidateAssets = isEditorLoad ? linkState.AssetsByPath.GetValueOrDefault(lookupKey) ?? []
+            : isFolderLoad ? GetResourceFolderAssets(lookupKey, linkState)
+            : linkState.AssetsByResourceKey.GetValueOrDefault(lookupKey) ?? [];
         if (loadReference.RequestedType is not null)
             candidateAssets = candidateAssets.Where(asset => linkState.LoadableTypesByGuid.GetValueOrDefault(asset.Guid, [])
                 .Contains(loadReference.RequestedType, StringComparer.Ordinal)).ToArray();
-        if (candidateAssets.Length != 1)
+        if (candidateAssets.Length == 0)
         {
-            AddLoadDiagnostic(candidateAssets.Length == 0 ? "UnresolvedAssetLoad" : "AmbiguousAssetLoad", loadReference, linkState);
+            AddLoadDiagnostic("UnresolvedAssetLoad", $"{loadReference.Api}('{loadReference.LookupKey}') matches no asset of the requested type.",
+                loadReference, linkState);
             return;
         }
-        linkState.Edges.Add(new CodeAssetEdge(loadReference.CodeNodeId, candidateAssets[0].Guid, CodeAssetRelationships.LoadsAsset,
-            loadReference.Location.FilePath, [new CodeAssetReferenceSite(loadReference.Api, Member: loadReference.Member,
-                Line: loadReference.Location.Line, Column: loadReference.Location.Column, LookupKey: loadReference.LookupKey, EditorOnly: isEditorLoad)]));
+        // Unity returns one arbitrary match for Load/LoadAsync, so several matches are reported instead of guessed.
+        if (candidateAssets.Length > 1 && !isFolderLoad)
+        {
+            AddLoadDiagnostic("AmbiguousAssetLoad", $"{loadReference.Api}('{loadReference.LookupKey}') matches {candidateAssets.Length} assets.",
+                loadReference, linkState);
+            return;
+        }
+        foreach (var targetAsset in candidateAssets)
+            linkState.Edges.Add(new CodeAssetEdge(loadReference.CodeNodeId, targetAsset.Guid, CodeAssetRelationships.LoadsAsset,
+                loadReference.Location.FilePath, [new CodeAssetReferenceSite(loadReference.Api, Member: loadReference.Member,
+                    Line: loadReference.Location.Line, Column: loadReference.Location.Column, LookupKey: loadReference.LookupKey, EditorOnly: isEditorLoad)]));
     }
+
+    // Unity's LoadAll includes subfolders, and a key naming a file returns that file.
+    private static AssetIdentity[] GetResourceFolderAssets(string folderKey, EdgeLinkState linkState) => linkState.AssetsByResourceKey
+        .Where(entry => folderKey.Length == 0 || entry.Key.Equals(folderKey, StringComparison.OrdinalIgnoreCase)
+            || entry.Key.StartsWith(folderKey + "/", StringComparison.OrdinalIgnoreCase))
+        .SelectMany(entry => entry.Value).Distinct().ToArray();
 
     private static AssetIdentity GetOwnerAsset(string ownerGuid, EdgeLinkState linkState) =>
         linkState.AssetsByGuid.TryGetValue(ownerGuid, out var ownerAsset) ? ownerAsset
             : throw new InvalidDataException($"Reference owner '{ownerGuid}' is absent from the asset graph.");
 
-    private static void AddLoadDiagnostic(string diagnosticCode, CodeAssetLoadReference loadReference, EdgeLinkState linkState) =>
-        linkState.Diagnostics.Add(new CodeAssetDiagnostic(diagnosticCode, $"Cannot resolve {loadReference.Api}('{loadReference.LookupKey}') to one exported asset.",
-            CodeNodeId: loadReference.CodeNodeId, CodeFilePath: loadReference.Location.FilePath));
+    private static void AddLoadDiagnostic(string diagnosticCode, string message, CodeAssetLoadReference loadReference, EdgeLinkState linkState) =>
+        linkState.Diagnostics.Add(new CodeAssetDiagnostic(diagnosticCode, message,
+            CodeNodeId: loadReference.CodeNodeId, CodeFilePath: loadReference.Location.FilePath, Line: loadReference.Location.Line));
 
     private static bool IsValidLookupKey(string lookupKey, bool isEditorLoad) =>
         !string.IsNullOrWhiteSpace(lookupKey) && !lookupKey.Contains('\\') && !lookupKey.Contains(':')
         && !lookupKey.Split('/').Any(part => part is "" or "." or "..")
         && (!isEditorLoad || lookupKey.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase)
             || lookupKey.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase));
+
+    private static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
 
     private static string? GetResourceLookupKey(string assetPath)
     {
@@ -204,8 +230,8 @@ internal static class CodeAssetEdgeExtractor
             .ThenBy(edge => edge.Relationship, StringComparer.Ordinal).ThenBy(edge => edge.CodeFilePath, StringComparer.Ordinal).ToArray();
         var diagnostics = linkState.Diagnostics.Distinct().OrderBy(diagnostic => diagnostic.Code, StringComparer.Ordinal)
             .ThenBy(diagnostic => diagnostic.AssetGuid, StringComparer.Ordinal).ThenBy(diagnostic => diagnostic.CodeNodeId, StringComparer.Ordinal)
-            .ThenBy(diagnostic => diagnostic.CodeFilePath, StringComparer.Ordinal).ThenBy(diagnostic => diagnostic.PropertyPath, StringComparer.Ordinal)
-            .ThenBy(diagnostic => diagnostic.Message, StringComparer.Ordinal).ToArray();
+            .ThenBy(diagnostic => diagnostic.CodeFilePath, StringComparer.Ordinal).ThenBy(diagnostic => diagnostic.Line)
+            .ThenBy(diagnostic => diagnostic.PropertyPath, StringComparer.Ordinal).ThenBy(diagnostic => diagnostic.Message, StringComparer.Ordinal).ToArray();
         return new CodeAssetEdgeDocument(1, edges, diagnostics);
     }
 
@@ -232,7 +258,12 @@ internal static class CodeAssetEdgeExtractor
             AssetsByResourceKey = assets.Select(asset => (Asset: asset, ResourceKey: GetResourceLookupKey(asset.Path)))
                 .Where(entry => entry.ResourceKey is not null).GroupBy(entry => entry.ResourceKey!, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(group => group.Key, group => group.Select(entry => entry.Asset).ToArray(), StringComparer.OrdinalIgnoreCase);
-            Diagnostics = referenceData.Diagnostics.ToList();
+            // Unity's JsonUtility writes absent strings as "", while this document omits absent values.
+            Diagnostics = referenceData.Diagnostics.Select(diagnostic => diagnostic with
+            {
+                AssetGuid = NullIfEmpty(diagnostic.AssetGuid), CodeNodeId = NullIfEmpty(diagnostic.CodeNodeId),
+                CodeFilePath = NullIfEmpty(diagnostic.CodeFilePath), PropertyPath = NullIfEmpty(diagnostic.PropertyPath)
+            }).ToList();
         }
     }
 }

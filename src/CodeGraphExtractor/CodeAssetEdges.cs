@@ -14,13 +14,22 @@ public sealed record CodeAssetReferenceSite(
 
 public sealed record CodeAssetDiagnostic(
     string Code, string Message, string? AssetGuid = null, string? CodeNodeId = null,
-    string? CodeFilePath = null, string? PropertyPath = null);
+    string? CodeFilePath = null, string? PropertyPath = null, int? Line = null);
 
 public static class CodeAssetRelationships
 {
     public const string UsesScript = "UsesScript";
     public const string ReferencesAsset = "ReferencesAsset";
     public const string LoadsAsset = "LoadsAsset";
+}
+
+/// <summary>Site kinds for constant asset loads; each value names the Unity API that was called.</summary>
+internal static class CodeAssetLoadApis
+{
+    internal const string ResourcesLoad = "Resources.Load";
+    internal const string ResourcesLoadAsync = "Resources.LoadAsync";
+    internal const string ResourcesLoadAll = "Resources.LoadAll";
+    internal const string AssetDatabaseLoadAssetAtPath = "AssetDatabase.LoadAssetAtPath";
 }
 
 internal sealed record CodeAssetSourceLocation(string FilePath, int Line, int Column);
