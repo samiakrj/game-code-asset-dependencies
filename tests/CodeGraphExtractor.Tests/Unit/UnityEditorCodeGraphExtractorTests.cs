@@ -43,7 +43,7 @@ public sealed class UnityEditorCodeGraphExtractorTests
         try
         {
             var responseFilePath = Path.Combine(unityProjectRootPath, "Assets", "csc.rsp");
-            var manifestPath = UnityEditorManifestProcessRunner.GetManifestPath(unityProjectRootPath);
+            var manifestPath = UnityProjectPaths.GetCompilationManifestPath(unityProjectRootPath);
             var manifest = JsonNode.Parse(File.ReadAllText(manifestPath))!;
             manifest["assemblies"]![0]!["responseFiles"]![0] = responseFilePath;
             File.WriteAllText(manifestPath, manifest.ToJsonString());
@@ -386,7 +386,7 @@ public sealed class UnityEditorCodeGraphExtractorTests
                 }
             }
         };
-        var manifestPath = UnityEditorManifestProcessRunner.GetManifestPath(unityProjectRootPath);
+        var manifestPath = UnityProjectPaths.GetCompilationManifestPath(unityProjectRootPath);
         Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
         File.WriteAllText(manifestPath, JsonSerializer.Serialize(manifest));
         return unityProjectRootPath;

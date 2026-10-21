@@ -1,7 +1,37 @@
 namespace CodeGraphExtractor;
 
-internal static class UnityProjectPaths
+/// <summary>File conventions of a Unity project and of the data this tool keeps in its Library folder.</summary>
+public static class UnityProjectPaths
 {
+    public static string GetProjectVersionPath(string unityProjectRootPath) =>
+        Path.Combine(unityProjectRootPath, "ProjectSettings", "ProjectVersion.txt");
+
+    public static bool IsUnityProject(string unityProjectRootPath) => File.Exists(GetProjectVersionPath(unityProjectRootPath));
+
+    /// <summary>Generated data stays in Library/, which Unity projects do not commit.</summary>
+    public static string GetDataDirectory(string unityProjectRootPath) =>
+        Path.Combine(unityProjectRootPath, "Library", "CodeGraphExtractor");
+
+    public static string GetCompilationManifestPath(string unityProjectRootPath) =>
+        Path.Combine(GetDataDirectory(unityProjectRootPath), "unity-compilation-manifest.unity-code-graph.json");
+
+    public static string GetCodeAssetReferencesPath(string unityProjectRootPath) =>
+        Path.Combine(GetDataDirectory(unityProjectRootPath), "unity-code-asset-references.json");
+
+    public static string GetEditorLogPath(string unityProjectRootPath) =>
+        Path.Combine(GetDataDirectory(unityProjectRootPath), "unity-editor.log");
+
+    public static string ReadEditorVersion(string unityProjectRootPath)
+    {
+        const string key = "m_EditorVersion:";
+        var projectVersion = File.ReadLines(GetProjectVersionPath(unityProjectRootPath))
+            .Select(line => line.Trim())
+            .FirstOrDefault(line => line.StartsWith(key, StringComparison.Ordinal))?[key.Length..].Trim();
+        if (string.IsNullOrWhiteSpace(projectVersion))
+            throw new InvalidDataException("ProjectVersion.txt does not specify a Unity Editor version.");
+        return projectVersion;
+    }
+
     internal static StringComparer ProjectPathComparer => OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 

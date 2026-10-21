@@ -11,6 +11,10 @@ public sealed class CodeAssetEdgeTests
     private const string OwnerGuid = "11111111111111111111111111111111";
     private const string BulletGuid = "22222222222222222222222222222222";
     private const string IconGuid = "33333333333333333333333333333333";
+    private const string EnemyGuid = "55555555555555555555555555555555";
+    private const string BossGuid = "66666666666666666666666666666666";
+    private const string GameObjectType = "UnityEngine.CoreModule::UnityEngine.GameObject";
+    private const string Texture2DType = "UnityEngine.CoreModule::UnityEngine.Texture2D";
     private static readonly MetadataReference[] RuntimeReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
         .Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path)).ToArray();
     private static readonly Lazy<MetadataReference> EngineReference = new(() => CompileMetadataReference("UnityEngine.CoreModule", """
@@ -20,10 +24,14 @@ public sealed class CodeAssetEdgeTests
             public class GameObject : Object { }
             public class Texture2D : Object { }
             public class ResourceRequest : Object { }
+            public class Component : Object { }
+            public sealed class SerializeField : System.Attribute { }
             public static class Resources {
                 public static Object Load(string path) => null;
+                public static Object Load(string path, System.Type systemTypeInstance) => null;
                 public static T Load<T>(string path) where T : Object => null;
                 public static ResourceRequest LoadAsync<T>(string path) where T : Object => null;
+                public static T[] LoadAll<T>(string path) where T : Object => null;
             }
         }
         """, RuntimeReferences));
@@ -43,11 +51,9 @@ public sealed class CodeAssetEdgeTests
         return MetadataReference.CreateFromImage(assemblyStream.ToArray());
     }
 
-    private static (CodeGraph Graph, IReadOnlyList<SerializedCodeField> Fields, IReadOnlyList<CodeAssetLoadReference> Loads) CollectCodeFacts()
-    {
-        var projectRoot = Path.Combine(Path.GetTempPath(), "code-asset-edge-test");
-        var sources = new[]
-        {
+    private static (CodeGraph Graph, IReadOnlyList<SerializedCodeField> Fields, IReadOnlyList<CodeAssetLoadReference> Loads) CollectCodeFacts() =>
+        CollectCodeFacts(
+        [
             ("Assets/BaseWeapon.cs", "class BaseWeapon : UnityEngine.MonoBehaviour { public UnityEngine.Texture2D icon; }"),
             ("Assets/Weapon.cs", """
                 using UnityEngine;
@@ -65,9 +71,14 @@ public sealed class CodeAssetEdgeTests
                 }
                 static class OtherResources { public static void Load(string path) { } }
                 """)
-        };
+        ]);
+
+    private static (CodeGraph Graph, IReadOnlyList<SerializedCodeField> Fields, IReadOnlyList<CodeAssetLoadReference> Loads) CollectCodeFacts(
+        (string Path, string Source)[] sources)
+    {
+        var projectRoot = Path.Combine(Path.GetTempPath(), "code-asset-edge-test");
         var compilation = CSharpCompilation.Create("Assembly-CSharp", sources.Select(source =>
-            CSharpSyntaxTree.ParseText(source.Item2, path: Path.Combine(projectRoot, source.Item1))),
+            CSharpSyntaxTree.ParseText(source.Source, path: Path.Combine(projectRoot, source.Path))),
             RuntimeReferences.Append(EngineReference.Value).Append(EditorReference.Value),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         UnityEditorCodeGraphExtractor.ThrowIfCompilationHasErrors([compilation], CancellationToken.None);
@@ -197,5 +208,97 @@ public sealed class CodeAssetEdgeTests
             Assert.HasCount(1, Directory.GetFiles(outputDirectory));
         }
         finally { File.Delete(outputPath); Directory.Delete(outputDirectory); }
+    }
+
+    [TestMethod]
+    public void ReportsLoadsInLambdasLocalFunctionsAndStaticImportsAgainstTheDeclaringMember()
+    {
+        var codeFacts = CollectCodeFacts([("Assets/Spawner.cs", """
+            using System;
+            using UnityEngine;
+            using static UnityEngine.Resources;
+            class Spawner : MonoBehaviour {
+                Func<GameObject> loader = () => Resources.Load<GameObject>("Bullet");
+                void Spawn() {
+                    GameObject LoadLocal() => Load<GameObject>("Bullet");
+                    Action load = () => Load("Bullet", typeof(GameObject));
+                }
+            }
+            """)]);
+        CollectionAssert.AreEquivalent(new[] { "F:Spawner.loader", "M:Spawner.Spawn", "M:Spawner.Spawn" },
+            codeFacts.Loads.Select(load => load.Member).ToArray());
+        Assert.IsTrue(codeFacts.Loads.All(load => load.RequestedType == GameObjectType && load.LookupKey == "Bullet"));
+    }
+
+    [TestMethod]
+    public void LinksResourcesLoadAllToEveryMatchingAssetInTheFolderAndItsSubfolders()
+    {
+        var codeFacts = CollectCodeFacts([("Assets/Wave.cs", """
+            using UnityEngine;
+            class Wave : MonoBehaviour {
+                void Start() { Resources.LoadAll<GameObject>("Enemies/"); Resources.LoadAll<GameObject>("Missing"); }
+            }
+            """)]);
+        AssetIdentity[] assets =
+        [
+            new(EnemyGuid, "Assets/Resources/Enemies/Grunt.prefab"), new(BossGuid, "Assets/Resources/Enemies/Bosses/Boss.prefab"),
+            new(IconGuid, "Assets/Resources/Enemies/Icon.png"), new(BulletGuid, "Assets/Resources/EnemiesExtra/Other.prefab")
+        ];
+        var referenceData = new UnityCodeAssetReferenceData(1, "unused", "unused",
+            [new(EnemyGuid, [GameObjectType]), new(BossGuid, [GameObjectType]), new(IconGuid, [Texture2DType]), new(BulletGuid, [GameObjectType])], [], [], []);
+        var edgeDocument = CodeAssetEdgeExtractor.BuildEdgeDocument(assets, codeFacts.Graph, referenceData, codeFacts.Fields, codeFacts.Loads);
+        CollectionAssert.AreEquivalent(new[] { EnemyGuid, BossGuid }, edgeDocument.Edges.Select(edge => edge.TargetNodeId).ToArray());
+        Assert.IsTrue(edgeDocument.Edges.All(edge => edge.Sites.Single().Kind == "Resources.LoadAll"));
+        var diagnostic = edgeDocument.Diagnostics.Single();
+        Assert.AreEqual("UnresolvedAssetLoad", diagnostic.Code);
+        Assert.AreEqual(3, diagnostic.Line);
+    }
+
+    [TestMethod]
+    public void ResolvesComponentTypedLoadsThroughTheRootComponentTypesExportedByUnity()
+    {
+        var codeFacts = CollectCodeFacts([("Assets/Turret.cs", """
+            using UnityEngine;
+            class Turret : MonoBehaviour { void Start() { Resources.Load<Turret>("Bullet"); } }
+            """)]);
+        var referenceData = CreateReferenceData() with
+        {
+            AssetTypes = [new(OwnerGuid, [GameObjectType]), new(BulletGuid, [GameObjectType, "Assembly-CSharp::Turret"]), new(IconGuid, [Texture2DType])],
+            ScriptReferences = [], SerializedReferences = []
+        };
+        var edgeDocument = CodeAssetEdgeExtractor.BuildEdgeDocument(CreateAssets(), codeFacts.Graph, referenceData, codeFacts.Fields, codeFacts.Loads);
+        Assert.AreEqual(BulletGuid, edgeDocument.Edges.Single().TargetNodeId);
+        Assert.IsEmpty(edgeDocument.Diagnostics);
+    }
+
+    [TestMethod]
+    public void CollectsSerializedAutoPropertyBackingFieldsAndFieldsOfSerializableClasses()
+    {
+        var codeFacts = CollectCodeFacts([("Assets/Loadout.cs", """
+            using UnityEngine;
+            [System.Serializable] public class WeaponSlot { public GameObject prefab; [SerializeField] private Texture2D icon; public int count; }
+            public class Loadout : MonoBehaviour {
+                [field: SerializeField] public GameObject Pickup { get; private set; }
+                public WeaponSlot primary;
+                public GameObject Computed => null;
+                public readonly GameObject ignored;
+            }
+            """)]);
+        CollectionAssert.AreEquivalent(new[] { "Loadout.<Pickup>k__BackingField", "WeaponSlot.icon", "WeaponSlot.prefab" },
+            codeFacts.Fields.Select(field => field.CodeNodeId[(field.CodeNodeId.LastIndexOf(':') + 1)..] + "." + field.FieldName).ToArray());
+        Assert.AreEqual(4, codeFacts.Fields.Single(field => field.FieldName == "<Pickup>k__BackingField").Location.Line);
+    }
+
+    [TestMethod]
+    public void OmitsAbsentValuesAndNormalizesEmptyStringsWrittenByUnity()
+    {
+        var codeFacts = CollectCodeFacts();
+        var referenceData = CreateReferenceData() with { Diagnostics = [new("MissingScript", "Missing component", OwnerGuid, "", "", "")] };
+        var edgeDocument = CodeAssetEdgeExtractor.BuildEdgeDocument(CreateAssets(), codeFacts.Graph, referenceData, codeFacts.Fields, codeFacts.Loads);
+        var unityDiagnostic = edgeDocument.Diagnostics.Single(diagnostic => diagnostic.Code == "MissingScript");
+        Assert.AreEqual(new CodeAssetDiagnostic("MissingScript", "Missing component", OwnerGuid), unityDiagnostic);
+        var edgeJson = CodeGraphJsonSerializer.SerializeCodeAssetEdges(edgeDocument);
+        Assert.IsFalse(edgeJson.Contains(": null", StringComparison.Ordinal), edgeJson);
+        Assert.IsFalse(edgeJson.Contains("\"\"", StringComparison.Ordinal), edgeJson);
     }
 }

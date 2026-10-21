@@ -28,12 +28,12 @@ public sealed class UnityEditorCodeGraphExtractor
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(unityProjectPath);
         var unityProjectRootPath = Path.GetFullPath(unityProjectPath);
-        if (!File.Exists(Path.Combine(unityProjectRootPath, "ProjectSettings", "ProjectVersion.txt")))
+        if (!UnityProjectPaths.IsUnityProject(unityProjectRootPath))
         {
             throw new ArgumentException("The path must name a Unity project directory.", nameof(unityProjectPath));
         }
 
-        var manifestPath = UnityEditorManifestProcessRunner.GetManifestPath(unityProjectRootPath);
+        var manifestPath = UnityProjectPaths.GetCompilationManifestPath(unityProjectRootPath);
         if (!File.Exists(manifestPath))
             throw new FileNotFoundException("Export the Unity Editor compilation manifest from Tools > Code Graph first, or pass --unity-editor to refresh it.", manifestPath);
         var compilations = UnityCompilationManifestLoader.LoadUnityCompilationAssemblies(

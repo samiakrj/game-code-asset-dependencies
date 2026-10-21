@@ -16,7 +16,21 @@ namespace GameCodeAssetDependencies.Editor
         public static void ExportCompilationManifest()
         {
             var unityProjectRootPath = Directory.GetParent(Application.dataPath).FullName;
-            var manifestOutputPath = GetManifestOutputPath(unityProjectRootPath);
+            var manifestOutputPath = Path.GetFullPath(Path.Combine(unityProjectRootPath, DefaultManifestRelativePath));
+            WriteCompilationManifest(manifestOutputPath);
+            if (!Application.isBatchMode)
+            {
+                EditorUtility.DisplayDialog(
+                    "Code Graph Manifest",
+                    "Unity compilation inputs exported to:\n" + manifestOutputPath,
+                    "OK");
+            }
+        }
+
+        /// <summary>Writes the active Editor compilation inputs; batch callers use <see cref="UnityBatchExporter"/>.</summary>
+        public static void WriteCompilationManifest(string manifestOutputPath)
+        {
+            var unityProjectRootPath = Directory.GetParent(Application.dataPath).FullName;
             Directory.CreateDirectory(Path.GetDirectoryName(manifestOutputPath));
 
             var unityAssemblies = CompilationPipeline.GetAssemblies(AssembliesType.Editor)
@@ -36,21 +50,6 @@ namespace GameCodeAssetDependencies.Editor
 
             File.WriteAllText(manifestOutputPath, JsonUtility.ToJson(manifest, true));
             Debug.Log("Unity code graph manifest exported to " + manifestOutputPath);
-            var commandLineArguments = Environment.GetCommandLineArgs();
-            var assetGraphArgumentIndex = Array.IndexOf(commandLineArguments, "-codeAssetGraphInput");
-            if (assetGraphArgumentIndex >= 0)
-            {
-                if (assetGraphArgumentIndex + 1 >= commandLineArguments.Length)
-                    throw new ArgumentException("-codeAssetGraphInput requires an asset scan JSON path.");
-                UnityCodeAssetReferenceExporter.ExportReferenceData(commandLineArguments[assetGraphArgumentIndex + 1]);
-            }
-            if (!Application.isBatchMode)
-            {
-                EditorUtility.DisplayDialog(
-                    "Code Graph Manifest",
-                    "Unity compilation inputs exported to:\n" + manifestOutputPath,
-                    "OK");
-            }
         }
 
         private static UnityCompilationAssembly CreateAssemblyManifest(
@@ -83,23 +82,6 @@ namespace GameCodeAssetDependencies.Editor
                     : MakeProjectRelativePathWhenPossible(
                         unityProjectRootPath, unityAssembly.compilerOptions.AnalyzerConfigPath)
             };
-        }
-
-        private static string GetManifestOutputPath(string unityProjectRootPath)
-        {
-            var commandLineArguments = Environment.GetCommandLineArgs();
-            for (var index = 0; index < commandLineArguments.Length - 1; index++)
-            {
-                if (commandLineArguments[index] == "-codeGraphManifestOutput")
-                {
-                    var requestedManifestOutputPath = commandLineArguments[index + 1];
-                    return Path.IsPathRooted(requestedManifestOutputPath)
-                        ? Path.GetFullPath(requestedManifestOutputPath)
-                        : Path.GetFullPath(Path.Combine(unityProjectRootPath, requestedManifestOutputPath));
-                }
-            }
-
-            return Path.GetFullPath(Path.Combine(unityProjectRootPath, DefaultManifestRelativePath));
         }
 
         private static string MakeProjectRelativePathWhenPossible(string unityProjectRootPath, string sourceFilePath)

@@ -51,21 +51,10 @@ internal sealed class UnityCompilationManifestLoader
 
     private static void ValidateUnityVersion(string manifestVersion, string unityProjectRootPath)
     {
-        var projectVersion = ReadProjectEditorVersion(unityProjectRootPath);
+        var projectVersion = UnityProjectPaths.ReadEditorVersion(unityProjectRootPath);
         if (!string.Equals(manifestVersion, projectVersion, StringComparison.Ordinal))
             throw new InvalidDataException($"Manifest Unity version '{manifestVersion}' does not match project version "
                 + $"'{projectVersion}'. Export the manifest with the project's Unity Editor version.");
-    }
-
-    internal static string ReadProjectEditorVersion(string unityProjectRootPath)
-    {
-        const string key = "m_EditorVersion:";
-        var projectVersion = File.ReadLines(Path.Combine(unityProjectRootPath, "ProjectSettings", "ProjectVersion.txt"))
-            .Select(line => line.Trim())
-            .FirstOrDefault(line => line.StartsWith(key, StringComparison.Ordinal))?[key.Length..].Trim();
-        if (string.IsNullOrWhiteSpace(projectVersion))
-            throw new InvalidDataException("ProjectVersion.txt does not specify a Unity Editor version.");
-        return projectVersion;
     }
 
     private CSharpCompilation BuildUnityAssemblyCompilation(string assemblyName)

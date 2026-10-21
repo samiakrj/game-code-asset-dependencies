@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEditor;
@@ -6,16 +8,38 @@ namespace GameCodeAssetDependencies.Editor
 {
     public class ScanDependencies
     {
-        public static AssetInfo ExtractAssetInfo(string assetGuid)
+        /// <summary>Scans every non-script asset under Assets/ into the original asset-graph format.</summary>
+        public static AssetInfoList ScanProjectAssets()
+        {
+            var assetGuids = FindScannableAssetGuids();
+            var scannedGuids = new HashSet<string>(assetGuids, StringComparer.OrdinalIgnoreCase);
+            return new AssetInfoList { items = assetGuids.Select(assetGuid => ExtractAssetInfo(assetGuid, scannedGuids)).ToArray() };
+        }
+
+        public static void WriteAssetGraph(AssetInfoList assetGraph, string outputPath)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath)));
+            File.WriteAllText(outputPath, JsonUtility.ToJson(assetGraph, true));
+            Debug.Log("Asset graph exported to " + outputPath);
+        }
+
+        public static string[] FindScannableAssetGuids() => AssetDatabase.FindAssets("", new[] { "Assets" })
+            .Where(assetGuid => IsScannableAssetPath(AssetDatabase.GUIDToAssetPath(assetGuid))).ToArray();
+
+        // Folders are not assets, and scripts belong to the code graph. Folder names may contain dots.
+        private static bool IsScannableAssetPath(string assetPath) => !string.IsNullOrEmpty(assetPath)
+            && !AssetDatabase.IsValidFolder(assetPath) && !assetPath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
+
+        public static AssetInfo ExtractAssetInfo(string assetGuid, ICollection<string> scannedGuids)
         {
             var assetPath = AssetDatabase.GUIDToAssetPath(assetGuid);
             var mainAssetType = AssetDatabase.GetMainAssetTypeAtPath(assetPath)?.ToString() ?? "";
             var namespaceSeparator = mainAssetType.LastIndexOf('.');
             var assetTypeName = namespaceSeparator >= 0 ? mainAssetType[(namespaceSeparator + 1)..]
                 : (mainAssetType.Length > 0 ? mainAssetType : "Unknown");
+            // Dependencies outside the scan (packages, built-in resources, scripts) would be dangling graph edges.
             var dependencyGuids = AssetDatabase.GetDependencies(assetPath, false)
-                .Where(dependencyPath => !string.IsNullOrEmpty(Path.GetExtension(dependencyPath)) && Path.GetExtension(dependencyPath) != ".cs")
-                .Select(AssetDatabase.AssetPathToGUID).ToArray();
+                .Select(AssetDatabase.AssetPathToGUID).Where(scannedGuids.Contains).ToArray();
             return new AssetInfo
             {
                 _guid = assetGuid, _name = Path.GetFileName(assetPath), _path = assetPath,
@@ -50,7 +74,7 @@ namespace GameCodeAssetDependencies.Editor
         private AssetInfo[] _assetInfos;
         private string _saveFileName = "scan_output";
         private string _savePath = "";
-        
+
         [MenuItem("Window/Scan Asset Dependencies")]
         public static void ShowWindow()
         {
@@ -63,38 +87,20 @@ namespace GameCodeAssetDependencies.Editor
 
             if (GUILayout.Button("Get Total Assets"))
             {
-                _total = 0;
                 _scanned = 0;
-                _filteredGuids = null;
-                _assetInfos = null;
                 _progress = 0f;
-                string[] guids = AssetDatabase.FindAssets("", new[] { "Assets" });
-                string[] filteredGuids = new string[guids.Length];
-                
-                
-                int filteredCount = 0;
-                foreach (string guid in guids)
-                {
-                    string path = AssetDatabase.GUIDToAssetPath(guid);
-                    string ext = Path.GetExtension(path);
-                    if (string.IsNullOrEmpty(ext)) continue; // folder
-                    if (ext == ".cs") continue;              // script
-                    filteredGuids[filteredCount++] = guid;
-                }
-                string[] finalGuids = new string[filteredCount];
-                System.Array.Copy(filteredGuids, finalGuids, filteredCount);
-                _total = filteredCount;
-                _filteredGuids = finalGuids;
+                _filteredGuids = ScanDependencies.FindScannableAssetGuids();
+                _total = _filteredGuids.Length;
                 _assetInfos = new AssetInfo[_total];
             }
             // Button
-            if (GUILayout.Button("Start Scan"))
+            if (GUILayout.Button("Start Scan") && _filteredGuids != null)
             {
                 _running = true;
                 ScanAssets();
             }
 
-            
+
 
             EditorGUILayout.Space();
 
@@ -108,7 +114,7 @@ namespace GameCodeAssetDependencies.Editor
             }
             EditorGUILayout.EndHorizontal();
 
-            if (GUILayout.Button("Save Scan"))
+            if (GUILayout.Button("Save Scan") && _assetInfos != null && _savePath != "")
             {
                 SaveScan();
             }
@@ -124,19 +130,16 @@ namespace GameCodeAssetDependencies.Editor
         {
             _scanned = 0;
             _progress = 0f;
+            var scannedGuids = new HashSet<string>(_filteredGuids, StringComparer.OrdinalIgnoreCase);
             foreach (var assetGuid in _filteredGuids)
-            {
-                if (string.IsNullOrEmpty(assetGuid)) continue;
-                _assetInfos[_scanned++] = ScanDependencies.ExtractAssetInfo(assetGuid);
-            }
+                _assetInfos[_scanned++] = ScanDependencies.ExtractAssetInfo(assetGuid, scannedGuids);
+            _progress = 1f;
             _running = false;
         }
 
         public void SaveScan()
         {
-            string json = JsonUtility.ToJson(new AssetInfoList { items = _assetInfos }, true);
-            File.WriteAllText(Path.Combine(_savePath, _saveFileName + ".json"), json);
-            Debug.Log($"Saved to {_savePath}/{_saveFileName}.json");
+            ScanDependencies.WriteAssetGraph(new AssetInfoList { items = _assetInfos }, Path.Combine(_savePath, _saveFileName + ".json"));
         }
     }
 }

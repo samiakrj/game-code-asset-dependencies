@@ -14,6 +14,7 @@ public static class CodeAssetLinkFixtureSetup
 {
     private const string FixtureDataPath = "Assets/CodeAssetLinks/Data";
     private const string FixtureScenePath = FixtureDataPath + "/Main.unity";
+    private const string ResourcesFolderPath = FixtureDataPath + "/Resources/CodeAssetLinks";
 
     public static void CreateAndVerify()
     {
@@ -22,6 +23,7 @@ public static class CodeAssetLinkFixtureSetup
         var playerPrefab = CreateFixtureAssets();
         CreateFixtureScene(playerPrefab);
         AssetDatabase.SaveAssets();
+        VerifyUnityLoadSemantics();
         var assetGraphPath = WriteOriginalAssetScan();
         VerifySavedExportPreservesProject(assetGraphPath);
         VerifyDirtySceneRemainsUnsaved(assetGraphPath);
@@ -32,25 +34,51 @@ public static class CodeAssetLinkFixtureSetup
 
     private static GameObject CreateFixtureAssets()
     {
-        Directory.CreateDirectory(FixtureDataPath + "/Resources/CodeAssetLinks");
+        Directory.CreateDirectory(ResourcesFolderPath);
         AssetDatabase.Refresh();
+        // A folder name with a dot must not be scanned as an asset.
+        AssetDatabase.CreateFolder(FixtureDataPath, "Dotted.Folder");
         var iconTexture = new Texture2D(1, 1);
         try { File.WriteAllBytes(FixtureDataPath + "/Icon.png", iconTexture.EncodeToPNG()); }
         finally { Object.DestroyImmediate(iconTexture); }
         AssetDatabase.ImportAsset(FixtureDataPath + "/Icon.png", ImportAssetOptions.ForceSynchronousImport);
         var bulletObject = new GameObject("Bullet");
+        var resourcePlayerObject = new GameObject("ResourcePlayer");
         var playerObject = new GameObject("Player");
         try
         {
-            var bulletPrefab = PrefabUtility.SaveAsPrefabAsset(bulletObject, FixtureDataPath + "/Resources/CodeAssetLinks/Bullet.prefab");
+            var bulletPrefab = PrefabUtility.SaveAsPrefabAsset(bulletObject, ResourcesFolderPath + "/Bullet.prefab");
+            // Loaded with Resources.Load<CodeAssetLinkFixture>: Unity returns the root component.
+            resourcePlayerObject.AddComponent<CodeAssetLinkFixture>();
+            PrefabUtility.SaveAsPrefabAsset(resourcePlayerObject, ResourcesFolderPath + "/ResourcePlayer.prefab");
             var component = playerObject.AddComponent<CodeAssetLinkFixture>();
             component.projectile = bulletPrefab;
             component.variants = new[] { bulletPrefab, bulletPrefab };
+            component.primarySlot = new CodeAssetLinkSlot { prefab = bulletPrefab };
+            component.extraSlots = new List<CodeAssetLinkSlot> { new CodeAssetLinkSlot { prefab = bulletPrefab } };
+            component.Pickup = bulletPrefab;
             component.icon = AssetDatabase.LoadAssetAtPath<Texture2D>(FixtureDataPath + "/Icon.png");
+            var config = ScriptableObject.CreateInstance<CodeAssetLinkConfig>();
+            config.spawnPrefab = bulletPrefab;
+            AssetDatabase.CreateAsset(config, FixtureDataPath + "/Config.asset");
             AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<GUISkin>(), FixtureDataPath + "/BuiltinSkin.guiskin");
-            return PrefabUtility.SaveAsPrefabAsset(playerObject, FixtureDataPath + "/Player.prefab");
+            var playerPrefab = PrefabUtility.SaveAsPrefabAsset(playerObject, FixtureDataPath + "/Player.prefab");
+            CreateNestedPrefab(playerPrefab);
+            return playerPrefab;
         }
-        finally { Object.DestroyImmediate(bulletObject); Object.DestroyImmediate(playerObject); }
+        finally { Object.DestroyImmediate(bulletObject); Object.DestroyImmediate(resourcePlayerObject); Object.DestroyImmediate(playerObject); }
+    }
+
+    private static void CreateNestedPrefab(GameObject playerPrefab)
+    {
+        var squadObject = new GameObject("Squad");
+        try
+        {
+            var squadMember = (GameObject)PrefabUtility.InstantiatePrefab(playerPrefab);
+            squadMember.transform.SetParent(squadObject.transform);
+            PrefabUtility.SaveAsPrefabAsset(squadObject, FixtureDataPath + "/Squad.prefab");
+        }
+        finally { Object.DestroyImmediate(squadObject); }
     }
 
     private static void CreateFixtureScene(GameObject playerPrefab)
@@ -75,17 +103,23 @@ public static class CodeAssetLinkFixtureSetup
         }
     }
 
+    // The expected edges assume these Unity behaviors; fail early if an Editor version changes them.
+    private static void VerifyUnityLoadSemantics()
+    {
+        if (Resources.Load<CodeAssetLinkFixture>("CodeAssetLinks/ResourcePlayer") == null)
+            throw new InvalidOperationException("Resources.Load<Component> did not return the prefab's root component.");
+        var loadedPrefabNames = Resources.LoadAll<GameObject>("CodeAssetLinks").Select(prefab => prefab.name).OrderBy(name => name).ToArray();
+        if (!loadedPrefabNames.SequenceEqual(new[] { "Bullet", "ResourcePlayer" }))
+            throw new InvalidOperationException("Resources.LoadAll returned " + string.Join(", ", loadedPrefabNames));
+    }
+
     private static string WriteOriginalAssetScan()
     {
-        var paths = AssetDatabase.FindAssets("", new[] { "Assets" }).Select(AssetDatabase.GUIDToAssetPath)
-            .Where(path => !string.IsNullOrEmpty(Path.GetExtension(path)) && Path.GetExtension(path) != ".cs").ToArray();
-        var assetGraph = new AssetInfoList
-        {
-            items = paths.Select(path => ScanDependencies.ExtractAssetInfo(AssetDatabase.AssetPathToGUID(path))).ToArray()
-        };
         var outputPath = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Library/CodeGraphExtractor/fixture-assets.json");
-        Directory.CreateDirectory(Path.GetDirectoryName(outputPath));
-        File.WriteAllText(outputPath, JsonUtility.ToJson(assetGraph, true));
+        var assetGraph = ScanDependencies.ScanProjectAssets();
+        if (assetGraph.items.Any(asset => asset._path.EndsWith("Dotted.Folder", StringComparison.Ordinal)))
+            throw new InvalidOperationException("A folder was scanned as an asset.");
+        ScanDependencies.WriteAssetGraph(assetGraph, outputPath);
         return outputPath;
     }
 

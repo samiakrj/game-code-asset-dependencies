@@ -81,10 +81,12 @@ internal static class RoslynCodeAssetReferenceCollector
         string unityProjectRootPath, Func<ISymbol, string?> getProjectTypeNodeId, INamedTypeSymbol? resourcesType,
         INamedTypeSymbol? assetDatabaseType, CancellationToken cancellationToken)
     {
+        // Binding every invocation is the expensive part on large projects; only candidate names are bound.
+        if (GetInvokedMethodName(invocationSyntax) is not ("Load" or "LoadAsync" or "LoadAll" or "LoadAssetAtPath")) return null;
         if (semanticModel.GetOperation(invocationSyntax, cancellationToken) is not IInvocationOperation invocationOperation) return null;
         var apiName = GetAssetLoadApiName(invocationOperation.TargetMethod, resourcesType, assetDatabaseType);
         if (apiName is null) return null;
-        var containingMember = semanticModel.GetEnclosingSymbol(invocationSyntax.SpanStart, cancellationToken);
+        var containingMember = GetNamedContainingMember(semanticModel.GetEnclosingSymbol(invocationSyntax.SpanStart, cancellationToken));
         var sourceNodeId = containingMember?.ContainingType is { } sourceType ? getProjectTypeNodeId(sourceType) : null;
         if (sourceNodeId is null) return null;
         var pathArgument = invocationOperation.Arguments.FirstOrDefault(argument => argument.Parameter?.Ordinal == 0);
@@ -96,6 +98,22 @@ internal static class RoslynCodeAssetReferenceCollector
             CreateCodeAssetSourceLocation(invocationSyntax.GetLocation(), unityProjectRootPath), requestedType, hasDynamicTypeFilter);
     }
 
+    private static string? GetInvokedMethodName(InvocationExpressionSyntax invocationSyntax) => invocationSyntax.Expression switch
+    {
+        MemberAccessExpressionSyntax memberAccess => memberAccess.Name.Identifier.ValueText,
+        MemberBindingExpressionSyntax memberBinding => memberBinding.Name.Identifier.ValueText,
+        SimpleNameSyntax simpleName => simpleName.Identifier.ValueText,
+        _ => null
+    };
+
+    // Lambdas and local functions have no declaration ID; report the member that declares them.
+    private static ISymbol? GetNamedContainingMember(ISymbol? enclosingSymbol)
+    {
+        while (enclosingSymbol is IMethodSymbol { MethodKind: MethodKind.AnonymousFunction or MethodKind.LocalFunction })
+            enclosingSymbol = enclosingSymbol.ContainingSymbol;
+        return enclosingSymbol;
+    }
+
     private static string? GetAssetLoadApiName(IMethodSymbol methodSymbol, INamedTypeSymbol? resourcesType, INamedTypeSymbol? assetDatabaseType)
     {
         if (!methodSymbol.IsStatic || methodSymbol.Parameters.Length == 0
@@ -103,12 +121,13 @@ internal static class RoslynCodeAssetReferenceCollector
         if (resourcesType is not null && SymbolEqualityComparer.Default.Equals(methodSymbol.ContainingType, resourcesType))
             return methodSymbol.Name switch
             {
-                "Load" => "Resources.Load",
-                "LoadAsync" => "Resources.LoadAsync",
+                "Load" => CodeAssetLoadApis.ResourcesLoad,
+                "LoadAsync" => CodeAssetLoadApis.ResourcesLoadAsync,
+                "LoadAll" => CodeAssetLoadApis.ResourcesLoadAll,
                 _ => null
             };
         return assetDatabaseType is not null && methodSymbol.Name == "LoadAssetAtPath"
-            && SymbolEqualityComparer.Default.Equals(methodSymbol.ContainingType, assetDatabaseType) ? "AssetDatabase.LoadAssetAtPath" : null;
+            && SymbolEqualityComparer.Default.Equals(methodSymbol.ContainingType, assetDatabaseType) ? CodeAssetLoadApis.AssetDatabaseLoadAssetAtPath : null;
     }
 
     private static INamedTypeSymbol? FindUnityMetadataType(CSharpCompilation compilation, string metadataName, params string[] assemblyNames)

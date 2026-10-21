@@ -251,8 +251,8 @@ public sealed class CodeGraphIntegrationTests
         string projectPath)
     {
         var manifestPath =
-            UnityEditorManifestProcessRunner
-                .GetManifestPath(projectPath);
+            UnityProjectPaths
+                .GetCompilationManifestPath(projectPath);
 
         Assert.IsTrue(
             File.Exists(manifestPath),
@@ -413,8 +413,8 @@ public sealed class CodeGraphIntegrationTests
         };
 
         var manifestPath =
-            UnityEditorManifestProcessRunner
-                .GetManifestPath(projectPath);
+            UnityProjectPaths
+                .GetCompilationManifestPath(projectPath);
 
         Directory.CreateDirectory(
             Path.GetDirectoryName(
