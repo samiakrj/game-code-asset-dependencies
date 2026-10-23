@@ -109,3 +109,20 @@ files and GUIDs, then run
 `ProjectCoverageFixtureSetup.ConfigureAndVerify`. Recapture runtime observations
 after any source/asset changes. Recreate the disposable fixture if script GUIDs
 changed. Restore or remove the environment variable when done.
+
+### API and open-Editor checks
+
+The prepared extended fixture also checks background launch, reuse of an open
+Editor, one-request runtime analysis, scene/start-scene restoration, and protection
+of unsaved objects:
+
+```powershell
+$env:UNITY_API_FIXTURE_PROJECT_PATH = "C:\path\to\scratch-project"
+dotnet test --project tests/AnalysisApi.Tests -- --filter "FullyQualifiedName~UnityApiFixture_"
+Remove-Item Env:UNITY_API_FIXTURE_PROJECT_PATH
+```
+
+The matching Editor is found through Unity Hub; `UNITY_API_FIXTURE_EDITOR_PATH`
+can override it. Tests launch disposable Editors and modify fixture scenes. Run
+separately from extractor tests reading the same project. Normal CI uses fakes
+for HTTP contracts, cancellation, and publication; no Unity installation is needed.
