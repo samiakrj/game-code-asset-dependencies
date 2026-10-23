@@ -8,7 +8,7 @@ namespace GameCodeAssetDependencies.Editor
 {
     public class ScanDependencies
     {
-        /// <summary>Scans every non-script asset under Assets/ into the original asset-graph format.</summary>
+        /// <summary>Scans imported assets and scripts from Assets/ and registered packages into the original format.</summary>
         public static AssetInfoList ScanProjectAssets()
         {
             var assetGuids = FindScannableAssetGuids();
@@ -23,12 +23,14 @@ namespace GameCodeAssetDependencies.Editor
             Debug.Log("Asset graph exported to " + outputPath);
         }
 
-        public static string[] FindScannableAssetGuids() => AssetDatabase.FindAssets("", new[] { "Assets" })
-            .Where(assetGuid => IsScannableAssetPath(AssetDatabase.GUIDToAssetPath(assetGuid))).ToArray();
+        public static string[] FindScannableAssetGuids() => AssetDatabase.GetAllAssetPaths()
+            .Where(IsScannableAssetPath).Select(AssetDatabase.AssetPathToGUID).Where(guid => !string.IsNullOrEmpty(guid))
+            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(guid => guid, StringComparer.Ordinal).ToArray();
 
-        // Folders are not assets, and scripts belong to the code graph. Folder names may contain dots.
+        // Directories are containers, not imported asset files.
         private static bool IsScannableAssetPath(string assetPath) => !string.IsNullOrEmpty(assetPath)
-            && !AssetDatabase.IsValidFolder(assetPath) && !assetPath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
+            && (assetPath.StartsWith("Assets/", StringComparison.Ordinal) || assetPath.StartsWith("Packages/", StringComparison.Ordinal))
+            && !AssetDatabase.IsValidFolder(assetPath);
 
         public static AssetInfo ExtractAssetInfo(string assetGuid, ICollection<string> scannedGuids)
         {
@@ -37,7 +39,7 @@ namespace GameCodeAssetDependencies.Editor
             var namespaceSeparator = mainAssetType.LastIndexOf('.');
             var assetTypeName = namespaceSeparator >= 0 ? mainAssetType[(namespaceSeparator + 1)..]
                 : (mainAssetType.Length > 0 ? mainAssetType : "Unknown");
-            // Dependencies outside the scan (packages, built-in resources, scripts) would be dangling graph edges.
+            // Built-in resources without imported files would be dangling graph edges.
             var dependencyGuids = AssetDatabase.GetDependencies(assetPath, false)
                 .Select(AssetDatabase.AssetPathToGUID).Where(scannedGuids.Contains).ToArray();
             return new AssetInfo
@@ -69,7 +71,6 @@ namespace GameCodeAssetDependencies.Editor
         private float _progress = 0f;      // 0.0 to 1.0
         private int _scanned = 0;
         private int _total = 0;
-        private bool _running = false;
         private string[] _filteredGuids;
         private AssetInfo[] _assetInfos;
         private string _saveFileName = "scan_output";
@@ -96,7 +97,6 @@ namespace GameCodeAssetDependencies.Editor
             // Button
             if (GUILayout.Button("Start Scan") && _filteredGuids != null)
             {
-                _running = true;
                 ScanAssets();
             }
 
@@ -134,7 +134,6 @@ namespace GameCodeAssetDependencies.Editor
             foreach (var assetGuid in _filteredGuids)
                 _assetInfos[_scanned++] = ScanDependencies.ExtractAssetInfo(assetGuid, scannedGuids);
             _progress = 1f;
-            _running = false;
         }
 
         public void SaveScan()

@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace CodeGraphExtractor;
 
-internal static class CodeAssetEdgeExtractor
+internal static partial class CodeAssetEdgeExtractor
 {
     private static readonly JsonSerializerOptions ReferenceDataOptions = new()
     {
@@ -25,12 +25,15 @@ internal static class CodeAssetEdgeExtractor
         var referenceData = JsonSerializer.Deserialize<UnityCodeAssetReferenceData>(File.ReadAllBytes(referenceDataPath), ReferenceDataOptions)
             ?? throw new InvalidDataException("Unity code/asset reference data is empty.");
         var expectedAssetGraphHash = Convert.ToHexString(SHA256.HashData(assetGraphBytes)).ToLowerInvariant();
-        if (referenceData.SchemaVersion != 1 || referenceData.AssetGraphSha256 != expectedAssetGraphHash
+        if (referenceData.SchemaVersion != 2 || referenceData.AssetGraphSha256 != expectedAssetGraphHash
             || !UnityProjectPaths.ProjectPathComparer.Equals(Path.GetFullPath(referenceData.ProjectRoot), unityProjectPath))
             throw new InvalidDataException("Unity reference data belongs to a different project or asset scan. Refresh it with --unity-editor.");
         if (referenceData.AssetTypes.Any(asset => asset is null || asset.LoadableTypes is null || asset.LoadableTypes.Any(type => string.IsNullOrWhiteSpace(type)))
             || referenceData.ScriptReferences.Any(reference => reference is null)
             || referenceData.SerializedReferences.Any(reference => reference is null)
+            || (referenceData.AddressableAssets ?? []).Any(asset => asset is null || asset.Keys is null || asset.Keys.Any(key => key is null)
+                || asset.LoadableTypes is null || asset.LoadableTypes.Any(type => string.IsNullOrWhiteSpace(type)))
+            || (referenceData.SerializedValues ?? []).Any(value => value is null)
             || referenceData.Diagnostics.Any(diagnostic => diagnostic is null))
             throw new InvalidDataException("Unity reference arrays must not contain null entries.");
         var codeNodeIds = codeGraph.Nodes.Select(codeNode => codeNode.Id).ToHashSet(StringComparer.Ordinal);
@@ -42,8 +45,11 @@ internal static class CodeAssetEdgeExtractor
         }
         var collectedReferences = RoslynCodeAssetReferenceCollector.CollectAssetReferences(
             compilations, unityProjectPath, GetProjectTypeNodeId, cancellationToken);
-        return BuildEdgeDocument(ReadAssetIdentities(assetGraphBytes), codeGraph, referenceData,
+        var assets = ReadAssetIdentities(assetGraphBytes);
+        var document = BuildEdgeDocument(assets, codeGraph, referenceData,
             collectedReferences.Fields, collectedReferences.References, cancellationToken);
+        return RuntimeCodeAssetEdgeImporter.MergeObservedEdges(document, compilations, unityProjectPath, expectedAssetGraphHash,
+            assets, codeGraph, cancellationToken);
     }
 
     internal static IReadOnlyList<AssetIdentity> ReadAssetIdentities(byte[] assetGraphBytes)
@@ -76,6 +82,7 @@ internal static class CodeAssetEdgeExtractor
         IReadOnlyList<CodeAssetLoadReference> loadReferences, CancellationToken cancellationToken = default)
     {
         var linkState = new EdgeLinkState(assets, codeGraph, referenceData, codeFields);
+        AddScriptFileEdges(codeGraph, linkState);
         foreach (var scriptReference in referenceData.ScriptReferences)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -91,7 +98,18 @@ internal static class CodeAssetEdgeExtractor
             cancellationToken.ThrowIfCancellationRequested();
             AddAssetLoadEdge(loadReference, linkState);
         }
-        return CreateOrderedDocument(linkState);
+        return CreateOrderedDocument(linkState.Edges, linkState.Diagnostics);
+    }
+
+    private static void AddScriptFileEdges(CodeGraph graph, EdgeLinkState linkState)
+    {
+        var declarations = graph.Nodes.SelectMany(node => node.Declarations.Select(declaration => (node.Id, Declaration: declaration)));
+        foreach (var (nodeId, declaration) in declarations)
+        {
+            foreach (var asset in linkState.AssetsByPath.GetValueOrDefault(declaration.FilePath) ?? [])
+                linkState.Edges.Add(new CodeAssetEdge(asset.Guid, nodeId, CodeAssetRelationships.UsesScript, declaration.FilePath,
+                    [new CodeAssetReferenceSite("ScriptFile", asset.Guid, Line: declaration.Line)]));
+        }
     }
 
     private static void AddScriptEdge(UnityScriptReference scriptReference, EdgeLinkState linkState)
@@ -129,7 +147,7 @@ internal static class CodeAssetEdgeExtractor
             return;
         }
         linkState.Edges.Add(new CodeAssetEdge(codeField.CodeNodeId, targetAsset.Guid, CodeAssetRelationships.ReferencesAsset, codeField.Location.FilePath,
-            [new CodeAssetReferenceSite("SerializedField", ownerAsset.Guid, serializedReference.ObjectPath, serializedReference.PropertyPath,
+            [new CodeAssetReferenceSite(serializedReference.Kind, ownerAsset.Guid, serializedReference.ObjectPath, serializedReference.PropertyPath,
                 codeField.FieldName, codeField.Location.Line, codeField.Location.Column)]));
     }
 
@@ -137,10 +155,163 @@ internal static class CodeAssetEdgeExtractor
     {
         if (!linkState.CodeNodesById.ContainsKey(loadReference.CodeNodeId))
             throw new InvalidDataException("An asset load refers to an absent code node.");
+        if (TryAddSceneOrBundleEdges(loadReference, linkState)) return;
+        if (loadReference.KeySet is { } keySet)
+        {
+            AddAddressableKeySetEdges(loadReference, keySet, linkState);
+            return;
+        }
+        if (loadReference.LookupKey is null && loadReference.FieldLookup is null && loadReference.KeyPattern is not null)
+        {
+            AddPotentialAssetLoadEdges(loadReference, linkState);
+            return;
+        }
+        if (loadReference.FieldLookup is not { } fieldLookup)
+        {
+            AddResolvedAssetLoadEdges(loadReference, null, linkState);
+            return;
+        }
+        var configuredValues = linkState.SerializedValues.GetValueOrDefault((fieldLookup.CodeNodeId, fieldLookup.PropertyPath)) ?? [];
+        if (configuredValues.Length == 0)
+        {
+            AddLoadDiagnostic("DynamicAssetPath", $"No saved value is available for '{fieldLookup.PropertyPath}'. The target is not determined by the saved project data.", loadReference, linkState);
+            return;
+        }
+        foreach (var configuredValue in configuredValues)
+            AddResolvedAssetLoadEdges(loadReference with { LookupKey = configuredValue.Value, FieldLookup = null }, configuredValue, linkState);
+    }
+
+    private static void AddPotentialAssetLoadEdges(CodeAssetLoadReference loadReference, EdgeLinkState linkState)
+    {
+        if (loadReference.HasDynamicTypeFilter)
+        {
+            AddLoadDiagnostic("DynamicTypeFilter", "The asset type filter is not statically known.", loadReference, linkState);
+            loadReference = loadReference with { RequestedType = null, HasDynamicTypeFilter = false, IsPotential = true };
+        }
+        var isAddressable = loadReference.Api.StartsWith("Addressables.", StringComparison.Ordinal) || loadReference.Api.StartsWith("AssetReference.", StringComparison.Ordinal);
+        var isEditorLoad = loadReference.Api == CodeAssetLoadApis.AssetDatabaseLoadAssetAtPath;
+        var pattern = loadReference.KeyPattern!;
+        if (loadReference.Api == CodeAssetLoadApis.ResourcesLoadAll) pattern = pattern[..^1] + "(?:/.*)?$";
+        var options = System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Singleline
+            | System.Text.RegularExpressions.RegexOptions.NonBacktracking;
+        if (!isAddressable) options |= System.Text.RegularExpressions.RegexOptions.IgnoreCase;
+        System.Text.RegularExpressions.Regex matcher;
+        try { matcher = new System.Text.RegularExpressions.Regex(pattern, options); }
+        catch (NotSupportedException)
+        {
+            AddLoadDiagnostic("ComplexAssetKey", "The key expression exceeds the static pattern matching limit.", loadReference, linkState);
+            return;
+        }
+        IEnumerable<string> availableKeys = isAddressable ? linkState.AddressableAssetsByKey.Keys
+            : isEditorLoad ? linkState.AssetsByPath.Keys : linkState.AssetsByResourceKey.Keys;
+        var previousEdgeCount = linkState.Edges.Count;
+        foreach (var key in availableKeys.Where(key => matcher.IsMatch(key)).Order(StringComparer.Ordinal))
+            AddResolvedAssetLoadEdges(loadReference with { LookupKey = key, KeyPattern = null, IsPotential = true }, null, linkState);
+        var candidateCount = linkState.Edges.Skip(previousEdgeCount).Select(edge => edge.TargetNodeId).Distinct().Count();
+        AddLoadDiagnostic(candidateCount == 0 ? "UnresolvedAssetLoad" : "PotentialAssetLoad", candidateCount == 0
+            ? "The statically constrained key matches no known asset."
+            : $"Static analysis found {candidateCount} possible asset targets; the selected key depends on execution.", loadReference, linkState);
+    }
+
+    private static void AddAddressableKeySetEdges(CodeAssetLoadReference loadReference, CodeAssetLoadKeySet keySet, EdgeLinkState linkState)
+    {
+        if (keySet.MergeMode is not (0 or 1 or 2))
+        {
+            AddLoadDiagnostic("DynamicMergeMode", "The Addressables merge mode is not statically known.", loadReference, linkState);
+            return;
+        }
+        if (loadReference.HasDynamicTypeFilter)
+        {
+            AddLoadDiagnostic("DynamicTypeFilter", "The Addressables load uses an unknown type filter.", loadReference, linkState);
+            loadReference = loadReference with { RequestedType = null, HasDynamicTypeFilter = false, IsPotential = true };
+        }
+        var configuredFields = keySet.Keys?.Select(key => key.FieldLookup).OfType<CodeAssetFieldLookup>().ToArray() ?? [];
+        var configuredValues = keySet.CollectionField is { } collectionField
+            ? linkState.SerializedValues.Where(pair => pair.Key.CodeNodeId == collectionField.CodeNodeId
+                && TryReadCollectionIndex(pair.Key.PropertyPath, collectionField.PropertyPath, out _)).SelectMany(pair => pair.Value).ToArray()
+            : configuredFields.SelectMany(field => linkState.SerializedValues.GetValueOrDefault((field.CodeNodeId, field.PropertyPath)) ?? []).ToArray();
+        UnitySerializedValue?[] contexts = configuredValues.GroupBy(value => (value.OwnerGuid, value.ObjectPath)).Select(group => group.First()).ToArray();
+        var valuesByContext = configuredValues.ToLookup(value => (value.OwnerGuid, value.ObjectPath));
+        if (keySet.CollectionField is null && configuredFields.Length == 0) contexts = [null];
+        if (contexts.Length == 0)
+            AddLoadDiagnostic("DynamicAssetPath", "No saved values are available for the Addressables key collection.", loadReference, linkState);
+        foreach (var context in contexts)
+        {
+            var ownerValues = context is null ? [] : valuesByContext[(context.OwnerGuid, context.ObjectPath)].ToArray();
+            var keys = ResolveConfiguredKeySet(keySet, ownerValues);
+            if (keys is null)
+            {
+                AddLoadDiagnostic("DynamicAssetPath", "An Addressables key collection contains an unresolved value.", loadReference, linkState);
+                continue;
+            }
+            var mergedLocations = MergeAddressableLocations(keys, keySet.MergeMode.Value, loadReference, linkState);
+            var candidates = mergedLocations.Where(entry => linkState.AssetsByGuid.ContainsKey(entry.AssetGuid))
+                .Select(entry => linkState.AssetsByGuid[entry.AssetGuid]).Distinct().ToArray();
+            var modeName = keySet.MergeMode.Value switch { 0 => "UseFirst", 1 => "Union", _ => "Intersection" };
+            AddCandidateAssetEdges(loadReference with { LookupKey = modeName + JsonSerializer.Serialize(keys) }, context,
+                candidates, isEditorLoad: false, isFolderLoad: false, isAddressableLoad: true, linkState);
+        }
+    }
+
+    private static string[]? ResolveConfiguredKeySet(CodeAssetLoadKeySet keySet, UnitySerializedValue[] ownerValues)
+    {
+        if (ownerValues.Any(value => value.Kind == "NullKey")) return null;
+        if (keySet.CollectionField is { } field)
+        {
+            var orderedValues = ownerValues.OrderBy(value => TryReadCollectionIndex(value.PropertyPath, field.PropertyPath, out var index) ? index : int.MaxValue).ToArray();
+            if (orderedValues.Where((value, index) => !TryReadCollectionIndex(value.PropertyPath, field.PropertyPath, out var actualIndex) || actualIndex != index).Any()) return null;
+            return orderedValues.Select(value => value.Value).ToArray();
+        }
+        if (keySet.Keys is null) return null;
+        var resolvedKeys = new List<string>();
+        foreach (var key in keySet.Keys)
+        {
+            if (key.LookupKey is { } literal) { resolvedKeys.Add(literal); continue; }
+            if (key.FieldLookup is not { } fieldLookup) return null;
+            var matches = ownerValues.Where(value => value.CodeNodeId == fieldLookup.CodeNodeId
+                && value.PropertyPath == fieldLookup.PropertyPath).Select(value => value.Value).Distinct(StringComparer.Ordinal).ToArray();
+            if (matches.Length != 1) return null;
+            resolvedKeys.Add(matches[0]);
+        }
+        return resolvedKeys.ToArray();
+    }
+
+    private static bool TryReadCollectionIndex(string propertyPath, string collectionPath, out int index)
+    {
+        index = 0;
+        var prefix = collectionPath + ".Array.data[";
+        return propertyPath.StartsWith(prefix, StringComparison.Ordinal) && propertyPath.EndsWith(']')
+            && int.TryParse(propertyPath.AsSpan(prefix.Length, propertyPath.Length - prefix.Length - 1), out index) && index >= 0;
+    }
+
+    private static IReadOnlyCollection<UnityAddressableAsset> MergeAddressableLocations(string[] keys, int mergeMode,
+        CodeAssetLoadReference loadReference, EdgeLinkState linkState)
+    {
+        // Merge catalog locations before projecting to files: two different sprites in one file do not intersect.
+        HashSet<UnityAddressableAsset>? locations = null;
+        foreach (var key in keys)
+        {
+            var matches = GetAddressableEntries(key, loadReference, linkState);
+            if (mergeMode == 0)
+            {
+                if (matches.Length > 0) return matches;
+                continue;
+            }
+            if (locations is null) locations = new HashSet<UnityAddressableAsset>(matches, ReferenceEqualityComparer.Instance);
+            else if (mergeMode == 1) locations.UnionWith(matches);
+            else locations.IntersectWith(matches);
+        }
+        return locations is null ? [] : locations;
+    }
+
+    private static void AddResolvedAssetLoadEdges(CodeAssetLoadReference loadReference, UnitySerializedValue? configuredValue, EdgeLinkState linkState)
+    {
         var isEditorLoad = loadReference.Api == CodeAssetLoadApis.AssetDatabaseLoadAssetAtPath;
         var isFolderLoad = loadReference.Api == CodeAssetLoadApis.ResourcesLoadAll;
+        var isAddressableLoad = loadReference.Api.StartsWith("Addressables.", StringComparison.Ordinal)
+            || loadReference.Api.StartsWith("AssetReference.", StringComparison.Ordinal);
         if (!isEditorLoad && !isFolderLoad
-            && loadReference.Api is not (CodeAssetLoadApis.ResourcesLoad or CodeAssetLoadApis.ResourcesLoadAsync))
+            && !isAddressableLoad && loadReference.Api is not (CodeAssetLoadApis.ResourcesLoad or CodeAssetLoadApis.ResourcesLoadAsync))
             throw new InvalidDataException($"Unknown asset load API '{loadReference.Api}'.");
         if (loadReference.LookupKey is null)
         {
@@ -151,38 +322,71 @@ internal static class CodeAssetEdgeExtractor
         {
             AddLoadDiagnostic("DynamicTypeFilter", $"{loadReference.Api}('{loadReference.LookupKey}') uses a generic or non-constant type filter.",
                 loadReference, linkState);
-            return;
+            loadReference = loadReference with { RequestedType = null, HasDynamicTypeFilter = false, IsPotential = true };
         }
         // Resources.LoadAll("Folder/") and LoadAll("") are valid: they load a folder and every Resources asset.
         var lookupKey = isFolderLoad ? loadReference.LookupKey.TrimEnd('/') : loadReference.LookupKey;
-        if (!(isFolderLoad && lookupKey.Length == 0) && !IsValidLookupKey(lookupKey, isEditorLoad))
+        if (!isAddressableLoad && !(isFolderLoad && lookupKey.Length == 0) && !IsValidLookupKey(lookupKey, isEditorLoad))
         {
             AddLoadDiagnostic("InvalidAssetPath", $"{loadReference.Api}('{loadReference.LookupKey}') is not a valid lookup path.", loadReference, linkState);
             return;
         }
-        var candidateAssets = isEditorLoad ? linkState.AssetsByPath.GetValueOrDefault(lookupKey) ?? []
+        var candidateAssets = isAddressableLoad ? GetAddressableAssets(lookupKey, loadReference, linkState)
+            : isEditorLoad ? linkState.AssetsByPath.GetValueOrDefault(lookupKey) ?? []
             : isFolderLoad ? GetResourceFolderAssets(lookupKey, linkState)
             : linkState.AssetsByResourceKey.GetValueOrDefault(lookupKey) ?? [];
-        if (loadReference.RequestedType is not null)
+        AddCandidateAssetEdges(loadReference, configuredValue, candidateAssets, isEditorLoad, isFolderLoad, isAddressableLoad, linkState);
+    }
+
+    private static void AddCandidateAssetEdges(CodeAssetLoadReference loadReference, UnitySerializedValue? configuredValue,
+        AssetIdentity[] candidateAssets, bool isEditorLoad, bool isFolderLoad, bool isAddressableLoad, EdgeLinkState linkState)
+    {
+        if (loadReference.Api.EndsWith("LoadSceneAsync", StringComparison.Ordinal))
+            candidateAssets = candidateAssets.Where(asset => asset.Path.EndsWith(".unity", StringComparison.OrdinalIgnoreCase)).ToArray();
+        else if (isAddressableLoad)
+            candidateAssets = candidateAssets.Where(asset => !asset.Path.EndsWith(".unity", StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (loadReference.RequestedType is not null && !isAddressableLoad)
             candidateAssets = candidateAssets.Where(asset => linkState.LoadableTypesByGuid.GetValueOrDefault(asset.Guid, [])
                 .Contains(loadReference.RequestedType, StringComparer.Ordinal)).ToArray();
         if (candidateAssets.Length == 0)
         {
+            if (loadReference.IsPotential) return;
             AddLoadDiagnostic("UnresolvedAssetLoad", $"{loadReference.Api}('{loadReference.LookupKey}') matches no asset of the requested type.",
                 loadReference, linkState);
             return;
         }
-        // Unity returns one arbitrary match for Load/LoadAsync, so several matches are reported instead of guessed.
-        if (candidateAssets.Length > 1 && !isFolderLoad)
+        // Preserve every possible file when a single-asset lookup has several matches.
+        if (candidateAssets.Length > 1 && !loadReference.IsPotential && !isFolderLoad && loadReference.Api != CodeAssetLoadApis.AddressablesLoadAssetsAsync)
         {
             AddLoadDiagnostic("AmbiguousAssetLoad", $"{loadReference.Api}('{loadReference.LookupKey}') matches {candidateAssets.Length} assets.",
                 loadReference, linkState);
-            return;
+            loadReference = loadReference with { IsPotential = true };
         }
         foreach (var targetAsset in candidateAssets)
             linkState.Edges.Add(new CodeAssetEdge(loadReference.CodeNodeId, targetAsset.Guid, CodeAssetRelationships.LoadsAsset,
-                loadReference.Location.FilePath, [new CodeAssetReferenceSite(loadReference.Api, Member: loadReference.Member,
-                    Line: loadReference.Location.Line, Column: loadReference.Location.Column, LookupKey: loadReference.LookupKey, EditorOnly: isEditorLoad)]));
+                loadReference.Location.FilePath, [new CodeAssetReferenceSite(loadReference.Api, configuredValue?.OwnerGuid,
+                    configuredValue?.ObjectPath, configuredValue?.PropertyPath, Member: loadReference.Member,
+                    Line: loadReference.Location.Line, Column: loadReference.Location.Column, LookupKey: loadReference.LookupKey, EditorOnly: isEditorLoad,
+                    IsPotential: loadReference.IsPotential ? true : null)]));
+    }
+
+    private static AssetIdentity[] GetAddressableAssets(string key, CodeAssetLoadReference loadReference, EdgeLinkState linkState)
+    {
+        return GetAddressableEntries(key, loadReference, linkState).Where(entry => linkState.AssetsByGuid.ContainsKey(entry.AssetGuid))
+            .Select(entry => linkState.AssetsByGuid[entry.AssetGuid]).Distinct().ToArray();
+    }
+
+    private static UnityAddressableAsset[] GetAddressableEntries(string key, CodeAssetLoadReference loadReference, EdgeLinkState linkState)
+    {
+        var matchingEntries = (linkState.AddressableAssetsByKey.GetValueOrDefault(key) ?? [])
+            .Where(entry => (loadReference.RequestedType is null || entry.LoadableTypes.Contains(loadReference.RequestedType, StringComparer.Ordinal))
+                && (!linkState.AssetsByGuid.TryGetValue(entry.AssetGuid, out var asset) || !asset.Path.EndsWith(".unity", StringComparison.OrdinalIgnoreCase)
+                    || loadReference.Api.EndsWith("LoadSceneAsync", StringComparison.Ordinal))).ToArray();
+        var matchingGuids = matchingEntries.Select(entry => entry.AssetGuid).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        foreach (var guid in matchingGuids.Where(guid => !linkState.AssetsByGuid.ContainsKey(guid)))
+            linkState.Diagnostics.Add(new CodeAssetDiagnostic("MissingAsset", "The Addressable target is outside the asset graph.",
+                guid, loadReference.CodeNodeId, loadReference.Location.FilePath, Line: loadReference.Location.Line));
+        return matchingEntries;
     }
 
     // Unity's LoadAll includes subfolders, and a key naming a file returns that file.
@@ -219,16 +423,16 @@ internal static class CodeAssetEdgeExtractor
         return extension.Length == 0 ? resourceKey : resourceKey[..^extension.Length];
     }
 
-    private static CodeAssetEdgeDocument CreateOrderedDocument(EdgeLinkState linkState)
+    internal static CodeAssetEdgeDocument CreateOrderedDocument(IEnumerable<CodeAssetEdge> collectedEdges, IEnumerable<CodeAssetDiagnostic> collectedDiagnostics)
     {
-        var edges = linkState.Edges.GroupBy(edge => (edge.SourceNodeId, edge.TargetNodeId, edge.Relationship, edge.CodeFilePath))
+        var edges = collectedEdges.GroupBy(edge => (edge.SourceNodeId, edge.TargetNodeId, edge.Relationship, edge.CodeFilePath))
             .Select(group => new CodeAssetEdge(group.Key.SourceNodeId, group.Key.TargetNodeId, group.Key.Relationship, group.Key.CodeFilePath,
                 group.SelectMany(edge => edge.Sites).Distinct().OrderBy(site => site.OwnerAssetGuid, StringComparer.Ordinal)
                     .ThenBy(site => site.ObjectPath, StringComparer.Ordinal).ThenBy(site => site.PropertyPath, StringComparer.Ordinal)
                     .ThenBy(site => site.Member, StringComparer.Ordinal).ThenBy(site => site.Line).ThenBy(site => site.Column).ToArray()))
             .OrderBy(edge => edge.SourceNodeId, StringComparer.Ordinal).ThenBy(edge => edge.TargetNodeId, StringComparer.Ordinal)
             .ThenBy(edge => edge.Relationship, StringComparer.Ordinal).ThenBy(edge => edge.CodeFilePath, StringComparer.Ordinal).ToArray();
-        var diagnostics = linkState.Diagnostics.Distinct().OrderBy(diagnostic => diagnostic.Code, StringComparer.Ordinal)
+        var diagnostics = collectedDiagnostics.Distinct().OrderBy(diagnostic => diagnostic.Code, StringComparer.Ordinal)
             .ThenBy(diagnostic => diagnostic.AssetGuid, StringComparer.Ordinal).ThenBy(diagnostic => diagnostic.CodeNodeId, StringComparer.Ordinal)
             .ThenBy(diagnostic => diagnostic.CodeFilePath, StringComparer.Ordinal).ThenBy(diagnostic => diagnostic.Line)
             .ThenBy(diagnostic => diagnostic.PropertyPath, StringComparer.Ordinal).ThenBy(diagnostic => diagnostic.Message, StringComparer.Ordinal).ToArray();
@@ -243,6 +447,10 @@ internal static class CodeAssetEdgeExtractor
         internal readonly Dictionary<string, IReadOnlyList<string>> LoadableTypesByGuid;
         internal readonly Dictionary<string, AssetIdentity[]> AssetsByPath;
         internal readonly Dictionary<string, AssetIdentity[]> AssetsByResourceKey;
+        internal readonly Dictionary<string, UnityAddressableAsset[]> AddressableAssetsByKey;
+        internal readonly Dictionary<(string CodeNodeId, string PropertyPath), UnitySerializedValue[]> SerializedValues;
+        internal readonly IReadOnlyList<UnityBuildScene> BuildScenes;
+        internal readonly IReadOnlyList<UnityAssetBundle> AssetBundles;
         internal readonly List<CodeAssetEdge> Edges = [];
         internal readonly List<CodeAssetDiagnostic> Diagnostics;
 
@@ -253,11 +461,18 @@ internal static class CodeAssetEdgeExtractor
             CodeNodesById = codeGraph.Nodes.ToDictionary(codeNode => codeNode.Id, StringComparer.Ordinal);
             CodeFieldsByTypeAndName = codeFields.ToDictionary(field => (field.CodeNodeId, field.FieldName));
             LoadableTypesByGuid = referenceData.AssetTypes.ToDictionary(asset => asset.AssetGuid, asset => asset.LoadableTypes, StringComparer.OrdinalIgnoreCase);
+            BuildScenes = referenceData.BuildScenes ?? [];
+            AssetBundles = referenceData.AssetBundles ?? [];
             AssetsByPath = assets.GroupBy(asset => asset.Path, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.OrdinalIgnoreCase);
             AssetsByResourceKey = assets.Select(asset => (Asset: asset, ResourceKey: GetResourceLookupKey(asset.Path)))
                 .Where(entry => entry.ResourceKey is not null).GroupBy(entry => entry.ResourceKey!, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(group => group.Key, group => group.Select(entry => entry.Asset).ToArray(), StringComparer.OrdinalIgnoreCase);
+            AddressableAssetsByKey = (referenceData.AddressableAssets ?? []).SelectMany(asset => asset.Keys.Select(key => (Key: key, Asset: asset)))
+                .GroupBy(entry => entry.Key, StringComparer.Ordinal).ToDictionary(group => group.Key,
+                    group => group.Select(entry => entry.Asset).ToArray(), StringComparer.Ordinal);
+            SerializedValues = (referenceData.SerializedValues ?? []).GroupBy(value => (value.CodeNodeId, value.PropertyPath))
+                .ToDictionary(group => group.Key, group => group.ToArray());
             // Unity's JsonUtility writes absent strings as "", while this document omits absent values.
             Diagnostics = referenceData.Diagnostics.Select(diagnostic => diagnostic with
             {

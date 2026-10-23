@@ -42,10 +42,7 @@ public static partial class UnityEditorBatchRunner
         if (exportsReferences && !exportsAssetGraph && !File.Exists(assetGraphPath))
             throw new FileNotFoundException("Asset graph input does not exist.", assetGraphPath);
 
-        var expectedVersion = UnityProjectPaths.ReadEditorVersion(unityProjectRootPath);
-        var suppliedVersion = await ReadEditorVersionAsync(unityEditorExecutablePath, cancellationToken);
-        if (!string.Equals(expectedVersion, suppliedVersion, StringComparison.Ordinal))
-            throw new InvalidDataException($"Unity Editor version '{suppliedVersion}' does not match project version '{expectedVersion}'.");
+        await ValidateEditorVersionAsync(unityProjectRootPath, unityEditorExecutablePath, cancellationToken);
 
         Directory.CreateDirectory(UnityProjectPaths.GetDataDirectory(unityProjectRootPath));
         // Unity writes temporary files; they are validated and moved so a failed export keeps previous outputs.
@@ -81,6 +78,15 @@ public static partial class UnityEditorBatchRunner
             foreach (var (temporaryPath, _) in pendingOutputs)
                 if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
         }
+    }
+
+    public static async Task ValidateEditorVersionAsync(string unityProjectRootPath, string unityEditorExecutablePath,
+        CancellationToken cancellationToken = default)
+    {
+        var expectedVersion = UnityProjectPaths.ReadEditorVersion(unityProjectRootPath);
+        var suppliedVersion = await ReadEditorVersionAsync(unityEditorExecutablePath, cancellationToken);
+        if (!string.Equals(expectedVersion, suppliedVersion, StringComparison.Ordinal))
+            throw new InvalidDataException($"Unity Editor version '{suppliedVersion}' does not match project version '{expectedVersion}'.");
     }
 
     private static string CreateTemporaryPath(string finalPath)
@@ -124,12 +130,24 @@ public static partial class UnityEditorBatchRunner
     }
 
     // The log is long; the lines naming the failure are enough to explain most problems.
-    private static string ReadLogFailureSummary(string unityLogFilePath)
+    internal static string ReadLogFailureSummary(string unityLogFilePath)
     {
-        if (!File.Exists(unityLogFilePath)) return "";
-        var failureLines = File.ReadLines(unityLogFilePath).Where(line => FailureLinePattern().IsMatch(line))
-            .Select(line => line.Trim()).Distinct().Take(8).ToArray();
-        return failureLines.Length == 0 ? "" : Environment.NewLine + string.Join(Environment.NewLine, failureLines);
+        try
+        {
+            using var logStream = new FileStream(unityLogFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var logReader = new StreamReader(logStream);
+            var failureLines = new List<string>();
+            while (logReader.ReadLine() is { } line)
+            {
+                var failure = line.Trim();
+                if (!FailureLinePattern().IsMatch(failure) || failureLines.Contains(failure, StringComparer.Ordinal)) continue;
+                failureLines.Add(failure);
+                if (failureLines.Count == 8) break;
+            }
+            return failureLines.Count == 0 ? "" : Environment.NewLine + string.Join(Environment.NewLine, failureLines);
+        }
+        // A child process can retain the log handle; keep the original Unity failure and its log path.
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return ""; }
     }
 
     // Unity echoes its arguments one per line, so "-executeMethod" alone is not a failure.

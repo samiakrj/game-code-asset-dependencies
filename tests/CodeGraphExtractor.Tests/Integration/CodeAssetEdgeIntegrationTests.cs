@@ -32,7 +32,15 @@ public sealed class CodeAssetEdgeIntegrationTests
 
         var assetPathsByGuid = CodeAssetEdgeExtractor.ReadAssetIdentities(File.ReadAllBytes(assetGraphPath))
             .ToDictionary(asset => asset.Guid, asset => asset.Path, StringComparer.OrdinalIgnoreCase);
-        var actualJson = CodeGraphJsonSerializer.SerializeCodeAssetEdges(ReplaceAssetGuidsWithPaths(codeAssetEdges, assetPathsByGuid));
+        // Keep this golden file independent of package versions; project-wide coverage has semantic checks.
+        var fixtureEdges = codeAssetEdges with
+        {
+            Edges = codeAssetEdges.Edges.Where(edge => edge.CodeFilePath.StartsWith("Assets/CodeAssetLinks/", StringComparison.Ordinal)
+                && edge.Sites.Any(site => site.Kind != "ScriptFile")).ToArray(),
+            Diagnostics = codeAssetEdges.Diagnostics.Where(diagnostic => diagnostic.CodeFilePath?.StartsWith("Assets/CodeAssetLinks/", StringComparison.Ordinal) == true
+                || diagnostic.AssetGuid is { } guid && assetPathsByGuid.GetValueOrDefault(guid)?.StartsWith("Assets/CodeAssetLinks/", StringComparison.Ordinal) == true).ToArray()
+        };
+        var actualJson = CodeGraphJsonSerializer.SerializeCodeAssetEdges(ReplaceAssetGuidsWithPaths(fixtureEdges, assetPathsByGuid));
         var repositoryRoot = FindRepositoryRoot();
         var resultsDirectory = Path.Combine(repositoryRoot, "TestResults", "CodeAssetEdges");
         Directory.CreateDirectory(resultsDirectory);

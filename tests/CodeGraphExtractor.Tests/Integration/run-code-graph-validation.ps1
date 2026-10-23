@@ -7,68 +7,27 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$repositoryRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "../../..")).Path
+$testProjectPath = Join-Path $repositoryRoot "tests/CodeGraphExtractor.Tests/CodeGraphExtractor.Tests.csproj"
+$resolvedProjectPath = (Resolve-Path -LiteralPath $ProjectPath).Path
+$resolvedExpectedPath = (Resolve-Path -LiteralPath $ExpectedPath).Path
+$previousProjectPath = $env:CODE_GRAPH_PROJECT_PATH
+$previousExpectedPath = $env:CODE_GRAPH_EXPECTED_PATH
 
-$repoRoot = Resolve-Path(
-    Join-Path $PSScriptRoot "..\..\.."
-)
-
-$testProject = Join-Path `
-    $repoRoot `
-    "tests\CodeGraphExtractor.Tests\CodeGraphExtractor.Tests.csproj"
-
-$resolvedProjectPath = (
-    Resolve-Path $ProjectPath
-).Path
-
-$resolvedExpectedPath = (
-    Resolve-Path $ExpectedPath
-).Path
-
-Write-Host ""
-Write-Host "========================================"
-Write-Host " Code Graph Integration Validation"
-Write-Host "========================================"
-Write-Host ""
-Write-Host "Project:"
-Write-Host "  $resolvedProjectPath"
-Write-Host ""
-Write-Host "Expected:"
-Write-Host "  $resolvedExpectedPath"
-Write-Host ""
-
-$previousProjectPath =
-    $env:CODE_GRAPH_PROJECT_PATH
-
-$previousExpectedPath =
-    $env:CODE_GRAPH_EXPECTED_PATH
-
-try
-{
-    $env:CODE_GRAPH_PROJECT_PATH =
-        $resolvedProjectPath
-
-    $env:CODE_GRAPH_EXPECTED_PATH =
-        $resolvedExpectedPath
-
-    dotnet test --project `
-        $testProject `
-        --filter "FullyQualifiedName~CodeGraphIntegration_MatchesExpectedGraph"
-
-    if ($LASTEXITCODE -ne 0)
-    {
-        Write-Host ""
-        Write-Host "VALIDATION FAILED"
-        exit $LASTEXITCODE
-    }
-
-    Write-Host ""
-    Write-Host "VALIDATION PASSED"
+Write-Host "Project: $resolvedProjectPath"
+Write-Host "Expected: $resolvedExpectedPath"
+try {
+    $env:CODE_GRAPH_PROJECT_PATH = $resolvedProjectPath
+    $env:CODE_GRAPH_EXPECTED_PATH = $resolvedExpectedPath
+    dotnet test --project $testProjectPath -- --filter "FullyQualifiedName~CodeGraphIntegration_MatchesExpectedGraph"
+    $testExitCode = $LASTEXITCODE
+} finally {
+    $env:CODE_GRAPH_PROJECT_PATH = $previousProjectPath
+    $env:CODE_GRAPH_EXPECTED_PATH = $previousExpectedPath
 }
-finally
-{
-    $env:CODE_GRAPH_PROJECT_PATH =
-        $previousProjectPath
 
-    $env:CODE_GRAPH_EXPECTED_PATH =
-        $previousExpectedPath
+if ($testExitCode -ne 0) {
+    Write-Host "VALIDATION FAILED"
+    exit $testExitCode
 }
+Write-Host "VALIDATION PASSED"

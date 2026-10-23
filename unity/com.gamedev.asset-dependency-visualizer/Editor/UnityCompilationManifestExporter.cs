@@ -43,6 +43,11 @@ namespace GameCodeAssetDependencies.Editor
                 projectRoot = unityProjectRootPath,
                 unityEditorVersion = Application.unityVersion,
                 assembliesType = "Editor",
+                activeBuildTarget = EditorUserBuildSettings.activeBuildTarget.ToString(),
+                packages = UnityEditor.PackageManager.PackageInfo.GetAllRegisteredPackages().Select(package => new UnityPackagePath
+                {
+                    assetPath = package.assetPath, resolvedPath = package.resolvedPath
+                }).OrderBy(package => package.assetPath, StringComparer.Ordinal).ToArray(),
                 assemblies = unityAssemblies
                     .Select(unityAssembly => CreateAssemblyManifest(unityAssembly, unityProjectRootPath))
                     .ToArray()
@@ -91,6 +96,8 @@ namespace GameCodeAssetDependencies.Editor
                 return string.Empty;
             }
 
+            var assetPath = UnityProjectFilePaths.GetAssetPath(sourceFilePath);
+            if (assetPath.StartsWith("Assets/", StringComparison.Ordinal) || assetPath.StartsWith("Packages/", StringComparison.Ordinal)) return assetPath;
             var fullSourceFilePath = Path.GetFullPath(sourceFilePath);
             var projectRelativePath = Path.GetRelativePath(unityProjectRootPath, fullSourceFilePath);
             var parentPrefix = ".." + Path.DirectorySeparatorChar;
@@ -111,8 +118,12 @@ namespace GameCodeAssetDependencies.Editor
         public string projectRoot;
         public string unityEditorVersion;
         public string assembliesType;
+        public string activeBuildTarget;
         public UnityCompilationAssembly[] assemblies;
+        public UnityPackagePath[] packages;
     }
+
+    [Serializable] internal sealed class UnityPackagePath { public string assetPath; public string resolvedPath; }
 
     [Serializable]
     internal sealed class UnityCompilationAssembly

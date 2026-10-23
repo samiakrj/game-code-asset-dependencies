@@ -1,0 +1,5 @@
+{
+  "name": "GameCodeAssetDependencies.Runtime",
+  "rootNamespace": "GameCodeAssetDependencies",
+  "autoReferenced": true
+}

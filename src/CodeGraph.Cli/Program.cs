@@ -29,13 +29,15 @@ try
         ? extractor.ExtractCodeGraphWithAssetEdges(unityProjectPath, assetGraphPath!)
         : (extractor.ExtractCodeGraph(unityProjectPath), (CodeAssetEdgeDocument?)null);
     var (codeGraph, codeAssetEdges) = extraction;
-    await CodeGraphJsonSerializer.WriteCodeGraphToFileAsync(codeGraph, outputFilePath);
+    if (codeAssetEdges is null)
+        await CodeGraphJsonSerializer.WriteCodeGraphToFileAsync(codeGraph, outputFilePath);
+    else
+        await CodeGraphJsonSerializer.WriteCodeGraphWithAssetEdgesToFilesAsync(codeGraph, codeAssetEdges, outputFilePath, edgeOutputPath!);
     Console.WriteLine($"Wrote {codeGraph.Nodes.Count} type nodes, "
         + $"{codeGraph.Edges.Count} type edges, and "
         + $"{codeGraph.FileEdges.Count} file edges to {outputFilePath}.");
     if (codeAssetEdges is not null)
     {
-        await CodeGraphJsonSerializer.WriteCodeAssetEdgesToFileAsync(codeAssetEdges, edgeOutputPath!);
         Console.WriteLine($"Wrote {codeAssetEdges.Edges.Count} cross-graph edges and {codeAssetEdges.Diagnostics.Count} diagnostics to {edgeOutputPath}.");
     }
     return 0;
@@ -50,6 +52,8 @@ catch (Exception exception) when (exception is ArgumentException or IOException 
 static void ValidateOutputPaths(string codeOutputPath, string edgeOutputPath, string assetGraphPath)
 {
     if (!File.Exists(assetGraphPath)) throw new FileNotFoundException("Asset graph input does not exist.", assetGraphPath);
+    if (Directory.Exists(codeOutputPath) || Directory.Exists(edgeOutputPath))
+        throw new ArgumentException("Graph output paths must name files, not directories.");
     var pathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     var fullPaths = new[] { codeOutputPath, edgeOutputPath, assetGraphPath }.Select(Path.GetFullPath).ToArray();
     if (fullPaths.Distinct(pathComparer).Count() != fullPaths.Length)

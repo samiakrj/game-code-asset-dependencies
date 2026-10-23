@@ -335,8 +335,8 @@ public sealed class CodeGraphIntegrationTests
                     StringComparer.Ordinal)
                 .ToArray();
 
-        Assert.IsTrue(
-            sourceFiles.Length > 0,
+        Assert.IsNotEmpty(
+            sourceFiles,
             "Controlled fixture contains no C# source files.");
 
         var trustedPlatformAssemblies =
