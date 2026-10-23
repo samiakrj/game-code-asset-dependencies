@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -38,6 +39,10 @@ namespace GameCodeAssetDependencies.Editor
             referenceData.scriptReferences = DeduplicateAndSortRecords(scanState.ScriptReferences);
             referenceData.serializedReferences = DeduplicateAndSortRecords(scanState.SerializedReferences);
             referenceData.diagnostics = DeduplicateAndSortRecords(scanState.Diagnostics);
+            referenceData.addressableAssets = UnityAddressableAssetReader.ReadAddressableAssets();
+            referenceData.serializedValues = DeduplicateAndSortRecords(scanState.SerializedValues);
+            referenceData.buildScenes = UnityProjectLoadingCatalog.ReadBuildScenes();
+            referenceData.assetBundles = UnityProjectLoadingCatalog.ReadAssetBundles();
             WriteReferenceData(referenceData);
         }
 
@@ -56,10 +61,10 @@ namespace GameCodeAssetDependencies.Editor
             }
         }
 
-        // Only types compiled from Assets/ are code-graph nodes; package and engine scripts cannot form edges.
+        // Source assemblies include registered packages; binary-only engine assemblies have no source nodes.
         private static HashSet<string> GetProjectAssemblyNames() => new HashSet<string>(
             UnityEditor.Compilation.CompilationPipeline.GetAssemblies(UnityEditor.Compilation.AssembliesType.Editor)
-                .Where(assembly => assembly.sourceFiles.Any(sourceFile => sourceFile.StartsWith("Assets/", StringComparison.Ordinal)))
+                .Where(assembly => assembly.sourceFiles.Length > 0)
                 .Select(assembly => assembly.name), StringComparer.Ordinal);
 
         private static string[] CollectLoadableAssetTypes(Type mainAssetType, Object[] assetObjects)
@@ -166,7 +171,7 @@ namespace GameCodeAssetDependencies.Editor
         private static void ScanObjectReferences(Object unityObject, string ownerGuid,
             string objectPath, ReferenceCollection scanState)
         {
-            // Package and engine objects (UI components, GUISkin...) are configured data, not project code.
+            // Engine-only objects have no source declaration in the project compilation.
             if (!scanState.IsProjectType(unityObject.GetType())) return;
             var script = unityObject is MonoBehaviour behaviour ? MonoScript.FromMonoBehaviour(behaviour)
                 : unityObject is ScriptableObject scriptableObject ? MonoScript.FromScriptableObject(scriptableObject) : null;
@@ -174,11 +179,24 @@ namespace GameCodeAssetDependencies.Editor
             using var serializedObject = new SerializedObject(unityObject);
             var serializedProperty = serializedObject.GetIterator();
             var enterChildren = true;
+            var managedReferences = new Dictionary<string, long>(StringComparer.Ordinal);
             while (serializedProperty.Next(enterChildren))
             {
                 enterChildren = serializedProperty.propertyType != SerializedPropertyType.ObjectReference
-                    && serializedProperty.propertyType != SerializedPropertyType.ManagedReference
                     && serializedProperty.propertyType != SerializedPropertyType.String;
+                if (serializedProperty.propertyType == SerializedPropertyType.ManagedReference)
+                {
+                    var propertyPath = serializedProperty.propertyPath;
+                    var referenceId = serializedProperty.managedReferenceId;
+                    enterChildren = serializedProperty.managedReferenceValue != null && !managedReferences.Any(ancestor =>
+                        propertyPath.StartsWith(ancestor.Key + ".", StringComparison.Ordinal) && ancestor.Value == referenceId);
+                    managedReferences[propertyPath] = referenceId;
+                }
+                if (CollectSerializedKeyReference(unityObject, serializedProperty, ownerGuid, objectPath, scanState))
+                {
+                    enterChildren = false;
+                    continue;
+                }
                 CollectSerializedPropertyReference(unityObject, serializedProperty, ownerGuid, objectPath, scanState);
             }
         }
@@ -186,11 +204,6 @@ namespace GameCodeAssetDependencies.Editor
         private static void CollectSerializedPropertyReference(Object unityObject, SerializedProperty serializedProperty,
             string ownerGuid, string objectPath, ReferenceCollection scanState)
         {
-            if (serializedProperty.propertyType == SerializedPropertyType.ManagedReference)
-            {
-                AddAssetDiagnostic(scanState, "UnsupportedSerializedStructure", "Managed-reference graphs are not collected.", ownerGuid, serializedProperty.propertyPath);
-                return;
-            }
             if (serializedProperty.propertyType != SerializedPropertyType.ObjectReference || serializedProperty.propertyPath == "m_Script") return;
             var referencedObject = serializedProperty.objectReferenceValue;
             if (referencedObject == null)
@@ -203,12 +216,13 @@ namespace GameCodeAssetDependencies.Editor
             if (!EditorUtility.IsPersistent(referencedObject)
                 || !AssetDatabase.TryGetGUIDAndLocalFileIdentifier(referencedObject, out string targetGuid, out long _)
                 || string.IsNullOrEmpty(targetGuid) || string.Equals(targetGuid, ownerGuid, StringComparison.OrdinalIgnoreCase)) return;
-            if (string.IsNullOrEmpty(AssetDatabase.GUIDToAssetPath(targetGuid)))
+            var targetPath = AssetDatabase.GUIDToAssetPath(targetGuid);
+            if (!targetPath.StartsWith("Assets/", StringComparison.Ordinal) && !targetPath.StartsWith("Packages/", StringComparison.Ordinal))
             {
                 AddAssetDiagnostic(scanState, "BuiltinReferenceSkipped", "The reference does not have an exported asset file.", ownerGuid, serializedProperty.propertyPath);
                 return;
             }
-            var declaringField = ResolveSerializedField(unityObject.GetType(), serializedProperty.propertyPath, out var isEngineProperty);
+            var declaringField = ResolveSerializedField(unityObject, serializedProperty.propertyPath, out var isEngineProperty, out _);
             if (declaringField == null)
             {
                 // Engine bookkeeping such as m_CorrespondingSourceObject has no C# field and is not a code reference.
@@ -218,13 +232,63 @@ namespace GameCodeAssetDependencies.Editor
                 return;
             }
             var declaringType = GetGenericTypeDefinition(declaringField.DeclaringType);
-            // Fields inherited from package or engine base classes are not code-graph declarations.
+            // Engine-only base classes have no source declaration in the code graph.
             if (!scanState.IsProjectType(declaringType)) return;
             scanState.SerializedReferences.Add(new SerializedReferenceData
             {
                 ownerGuid = ownerGuid, codeNodeId = CreateCodeNodeId(declaringType), fieldName = declaringField.Name,
                 targetGuid = targetGuid.ToLowerInvariant(), objectPath = objectPath, propertyPath = serializedProperty.propertyPath
             });
+        }
+
+        private static bool CollectSerializedKeyReference(Object unityObject, SerializedProperty property,
+            string ownerGuid, string objectPath, ReferenceCollection scanState)
+        {
+            if (property.propertyType != SerializedPropertyType.String && property.propertyType != SerializedPropertyType.Generic
+                && property.propertyType != SerializedPropertyType.ObjectReference && property.propertyType != SerializedPropertyType.ManagedReference
+                && property.propertyType != SerializedPropertyType.Integer && property.propertyType != SerializedPropertyType.Enum) return false;
+            var field = ResolveSerializedField(unityObject, property.propertyPath, out _, out var fieldValue);
+            if (field == null || !scanState.IsProjectType(field.DeclaringType)) return false;
+            var valueType = property.propertyPath.EndsWith("]", StringComparison.Ordinal) ? GetCollectionElementType(field.FieldType) : field.FieldType;
+            var isNullKey = fieldValue == null && UnityAddressableAssetReader.IsAddressableKeyType(valueType);
+            var isAddressable = UnityAddressableAssetReader.TryReadAssetReferenceGuid(fieldValue, out var targetGuid, out var runtimeKey);
+            var isLabel = UnityAddressableAssetReader.TryReadAssetLabel(fieldValue, out var label);
+            var isLazyReference = !isAddressable && TryReadLazyReferenceGuid(fieldValue, out targetGuid);
+            var isInteger = property.propertyType == SerializedPropertyType.Integer || property.propertyType == SerializedPropertyType.Enum;
+            if (!isAddressable && !isLabel && !isLazyReference && !isNullKey && !isInteger && property.propertyType != SerializedPropertyType.String) return false;
+            var kind = isNullKey ? "NullKey" : isAddressable ? "AssetReference" : isLabel ? "AssetLabelReference" : isLazyReference ? "LazyAssetReference" : isInteger ? "Integer" : "String";
+            var rootField = FindDeclaringField(unityObject.GetType(), property.propertyPath.Split('.')[0]);
+            scanState.SerializedValues.Add(new SerializedValueData
+            {
+                ownerGuid = ownerGuid, codeNodeId = CreateCodeNodeId(GetGenericTypeDefinition(rootField.DeclaringType)),
+                propertyPath = property.propertyPath, value = isNullKey ? "" : isAddressable ? runtimeKey : isLabel ? label : isLazyReference ? targetGuid
+                    : isInteger ? property.longValue.ToString(System.Globalization.CultureInfo.InvariantCulture) : property.stringValue,
+                objectPath = objectPath, kind = kind
+            });
+            if (!string.IsNullOrEmpty(targetGuid))
+                scanState.SerializedReferences.Add(new SerializedReferenceData
+                {
+                    ownerGuid = ownerGuid, codeNodeId = CreateCodeNodeId(GetGenericTypeDefinition(field.DeclaringType)),
+                    fieldName = field.Name, targetGuid = targetGuid.ToLowerInvariant(), objectPath = objectPath,
+                    propertyPath = property.propertyPath, kind = kind
+                });
+            return isAddressable || isLabel || isLazyReference || isNullKey;
+        }
+
+        private static bool TryReadLazyReferenceGuid(object fieldValue, out string assetGuid)
+        {
+            assetGuid = "";
+            var valueType = fieldValue?.GetType();
+            if (valueType == null || !valueType.IsGenericType
+                || valueType.GetGenericTypeDefinition().FullName != "UnityEngine.LazyLoadReference`1") return false;
+            var guidMethod = typeof(AssetDatabase).GetMethods(BindingFlags.Static | BindingFlags.Public)
+                .Single(method => method.Name == "TryGetGUIDAndLocalFileIdentifier" && method.IsGenericMethodDefinition
+                    && method.GetParameters().Length == 3 && method.GetParameters()[0].ParameterType.IsGenericType
+                    && method.GetParameters()[0].ParameterType.GetGenericTypeDefinition() == valueType.GetGenericTypeDefinition()
+                    && method.GetParameters()[2].ParameterType == typeof(long).MakeByRefType());
+            var arguments = new object[] { fieldValue, null, 0L };
+            if ((bool)guidMethod.MakeGenericMethod(valueType.GetGenericArguments()).Invoke(null, arguments)) assetGuid = (string)arguments[1];
+            return true;
         }
 
         private static void AddScriptReference(string ownerGuid, MonoScript script, string objectPath,
@@ -255,34 +319,36 @@ namespace GameCodeAssetDependencies.Editor
         /// Walks a property path such as "slots.Array.data[2].prefab" to the C# field declaring the referenced value.
         /// Returns null for unsupported shapes; isEngineProperty is true when the root property has no C# field.
         /// </summary>
-        private static FieldInfo ResolveSerializedField(Type objectType, string propertyPath, out bool isEngineProperty)
+        private static FieldInfo ResolveSerializedField(Object unityObject, string propertyPath, out bool isEngineProperty, out object fieldValue)
         {
             var pathSegments = propertyPath.Split('.');
-            isEngineProperty = FindDeclaringField(objectType, pathSegments[0]) == null;
-            var currentType = objectType;
+            isEngineProperty = FindDeclaringField(unityObject.GetType(), pathSegments[0]) == null;
+            var currentType = unityObject.GetType();
+            fieldValue = unityObject;
             for (var segmentIndex = 0; segmentIndex < pathSegments.Length; segmentIndex++)
             {
                 var serializedField = FindDeclaringField(currentType, pathSegments[segmentIndex]);
                 if (serializedField == null || !IsSerializedField(serializedField)) return null;
                 var valueType = serializedField.FieldType;
+                fieldValue = fieldValue == null ? null : serializedField.GetValue(fieldValue);
                 if (segmentIndex + 2 < pathSegments.Length && pathSegments[segmentIndex + 1] == "Array"
                     && IsArrayElementSegment(pathSegments[segmentIndex + 2]))
                 {
                     valueType = GetCollectionElementType(serializedField.FieldType);
                     if (valueType == null) return null;
+                    var elementIndex = int.Parse(pathSegments[segmentIndex + 2].Substring(5).TrimEnd(']'));
+                    fieldValue = fieldValue is IList collection && elementIndex < collection.Count ? collection[elementIndex] : null;
                     segmentIndex += 2;
                 }
-                var isLeafSegment = segmentIndex == pathSegments.Length - 1;
-                if (typeof(Object).IsAssignableFrom(valueType)) return isLeafSegment ? serializedField : null;
-                if (isLeafSegment) return null;
-                currentType = valueType;
+                if (segmentIndex == pathSegments.Length - 1) return serializedField;
+                currentType = fieldValue?.GetType() ?? valueType;
             }
             return null;
         }
 
         private static bool IsSerializedField(FieldInfo field) =>
             !field.IsStatic && !field.IsInitOnly && !field.IsNotSerialized
-            && (field.IsPublic || field.IsDefined(typeof(SerializeField), true));
+            && (field.IsPublic || field.IsDefined(typeof(SerializeField), true) || field.IsDefined(typeof(SerializeReference), true));
 
         private static bool IsArrayElementSegment(string pathSegment) =>
             pathSegment.StartsWith("data[", StringComparison.Ordinal) && pathSegment.EndsWith("]", StringComparison.Ordinal)
@@ -312,10 +378,7 @@ namespace GameCodeAssetDependencies.Editor
         private static void AddLoadableTypes(Type assetType, HashSet<string> loadableTypes)
         {
             for (var currentType = assetType; currentType != null && typeof(Object).IsAssignableFrom(currentType); currentType = currentType.BaseType)
-            {
-                var typeDefinition = GetGenericTypeDefinition(currentType);
-                loadableTypes.Add(typeDefinition.Assembly.GetName().Name + "::" + typeDefinition.FullName);
-            }
+                loadableTypes.Add(UnityAddressableAssetReader.GetLoadableTypeIdentity(currentType));
         }
 
         private static string GetHierarchyPath(Transform transform)
@@ -348,18 +411,23 @@ namespace GameCodeAssetDependencies.Editor
             internal readonly List<AssetTypesData> AssetTypes = new List<AssetTypesData>();
             internal readonly List<ScriptReferenceData> ScriptReferences = new List<ScriptReferenceData>();
             internal readonly List<SerializedReferenceData> SerializedReferences = new List<SerializedReferenceData>();
+            internal readonly List<SerializedValueData> SerializedValues = new List<SerializedValueData>();
             internal readonly List<ReferenceDiagnosticData> Diagnostics = new List<ReferenceDiagnosticData>();
         }
 
         [Serializable] private sealed class ReferenceData
         {
-            public int schemaVersion = 1;
+            public int schemaVersion = 2;
             public string projectRoot;
             public string assetGraphSha256;
             public AssetTypesData[] assetTypes;
             public ScriptReferenceData[] scriptReferences;
             public SerializedReferenceData[] serializedReferences;
             public ReferenceDiagnosticData[] diagnostics;
+            public UnityAddressableAssetReader.AddressableAssetData[] addressableAssets;
+            public SerializedValueData[] serializedValues;
+            public UnityProjectLoadingCatalog.BuildSceneData[] buildScenes;
+            public UnityProjectLoadingCatalog.AssetBundleData[] assetBundles;
         }
         [Serializable] private sealed class AssetTypesData
         {
@@ -381,6 +449,16 @@ namespace GameCodeAssetDependencies.Editor
             public string targetGuid;
             public string objectPath;
             public string propertyPath;
+            public string kind = "SerializedField";
+        }
+        [Serializable] private sealed class SerializedValueData
+        {
+            public string ownerGuid;
+            public string codeNodeId;
+            public string propertyPath;
+            public string value;
+            public string objectPath;
+            public string kind;
         }
         [Serializable] private sealed class ReferenceDiagnosticData
         {

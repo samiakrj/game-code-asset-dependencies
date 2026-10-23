@@ -8,15 +8,20 @@ follow the style of the surrounding code.
 ```sh
 git switch main
 git pull
-git switch -c feat/short-description
+git switch -c short-description
 ```
 
-Use a `fix/short-description` branch for a bug fix.
+Use short, descriptive names. Prefixes such as `fix/` are optional when useful.
 
 ## Before opening a Pull Request
 
 - Add or update tests where relevant.
 - Run the build and test commands in [root build and test guide](README.md#build-and-test).
+- For Unity package changes, also run the relevant [Unity fixtures](tests/CodeGraphExtractor.Tests/Integration/README.md).
+  Normal CI does not compile the Unity package. Record the tested revision,
+  Editor/package versions, results, and any skipped checks in the PR.
+- Explain the resulting behavior and validation. Keep unrelated changes out of
+  the PR and separate large features into coherent commits reviewers can follow.
 - Do not commit generated files, local scan or report output, credentials,
   personal IDE settings, or machine-specific configuration.
 
@@ -25,7 +30,7 @@ Use a `fix/short-description` branch for a bug fix.
 Push the branch to your fork or project branch:
 
 ```sh
-git push -u origin feat/short-description
+git push -u origin short-description
 ```
 
 Open a GitHub Pull Request targeting `main` and get a review before

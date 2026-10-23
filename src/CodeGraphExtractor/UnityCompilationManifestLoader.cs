@@ -84,8 +84,28 @@ internal sealed class UnityCompilationManifestLoader
             compilerArguments.AnalyzerConfigPaths.Select(ResolveManifestPath)
                 .Distinct(UnityProjectPaths.ProjectPathComparer).ToArray(),
             cancellationToken);
+        compilation = IncludeGeneratedSourceFiles(compilation, compilerArguments);
         compilations.Add(assemblyName, compilation);
         visiting.Remove(assemblyName);
+        return compilation;
+    }
+
+    private CSharpCompilation IncludeGeneratedSourceFiles(CSharpCompilation compilation, CSharpCommandLineArguments compilerArguments)
+    {
+        var originalPaths = compilerArguments.SourceFiles.Select(file => ResolveManifestPath(file.Path)).ToHashSet(UnityProjectPaths.ProjectPathComparer);
+        foreach (var tree in compilation.SyntaxTrees.Where(tree => !originalPaths.Contains(tree.FilePath)).ToArray())
+        {
+            var relativePath = tree.FilePath.Replace('\\', '/');
+            if (Path.IsPathRooted(relativePath) || relativePath.Split('/').Any(part => part is "." or ".." or ""))
+                throw new InvalidDataException("A source generator returned an invalid source path.");
+            var generatedRoot = Path.Combine(UnityProjectPaths.GetDataDirectory(unityProjectRootPath), "GeneratedSources");
+            var outputPath = Path.GetFullPath(Path.Combine(generatedRoot, compilation.AssemblyName!, relativePath));
+            if (!UnityProjectPackagePaths.IsContainedPath(Path.GetRelativePath(generatedRoot, outputPath)))
+                throw new InvalidDataException("A generated source path escapes the generated-source directory.");
+            Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
+            File.WriteAllText(outputPath, tree.GetText(cancellationToken).ToString());
+            compilation = compilation.ReplaceSyntaxTree(tree, tree.WithFilePath(outputPath));
+        }
         return compilation;
     }
 
@@ -165,7 +185,7 @@ internal sealed class UnityCompilationManifestLoader
     }
 
     private string ResolveManifestPath(string manifestPathValue) =>
-        Path.GetFullPath(manifestPathValue, unityProjectRootPath);
+        UnityProjectPaths.ResolveProjectFilePath(unityProjectRootPath, manifestPathValue);
 
     private sealed class Manifest
     {

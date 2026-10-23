@@ -1,20 +1,34 @@
-# Graph Engine & Graph Viewer
-Graphviewer UI to visualize code graph and asset graphs. Takes the respective .json files as input and displays nodes, edges, and dependency information.
+# Graph viewer
 
-# Components
-- `AssetGraphEngine`: Builds graph for asset dependencies
-- `CodeGraphEngine`: Builds graph for code dependencies
-- `Shared`: Shared utilities for both asset and code graph usage
-- `GraphViewer`: App with UI to display the generated graphs
+The Windows viewer opens the original asset and code graph JSON formats
+separately. It does not load `code-asset-edges.json` or display cross-graph links.
+See the [root guide](../../README.md) for prerequisites and graph generation.
 
-# Usage
+## Open a graph
 
-Run:
+Run from the repository root:
+
 ```sh
-dotnet run --project .\src\GraphViewer\GraphViewer.csproj
+dotnet run --project src/GraphViewer
 ```
-The graph viewer starts in asset graph mode, select your asset graph json file by clicking on the `Open JSON...` button
 
-To switch modes, click on the other button. *Note that this button does not display the current display mode, instead it displays the mode you will be switching to after clicking on it*
+1. The viewer starts in asset mode. Click **Open JSON...** and choose an asset scan.
+2. Select a node in the left list to show its graph and details.
+3. Use **Dependencies**, **Dependents**, **Transitive**, and **Impact Set** to
+   inspect direct references, reverse references, all reachable dependencies,
+   and nodes affected by a change.
+4. To open a code graph, click **Code Graph**, then **Open JSON...**. The mode
+   button names the mode it switches to; in code mode it reads **Asset Graph**.
 
-To display the code graph, select your code graph json file while inside the code graph mode
+Drag the pane dividers to adjust the list, graph, and details widths.
+
+![Asset mode showing the Player prefab, its dependencies, and asset details](../../docs/images/graph-viewer-assets.png)
+
+The screenshot uses the disposable
+[code-to-asset fixture](../../tests/CodeGraphExtractor.Tests/Integration/README.md#unity-code-to-asset-fixture).
+
+## Graph engines
+
+The viewer uses `AssetGraphEngine` and `CodeGraphEngine` to validate and query
+their respective inputs. `src/GraphEngine/Shared` contains their shared node
+interfaces and cycle detection. These engines operate on graph files independently of extraction.

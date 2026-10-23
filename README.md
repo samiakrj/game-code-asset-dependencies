@@ -2,11 +2,13 @@
 
 Export and query Unity asset dependencies, C# type/file dependencies, and the
 links between them. The .NET graph engines and Windows viewer use the original
-asset and code graphs. A separate Python toolkit produces project reports.
+asset and code graphs. Unity exports project data, and the .NET extractor
+produces the code graph and cross-graph edges. A separate Python toolkit
+produces project reports.
 
 | Output | Contents |
 | --- | --- |
-| `scan_output.json` | Assets identified by Unity GUID, with asset dependencies |
+| `scan_output.json` | Imported assets and scripts from `Assets/` and packages, identified by Unity GUID, with asset dependencies |
 | `code-graph.json` | C# type nodes, type relationships, and file relationships |
 | `code-asset-edges.json` | Optional cross-graph edges using the existing IDs and code-file paths |
 
@@ -49,14 +51,16 @@ dotnet run --project src/GraphViewer
 ```
 
 Select the asset or code mode before opening the corresponding JSON file. The
-existing viewer loads those two formats separately; cross-graph visualization
-is separate work.
+viewer loads those two formats separately. See the [viewer guide](src/GraphViewer/README.md)
+for controls and a screenshot. Cross-graph visualization is separate work.
 
 ## Documentation
 
 | Topic | Home |
 | --- | --- |
-| Code/edge export, .NET API, supported references, and JSON contracts | [Extractor guide](src/CodeGraphExtractor/README.md) |
+| Code/edge export, .NET API, and JSON contracts | [Extractor guide](src/CodeGraphExtractor/README.md) |
+| How code-to-asset edges are resolved, with implementation links | [Edge resolution](src/CodeGraphExtractor/CodeAssetEdges/README.md) |
+| Viewer controls and graph engine responsibilities | [Viewer guide](src/GraphViewer/README.md) |
 | Expected-graph comparison and the real Unity compatibility fixture | [Integration testing](tests/CodeGraphExtractor.Tests/Integration/README.md) |
 | Python report commands, options, and output descriptions | [Unity Analysis Toolkit](tools/unity-analysis-toolkit/README.md) |
 | Branches, validation before review, and pull requests | [Contributing](CONTRIBUTING.md) |
@@ -65,7 +69,8 @@ is separate work.
 
 ```text
 src/       .NET extractors, CLI, graph engines, and Windows viewer
+docs/      Documentation screenshots
 tests/     Unit/integration tests, expected graphs, and Unity fixtures
 tools/     Independent Python analysis toolkit
-unity/     Unity Editor asset scanner and reference/compilation exporters
+unity/     Unity Editor asset scanner, reference/compilation exporters, and batch entry point
 ```

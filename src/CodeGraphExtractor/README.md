@@ -1,33 +1,33 @@
 # Unity Editor C# and code-to-asset extraction
 
-This backend uses the active Unity **Editor** compilation. Types declared under
-`Assets/` become code nodes; packages participate in binding but are not code
-nodes. Player and platform-only compilations are outside this graph.
+The backend analyzes the active Unity **Editor** compilation. Source types from
+`Assets/`, registered packages, and source generators become code nodes. The asset
+scan includes imported files under `Assets/` and `Packages/`, including scripts
+and DLLs. Player-only code, inactive conditional branches, and binary library
+implementations are outside the source graph.
 
 See the root guide for [prerequisites](../../README.md#prerequisites),
 [build/test commands](../../README.md#build-and-test), and
-[local package installation and asset scanning](../../README.md#scan-a-unity-project).
-All commands below run from the repository root.
+[package installation](../../README.md#scan-a-unity-project).
+Commands below run from the repository root.
 
 ## Export a code graph
 
-In Unity, choose **Tools > Code Graph > Export Unity Compilation Manifest**.
-Then run:
+In Unity, choose **Tools > Code Graph > Export Unity Compilation Manifest**, then:
 
 ```sh
 dotnet run --project src/CodeGraph.Cli -- \
   --project /path/to/unity-project --output code-graph.json
 ```
 
-The CLI reads the existing manifest by default. Add
-`--unity-editor /path/to/Unity` to refresh it in a closed project before extraction.
-The executable's `-version` must match `ProjectSettings/ProjectVersion.txt`.
-`UNITY_EDITOR_PATH` alone does not trigger a refresh.
+The CLI reuses the manifest by default. Add `--unity-editor /path/to/Unity` to
+refresh it in a closed project. The executable's version must match
+`ProjectSettings/ProjectVersion.txt`; `UNITY_EDITOR_PATH` alone does not trigger a refresh.
 
 ## Export code-to-asset edges
 
-After exporting the asset scan, generate the code graph and its cross-graph
-edges together:
+After [scanning assets](../../README.md#scan-a-unity-project), export code and
+cross-graph edges together:
 
 ```sh
 dotnet run --project src/CodeGraph.Cli -- \
@@ -36,14 +36,10 @@ dotnet run --project src/CodeGraph.Cli -- \
   --unity-editor /path/to/Unity
 ```
 
-The two extra options must be supplied together. Code, asset, and edge output
-paths must differ. The asset scan is read without modification, and enabling
-edge export does not change the code graph. Both outputs share one compilation
-load. The input scan retains its original `items` array and `_guid`, `_path`,
-`_name`, `_type`, and `_dependencies` fields.
-
-Export from the same project revision. Refresh Unity data after project changes;
-without `--unity-editor`, extraction reuses the caches described below.
+The two extra options must be supplied together. All three paths must differ.
+The asset input is unchanged, and enabling edges does not change the code graph;
+both outputs share one compilation load. Export from the same project revision
+and refresh Unity data after scripts, packages, defines, or asset settings change.
 
 ## .NET API
 
@@ -51,98 +47,182 @@ without `--unity-editor`, extraction reuses the caches described below.
 using CodeGraphExtractor;
 
 var extractor = new UnityEditorCodeGraphExtractor();
-CodeGraph codeGraph = extractor.ExtractCodeGraph(projectPath);
-string codeJson = CodeGraphJsonSerializer.SerializeCodeGraph(codeGraph);
+CodeGraph graph = extractor.ExtractCodeGraph(projectPath);
+string json = CodeGraphJsonSerializer.SerializeCodeGraph(graph);
 
 var extraction = extractor.ExtractCodeGraphWithAssetEdges(projectPath, assetScanPath);
 string edgeJson = CodeGraphJsonSerializer.SerializeCodeAssetEdges(extraction.CodeAssetEdges);
 ```
 
-`WriteCodeGraphToFileAsync` and `WriteCodeAssetEdgesToFileAsync` save their respective
-outputs. Edge-file writes replace the destination only after a successful write.
+`WriteCodeGraphToFileAsync` and `WriteCodeAssetEdgesToFileAsync` replace their
+respective files only after a successful write.
+`WriteCodeGraphWithAssetEdgesToFilesAsync` stages both outputs and restores the
+previous files if replacement fails.
+
+## Unity batch export
+
+`GameCodeAssetDependencies.Editor.UnityBatchExporter.Export` accepts any
+combination of these arguments:
+
+| Argument | Output |
+| --- | --- |
+| `-assetGraphOutput <path>` | Original-format asset scan |
+| `-codeGraphManifestOutput <path>` | Compilation manifest |
+| `-codeAssetGraphInput <scan>` | Reference cache linked to the supplied scan |
+
+The asset scan is written first. From .NET:
+
+```csharp
+await UnityEditorBatchRunner.RunBatchExportAsync(projectPath, unityEditorPath,
+    UnityBatchExports.All, assetGraphPath, cancellationToken);
+```
+
+The runner requires a closed project and checks the Editor version. It stages
+asset/manifest files; the Unity exporter replaces its reference cache separately.
+These caches are not published as one transaction. Failures identify
+`Library/CodeGraphExtractor/unity-editor.log` and include available compiler errors.
 
 ## Compilation and cached inputs
 
-The compilation manifest lives at
-`Library/CodeGraphExtractor/unity-compilation-manifest.unity-code-graph.json`.
-Its independent schema version is 1. It records sources, references, compiler
-options, analyzers, additional files, and analyzer configuration. Refresh it
-after changing scripts, packages, defines, or build settings.
+`UnityProjectPaths` names the files under `Library/CodeGraphExtractor/`:
 
-The loader validates the project and Editor version, parses Unity response files
-and additional compiler arguments, and applies defines, language version,
-nullable/unsafe settings, signing, and reference search paths. Relative paths
-resolve from the project root; reference lookup also uses `/lib` directories
-and the manifest's compiled-reference directories. Invalid options or missing
-response files identify the affected assembly.
+| File | Contents |
+| --- | --- |
+| `unity-compilation-manifest.unity-code-graph.json` | Schema 1: Editor sources, references, compiler options, analyzers, additional files/configuration, package locations |
+| `unity-code-asset-references.json` | Schema 2: saved references, loadable types, Addressables entries, scene indices, and bundle assignments |
+| `runtime-code-asset-references.json` | Optional observed loads, described below |
 
-Roslyn source generators run with their additional files and analyzer configuration.
-Generated code participates in binding but is not exported as nodes when outside
-`Assets/`. Compilation errors stop extraction instead of returning a partial
-code graph.
+The loader validates project/Editor identity and honors Unity response files,
+defines, language version, nullable/unsafe settings, signing, and reference search
+paths. Missing files or invalid compiler options identify the affected assembly.
+Compilation errors stop extraction rather than returning a partial code graph.
 
-For edge export, Unity additionally writes
-`Library/CodeGraphExtractor/unity-code-asset-references.json`. This internal cache
-holds serialized-reference facts and loadable asset types; it is not another
-graph. It must match the project and SHA-256 of the supplied asset scan.
+Package declarations use stable `Packages/<name>/...` paths, including external
+local packages and versioned cache directories. Source generators run with their
+additional files/configuration; output is saved under `GeneratedSources/` in the
+data directory and exported as `Generated/<assembly>/...` declaration paths.
+
+Reference data must match the project and SHA-256 of the supplied asset scan.
+Refresh caches after project changes or exporter upgrades; the CLI does not
+check every cached input for freshness.
 
 ## Code graph JSON contract
 
 The graph has `schemaVersion: 1`, `nodes`, `edges`, and `fileEdges`. See the
-[minimal example](example-code-graph.json).
-
-Each node represents a project type with an assembly-qualified declaration ID
-and `declarations` containing project-relative paths and one-based lines.
-Partial types have one node with all included declarations. Generic IDs encode
-arity, so renaming a type parameter does not change the ID.
+[minimal example](example-code-graph.json). Each node is a type with an
+assembly-qualified declaration ID and project-relative declarations with
+one-based lines. Partial types share one node; generic IDs encode arity.
 
 | Relationship | Meaning |
 | --- | --- |
 | `Inherits` | Explicit base class or base interface |
 | `Implements` | Explicit interface on a class or struct |
-| `ReferencesType` | Bound use of a project type, including generic arguments |
+| `ReferencesType` | Bound use of a source type, including generic arguments |
 | `Calls` | Explicit invocation resolved to a method |
-| `Creates` | Object creation resolved to a project type |
+| `Creates` | Object creation resolved to a source type |
 
-File edges originate at the referring file. Type references and inheritance
-point to every declaration file of a partial target; method calls and construction
-point to the resolved method/constructor file when available. Same-file edges
-and type-level self-edges are omitted, while calls across partial-type files
-retain file edges.
-
-Targets use static binding. Runtime virtual dispatch, reflection, dynamic
-injection, arbitrary string lookup, and implicit calls for operators, `foreach`,
-`await`, and property/event access are not recovered.
+Type references and inheritance point to every declaration file of a partial
+target. Calls/construction use the resolved method/constructor file when available.
+Same-file edges and type-level self-edges are omitted; cross-file calls within a
+partial type retain file edges. Targets use static binding. Virtual dispatch,
+reflection, dynamic injection, and implicit operator/property/event/iteration
+calls are not recovered.
 
 ## Cross-graph JSON contract
 
 The third document is `{ "schemaVersion": 1, "edges": [...], "diagnostics": [...] }`.
-It contains no nodes or internal code-to-code / asset-to-asset edges.
+It contains no nodes or internal code-to-code / asset-to-asset edges. Asset input
+retains its `items` array and `_guid`, `_name`, `_path`, `_type`, `_dependencies` fields.
+See the [example edge document](CodeAssetEdges/example-code-asset-edges.json).
 
 | Relationship | Source ID | Target ID | Evidence |
 | --- | --- | --- | --- |
-| `UsesScript` | Original asset GUID | Original code-node ID | Attached script and object instance |
-| `ReferencesAsset` | Original code-node ID | Original asset GUID | Serialized field declaration and configured instance |
-| `LoadsAsset` | Original code-node ID | Original asset GUID | Bound constant load call |
+| `UsesScript` | Asset GUID | Code-node ID | Attached script (`Script`) or script-file declaration (`ScriptFile`) |
+| `ReferencesAsset` | Code-node ID | Asset GUID | Saved serialized field reference |
+| `LoadsAsset` | Code-node ID | Asset GUID | Bound load call with resolved or potential targets |
 
-Each edge has `sourceNodeId`, `targetNodeId`, `relationship`, `codeFilePath`, and
-`sites`. IDs are copied from the existing graphs without prefixes. Because the
-code graph is type-level, `codeFilePath` anchors the edge to its declaring file
-without replacing code nodes or partial declarations.
+Edges have `sourceNodeId`, `targetNodeId`, `relationship`, `codeFilePath`, and
+`sites`. IDs come directly from the two graphs. `codeFilePath` anchors an edge
+to its declaring file without replacing type-level code nodes.
 
-Sites contain `kind` and optional `ownerAssetGuid`, `objectPath`, `propertyPath`,
-`member`, one-based `line`/`column`, and `lookupKey`, plus `editorOnly`. Equivalent
-edges are deduplicated while distinct instance/collection-element sites remain.
-Inherited fields point to their declaring type and file.
+Sites contain `kind`, optional `ownerAssetGuid`, `objectPath`, `propertyPath`,
+`member`, one-based `line`/`column`, `lookupKey`, and `isPotential`, plus `editorOnly`.
+Absent optional values are omitted. Equivalent edges are deduplicated; distinct
+instance/collection-element sites remain. Lambda/local-function loads report
+the enclosing named member.
 
-Supported evidence is ordinary serialized Unity object fields, one-dimensional
-arrays/lists, and constant `Resources.Load`, `Resources.LoadAsync`, and
-`AssetDatabase.LoadAssetAtPath` calls. Only persistent asset-file targets are
-linked; local scene/prefab objects remain local. Co-dependencies alone do not
-establish a code-to-asset reference. Addressables and arbitrary wrapper-method
-data flow are outside this collector.
+### Edge resolution
 
-Ambiguous/dynamic loads, missing targets, built-in scripts, dirty assets/scenes,
-and unsupported nested or managed-reference structures produce diagnostics
-instead of guessed edges. The [Unity compatibility check](../../tests/CodeGraphExtractor.Tests/Integration/README.md#unity-code-to-asset-fixture)
-exercises these exports and verifies preservation of the original files.
+See [Code-to-asset edge resolution](CodeAssetEdges/README.md) for the reference
+mechanisms, resolution steps, and links to the implementation.
+
+### Addressables are resolved without running gameplay
+
+An address is a catalog key, not necessarily a path:
+
+```csharp
+Addressables.LoadAssetAsync<GameObject>("actors/primary");
+Addressables.LoadAssetsAsync<GameObject>("actors", null);
+```
+
+`LoadAssetAsync`, `LoadAssetsAsync`, `InstantiateAsync`, and `LoadSceneAsync`,
+including AssetReference calls, use saved addresses, GUIDs, labels, and subassets.
+Catalog inclusion flags and case-sensitive keys are honored. `Async` does not
+require analysis to enter Play Mode.
+
+Saved `AssetLabelReference` fields/arrays, local aliases, and `.RuntimeKey` work.
+Multi-key arrays/lists honor `Union`, `Intersection`, and `UseFirst` (first key
+with matches). Merging uses catalog locations before projecting to files, so
+different subassets in one file do not falsely intersect. Addressable type checks
+are separate from Resources prefab-component loads. Ambiguous single loads keep
+all candidates with `isPotential: true` and `AmbiguousAssetLoad`.
+
+For `"actors/" + selectedName`, matching catalog entries become potential targets.
+An unconstrained server-supplied key remains unresolved. Addressables is optional
+in the analyzed project.
+
+### Boundaries and diagnostics
+
+Only persistent asset-file targets are linked. Local scene/prefab objects,
+folders, `.meta` sidecars, and built-in resources without an imported file are not
+separate target nodes. Engine/binary-only types have no source declarations.
+Co-dependencies alone do not establish code-to-asset links.
+
+Whole-program data flow, callers outside the supported helper analysis,
+reflection/custom loaders, preload-only `DownloadDependenciesAsync`, and future
+network/user inputs are not resolved. External bundles/catalogs need local
+project evidence. Dirty/missing/uninspectable assets produce diagnostics; load
+diagnostics include the source line. Some package test/template scenes cannot be
+opened by Unity and remain in the inventory with `AssetInspectionFailed`.
+
+The [Unity fixtures](../../tests/CodeGraphExtractor.Tests/Integration/README.md#unity-code-to-asset-fixture)
+check supported references, original graph formats, and preservation of saved files.
+
+## Resolve values observed at runtime
+
+Choose **Tools > Code Graph > Capture Next Play Session** in Unity, select the
+same asset scan, enter Play Mode, exercise gameplay, then stop. **Stop Runtime
+Asset Capture** finishes capture or cancels an armed session. An existing
+Resources API override prevents capture.
+
+Successful `Resources.Load`, `LoadAll`, and `LoadAsync` results are observed without
+changing the game calls or returned requests. Extraction reads the optional
+runtime cache and adds `Runtime.Resources.*` sites. Source symbols attribute
+lambda/async callers. Scan hashes, project/package C# hashes, asset-file stamps,
+and compilation context must still match. Changes to scripting defines, build
+target, or compiler inputs require recapture even if the source text is unchanged.
+
+Dynamic Addressables/custom results need an explicit observation after completion:
+
+```csharp
+GameCodeAssetDependencies.RuntimeAssetObservations.RecordLoadedAsset(
+    handle.Result, key, "Addressables.LoadAssetAsync");
+```
+
+The observed location is this call, which can differ from the original load.
+Calling assemblies with asmdefs must reference `GameCodeAssetDependencies.Runtime`.
+Observation calls are conditional on `UNITY_EDITOR` and omitted from player builds.
+Only executed paths with local persistent targets are captured; static unresolved
+load diagnostics remain visible. Normal analysis never arms gameplay capture.
+An unreadable or obsolete cache produces `InvalidRuntimeCapture` and is ignored
+without blocking static extraction.
