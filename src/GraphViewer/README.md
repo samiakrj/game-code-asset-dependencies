@@ -31,4 +31,4 @@ The screenshot uses the disposable
 
 The viewer uses `AssetGraphEngine` and `CodeGraphEngine` to validate and query
 their respective inputs. `src/GraphEngine/Shared` contains their shared node
-interfaces and cycle detection. These engines operate on graph files independently of extraction.
+interfaces and cycle detection. These engines remain independent of the HTTP API.

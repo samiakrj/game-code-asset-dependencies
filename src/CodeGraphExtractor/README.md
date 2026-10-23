@@ -9,7 +9,8 @@ implementations are outside the source graph.
 See the root guide for [prerequisites](../../README.md#prerequisites),
 [build/test commands](../../README.md#build-and-test), and
 [package installation](../../README.md#scan-a-unity-project).
-Commands below run from the repository root.
+Commands below run from the repository root. For GUI integration, use the
+[Analysis API](../AnalysisApi/README.md).
 
 ## Export a code graph
 
@@ -57,7 +58,8 @@ string edgeJson = CodeGraphJsonSerializer.SerializeCodeAssetEdges(extraction.Cod
 `WriteCodeGraphToFileAsync` and `WriteCodeAssetEdgesToFileAsync` replace their
 respective files only after a successful write.
 `WriteCodeGraphWithAssetEdgesToFilesAsync` stages both outputs and restores the
-previous files if replacement fails.
+previous files if replacement fails. HTTP publication is described in the
+[API guide](../AnalysisApi/README.md#publication-and-cancellation).
 
 ## Unity batch export
 
@@ -200,7 +202,8 @@ check supported references, original graph formats, and preservation of saved fi
 
 ## Resolve values observed at runtime
 
-Choose **Tools > Code Graph > Capture Next Play Session** in Unity, select the
+Use the [API capture workflow](../AnalysisApi/README.md#runtime-capture-from-a-gui),
+or choose **Tools > Code Graph > Capture Next Play Session** in Unity, select the
 same asset scan, enter Play Mode, exercise gameplay, then stop. **Stop Runtime
 Asset Capture** finishes capture or cancels an armed session. An existing
 Resources API override prevents capture.
