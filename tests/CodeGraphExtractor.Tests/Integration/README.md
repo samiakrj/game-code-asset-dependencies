@@ -84,8 +84,8 @@ Prepare all static data in order, using the same batch command above with these
 
 
 
-Require `EXTENDED_CODE_ASSET_FIXTURE_PASSED`, `PROJECT_COVERAGE_FIXTURE_PASSED`,
-and `RUNTIME_CODE_ASSET_FIXTURE_PASSED` in the corresponding logs. Set
+Require `EXTENDED_CODE_ASSET_FIXTURE_PASSED` and `PROJECT_COVERAGE_FIXTURE_PASSED`
+in the corresponding logs. Set
 `CODE_ASSET_EXTENDED_FIXTURE_PROJECT_PATH` and run:
 
 ```sh
