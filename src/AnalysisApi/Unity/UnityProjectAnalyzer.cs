@@ -143,11 +143,17 @@ public sealed class UnityProjectAnalyzer(
         var (project, editorPath) = PrepareExtraction(request);
         using var projectLock = AcquireProjectLock(project);
         await StopCaptureAndWaitAsync(project.RootPath, editorPath, cancellationToken);
+        var capture = unityEditorRunner.ReadEditorStatus(project.RootPath);
+        if (capture.CaptureState != "completed")
+        {
+            await CloseOwnedEditorAsync(project.RootPath, editorPath);
+            throw new InvalidOperationException(capture.Error ?? "Unity did not complete runtime capture.");
+        }
         const UnityBatchExports exports = UnityBatchExports.CompilationManifest | UnityBatchExports.CodeAssetReferences;
         using var pendingFiles = UnityGraphFiles.CreatePending(project.RootPath, exports, logger);
         var graphs = await ExtractGraphFilesAsync(project, editorPath, exports, pendingFiles, cancellationToken);
         await CloseOwnedEditorAsync(project.RootPath, editorPath);
-        var capture = unityEditorRunner.ReadEditorStatus(project.RootPath);
+        capture = unityEditorRunner.ReadEditorStatus(project.RootPath);
         pendingFiles.Publish(cancellationToken);
         return new UnityRuntimeCaptureResult(capture, graphs);
     }
