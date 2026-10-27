@@ -62,7 +62,8 @@
     ],
     "dest": "docs/_site",
     "template": [
-      "default"
+      "default",
+      "docs/template"
     ],
     "disableGitFeatures": true,
     "globalMetadata": {
