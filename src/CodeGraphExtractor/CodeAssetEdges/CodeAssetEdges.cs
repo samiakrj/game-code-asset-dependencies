@@ -60,10 +60,3 @@ internal sealed record UnitySerializedReference(string OwnerGuid, string CodeNod
 internal sealed record UnityAddressableAsset(string AssetGuid, IReadOnlyList<string> Keys, IReadOnlyList<string> LoadableTypes);
 internal sealed record UnitySerializedValue(string OwnerGuid, string CodeNodeId, string PropertyPath,
     string Value, string ObjectPath, string Kind);
-internal sealed record UnityRuntimeAssetData(int SchemaVersion, string ProjectRoot, string AssetGraphSha256, string AssetSnapshotSha256,
-    IReadOnlyList<UnityRuntimeSourceHash> SourceHashes, IReadOnlyList<UnityRuntimeAssetReference> References, IReadOnlyList<CodeAssetDiagnostic> Diagnostics,
-    string? CompilationManifestSha256 = null, IReadOnlyList<UnityRuntimeCompilationInputHash>? CompilationInputHashes = null);
-internal sealed record UnityRuntimeCompilationInputHash(string FilePath, string Sha256);
-internal sealed record UnityRuntimeSourceHash(string CodeFilePath, string Sha256);
-internal sealed record UnityRuntimeAssetReference(string Api, string LookupKey, string AssetGuid,
-    string CodeFilePath, string SourceSha256, int Line, int Column);

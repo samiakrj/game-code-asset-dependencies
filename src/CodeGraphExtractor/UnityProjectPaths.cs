@@ -21,9 +21,6 @@ public static class UnityProjectPaths
     public static string GetEditorLogPath(string unityProjectRootPath) =>
         Path.Combine(GetDataDirectory(unityProjectRootPath), "unity-editor.log");
 
-    public static string GetRuntimeAssetReferencesPath(string unityProjectRootPath) =>
-        Path.Combine(GetDataDirectory(unityProjectRootPath), "runtime-code-asset-references.json");
-
     public static string ReadEditorVersion(string unityProjectRootPath)
     {
         const string key = "m_EditorVersion:";

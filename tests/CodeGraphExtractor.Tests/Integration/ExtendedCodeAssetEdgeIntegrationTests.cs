@@ -13,11 +13,9 @@ public sealed class ExtendedCodeAssetEdgeIntegrationTests
         var paths = CodeAssetEdgeExtractor.ReadAssetIdentities(File.ReadAllBytes(scanPath)).ToDictionary(asset => asset.Guid, asset => asset.Path);
         const string packagePath = "Packages/com.gamedev.asset-dependency-visualizer/";
         Assert.IsTrue(paths.Values.Contains(packagePath + "package.json"));
-        Assert.IsTrue(paths.Values.Contains(packagePath + "Runtime/RuntimeAssetObservations.cs"));
+        Assert.IsTrue(paths.Values.Contains(packagePath + "Editor/ScanDependencies.cs"));
         Assert.IsTrue(extraction.CodeGraph.Nodes.Any(node => node.Declarations.Any(declaration => declaration.FilePath.StartsWith(packagePath, StringComparison.Ordinal))));
-        Assert.IsTrue(extraction.CodeGraph.FileEdges.Any(edge => edge.SourceFilePath.EndsWith("/ExtendedRuntimeLoadFixture.cs", StringComparison.Ordinal)
-            && edge.TargetFilePath == packagePath + "Runtime/RuntimeAssetObservations.cs"));
-        Assert.IsTrue(extraction.CodeAssetEdges.Edges.Any(edge => paths.GetValueOrDefault(edge.SourceNodeId) == packagePath + "Runtime/RuntimeAssetObservations.cs"
+        Assert.IsTrue(extraction.CodeAssetEdges.Edges.Any(edge => paths.GetValueOrDefault(edge.SourceNodeId) == packagePath + "Editor/ScanDependencies.cs"
             && edge.Sites.Any(site => site.Kind == "ScriptFile")));
         Assert.IsTrue(extraction.CodeAssetEdges.Edges.Any(edge => paths.GetValueOrDefault(edge.TargetNodeId) == packagePath + "package.json"
             && edge.Sites.Any(site => site.Kind == "SerializedField" && site.PropertyPath == "packageAsset")));
@@ -67,14 +65,14 @@ public sealed class ExtendedCodeAssetEdgeIntegrationTests
         Assert.IsEmpty(ReadStaticTargets("LoadByNullableLabels"));
         Assert.IsTrue(extraction.CodeAssetEdges.Edges.Any(edge => paths.TryGetValue(edge.TargetNodeId, out var assetPath) && assetPath.EndsWith("/Resource.prefab", StringComparison.Ordinal)
             && edge.Sites.Any(site => site.Kind == "Resources.Load" && site.IsPotential == true
-                && site.Member == "M:ExtendedRuntimeLoadFixture.Awake")), "Computed Resources keys should have static candidate edges without executing Awake.");
+                && site.Member == "M:ExtendedAssetLinkFixture.LoadComputedResource(System.String)")), "Computed Resources keys should have static candidate edges without executing gameplay.");
     }
 
     [TestMethod]
-    public void ExtendedUnityFixture_ResolvesConfiguredAndObservedReferences()
+    public void ExtendedUnityFixture_ResolvesConfiguredReferencesWithoutPlayMode()
     {
         var projectPath = Environment.GetEnvironmentVariable("CODE_ASSET_EXTENDED_FIXTURE_PROJECT_PATH");
-        if (string.IsNullOrWhiteSpace(projectPath)) Assert.Inconclusive("Set CODE_ASSET_EXTENDED_FIXTURE_PROJECT_PATH to the prepared Addressables/runtime fixture.");
+        if (string.IsNullOrWhiteSpace(projectPath)) Assert.Inconclusive("Set CODE_ASSET_EXTENDED_FIXTURE_PROJECT_PATH to the prepared Addressables fixture.");
         var scanPath = Path.Combine(UnityProjectPaths.GetDataDirectory(projectPath), "extended-fixture-assets.json");
         var extraction = new UnityEditorCodeGraphExtractor().ExtractCodeGraphWithAssetEdges(projectPath, scanPath);
         var paths = CodeAssetEdgeExtractor.ReadAssetIdentities(File.ReadAllBytes(scanPath)).ToDictionary(asset => asset.Guid, asset => asset.Path);
@@ -95,8 +93,6 @@ public sealed class ExtendedCodeAssetEdgeIntegrationTests
         RequireSite("Addressables.LoadAssetAsync", null, "/Icon.png");
         RequireSite("Addressables.LoadAssetsAsync", null, "/Primary.prefab");
         RequireSite("Addressables.LoadAssetsAsync", null, "/Secondary.prefab");
-        foreach (var api in new[] { "Load", "LoadAll", "LoadAsync" }) RequireSite("Runtime.Resources." + api, null, "/Resource.prefab");
-        RequireSite("Runtime.Addressables.LoadAssetAsync", null, "/Primary.prefab");
         Assert.IsFalse(references.Any(reference => reference.Site.PropertyPath == "secondary.resourceKey"));
         foreach (var member in new[] { "LoadNestedGetterResource", "LoadExpressionPropertyResource", "LoadGenericResource" })
             Assert.IsTrue(references.Any(reference => reference.Site.Member == "M:ExtendedAssetLinkFixture." + member
@@ -104,7 +100,7 @@ public sealed class ExtendedCodeAssetEdgeIntegrationTests
         Assert.IsFalse(references.Any(reference => reference.Site.Member == "M:ExtendedAssetLinkFixture.LoadWrongGenericResource"));
         Assert.IsFalse(references.Any(reference => reference.Site.Member == "M:ExtendedAssetLinkFixture.LoadInvalidComponent"));
         Assert.HasCount(1, extraction.CodeAssetEdges.Diagnostics.Where(diagnostic => diagnostic.Code == "AmbiguousAssetLoad").ToArray());
-        Assert.IsFalse(extraction.CodeAssetEdges.Diagnostics.Any(diagnostic => diagnostic.Code is "MissingSerializedField" or "UnsupportedSerializedStructure" or "StaleRuntimeCapture"));
+        Assert.IsFalse(extraction.CodeAssetEdges.Diagnostics.Any(diagnostic => diagnostic.Code is "MissingSerializedField" or "UnsupportedSerializedStructure"));
         Assert.AreEqual(CodeGraphJsonSerializer.SerializeCodeGraph(new UnityEditorCodeGraphExtractor().ExtractCodeGraph(projectPath)),
             CodeGraphJsonSerializer.SerializeCodeGraph(extraction.CodeGraph));
     }
