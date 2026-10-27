@@ -5,6 +5,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 using System.Text;
+using System.Security.Cryptography;
 
 namespace CodeGraphExtractor.Tests.Unit;
 
@@ -373,6 +374,31 @@ public sealed class UnityEditorCodeGraphExtractorTests
         {
             Directory.Delete(unityProjectRootPath, recursive: true);
         }
+    }
+
+    [TestMethod]
+    public void StaticExtractionIgnoresOldRuntimeCaptureFiles()
+    {
+        var projectPath = CreateProject();
+        try
+        {
+            var assetGraphPath = Path.Combine(UnityProjectPaths.GetDataDirectory(projectPath), "assets.json");
+            File.WriteAllText(assetGraphPath, "{\"items\":[]}");
+            File.WriteAllText(UnityProjectPaths.GetCodeAssetReferencesPath(projectPath), JsonSerializer.Serialize(new
+            {
+                schemaVersion = 2, projectRoot = projectPath,
+                assetGraphSha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(assetGraphPath))).ToLowerInvariant(),
+                assetTypes = Array.Empty<object>(), scriptReferences = Array.Empty<object>(),
+                serializedReferences = Array.Empty<object>(), diagnostics = Array.Empty<object>()
+            }));
+            File.WriteAllText(Path.Combine(UnityProjectPaths.GetDataDirectory(projectPath), "runtime-code-asset-references.json"), "{invalid");
+
+            var result = new UnityEditorCodeGraphExtractor().ExtractCodeGraphWithAssetEdges(projectPath, assetGraphPath);
+
+            Assert.IsEmpty(result.CodeAssetEdges.Edges);
+            Assert.IsEmpty(result.CodeAssetEdges.Diagnostics);
+        }
+        finally { Directory.Delete(projectPath, recursive: true); }
     }
 
     private static string CreateProject(
