@@ -95,6 +95,41 @@ public sealed class UnityRuntimeCaptureEndpointTests
     }
 
     [TestMethod]
+    [DataRow("failed")]
+    [DataRow("disconnected")]
+    [DataRow("idle")]
+    public async Task StopCapture_WithoutSuccessfulCompletion_PreservesGraphsAndClosesTheOwnedEditor(string captureState)
+    {
+        using var project = new TestUnityProject();
+        using var api = new AnalysisApiFactory(project);
+        using var client = api.CreateClient();
+        var startResponse = await client.PostAsJsonAsync("/api/unity/runtime-capture/start", new UnityRuntimeCaptureRequest(project.ProjectPath));
+        startResponse.EnsureSuccessStatusCode();
+        var pointerPath = Path.Combine(project.DataDirectory, "current-graphs.txt");
+        var originalGeneration = File.ReadAllText(pointerPath);
+        var exportCount = api.UnityRunner.Calls.Count;
+        var capture = api.UnityRunner.EditorStatus with
+        {
+            IsConnected = captureState != "disconnected", IsPlaying = false, IsCapturing = false,
+            CaptureState = captureState, Error = "Fixture capture did not complete."
+        };
+        api.UnityRunner.EditorStatus = capture;
+        api.UnityRunner.AfterEditorCommand = command =>
+        {
+            if (command.Action == "stopCapture") api.UnityRunner.EditorStatus = capture;
+        };
+
+        var response = await client.PostAsJsonAsync("/api/unity/runtime-capture/stop", new UnityProjectRequest(project.ProjectPath));
+
+        Assert.AreEqual(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        StringAssert.Contains(await response.Content.ReadAsStringAsync(), capture.Error);
+        Assert.AreEqual(originalGeneration, File.ReadAllText(pointerPath));
+        Assert.HasCount(exportCount, api.UnityRunner.Calls);
+        Assert.HasCount(1, Directory.GetDirectories(Path.Combine(project.DataDirectory, "graphs")));
+        Assert.IsFalse(api.UnityRunner.EditorStatus.IsConnected);
+    }
+
+    [TestMethod]
     public async Task AnalyzeWithRuntimeCapture_PublishesOnceAfterCaptureAndProvidesProgress()
     {
         using var project = new TestUnityProject();
