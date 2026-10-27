@@ -25,7 +25,6 @@ Addressables key `projectiles/bullet`. GUIDs and member locations are illustrati
 | Addressables / `AssetReference` load calls | Code → asset (`LoadsAsset`) | Match saved addresses, GUIDs, labels, or subasset keys and types. Merge key sets at catalog-location level before projecting to files. | Unity [`ReadAddressableAssets`](../../../unity/com.gamedev.asset-dependency-visualizer/Editor/UnityAddressableAssetReader.cs#L13) → linker [`GetAddressableEntries`](CodeAssetEdgeExtractor.cs#L379), [`MergeAddressableLocations`](CodeAssetEdgeExtractor.cs#L287) |
 | `SceneManager.LoadScene` / `LoadSceneAsync` | Code → asset (`LoadsAsset`) | Match names/paths or enabled Build Settings indices. Unknown selections and bundled scenes remain potential. | [`AddSceneLoadEdges`](CodeAssetEdgeExtractor.SceneAndBundleLoads.cs#L32) |
 | `AssetBundle` file/member loads | Code → asset (`LoadsAsset`) | Narrow candidates by saved assignments, keys, requested types, and receivers. Member links remain potential; file loads match local paths. | [`AddBundleLoadEdges`](CodeAssetEdgeExtractor.SceneAndBundleLoads.cs#L74) |
-| Observed runtime loads (optional) | Code → asset (`LoadsAsset`, `Runtime.*` site) | Record successful Resources loads or explicit custom/Addressables observations; resolve result GUIDs and caller locations. Reject stale inputs before merging. | Recorder [`RecordResult`](../../../unity/com.gamedev.asset-dependency-visualizer/Editor/UnityRuntimeAssetReferenceCapture.cs#L166) → importer [`AddObservedEdge`](RuntimeCodeAssetEdgeImporter.cs#L67) |
 
 [`TryCreateAssetLoadReference`](RoslynCodeAssetReferenceCollector.cs#L107) records
 each bound load's member, location, key, and type filter. The shared resolver
@@ -42,8 +41,7 @@ Variant generic interfaces retain potential candidates with `DynamicTypeFilter`.
 
 **Resolved** static targets reflect saved/known values, not execution.
 **Potential** (`isPotential: true`) marks ambiguous or execution-dependent choices.
-**Observed** (`Runtime.*`) means a successful load was captured. Unsupported or
-unconstrained references produce diagnostics; they do not prove missing runtime dependencies.
+Unsupported or unconstrained references produce diagnostics. Extraction never runs gameplay or reads runtime captures.
 
 See the [extractor guide](../README.md#export-code-to-asset-edges) for export commands,
 [JSON contracts](../README.md#cross-graph-json-contract), and

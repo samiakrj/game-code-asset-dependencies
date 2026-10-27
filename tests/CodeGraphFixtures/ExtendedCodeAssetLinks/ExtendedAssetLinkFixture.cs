@@ -33,6 +33,7 @@ public class ExtendedAssetLinkFixture : MonoBehaviour
     public void ConfigureHiddenReference(string guid) => hiddenAddressable = new AssetReference(guid);
 
     public GameObject LoadConfiguredResource() => Resources.Load<GameObject>(primary.resourceKey);
+    public GameObject LoadComputedResource(string name) => Resources.Load<GameObject>("ExtendedLinks/" + name);
     public GameObject LoadNestedGetterResource() => Resources.Load<GameObject>(primary.ResourceKey);
     public GameObject LoadPropertyResource() => Resources.Load<GameObject>(ResourceKey);
     private static string FixedResourceKey => "ExtendedLinks/Resource";

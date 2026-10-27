@@ -46,10 +46,8 @@ internal static partial class CodeAssetEdgeExtractor
         var collectedReferences = RoslynCodeAssetReferenceCollector.CollectAssetReferences(
             compilations, unityProjectPath, GetProjectTypeNodeId, cancellationToken);
         var assets = ReadAssetIdentities(assetGraphBytes);
-        var document = BuildEdgeDocument(assets, codeGraph, referenceData,
+        return BuildEdgeDocument(assets, codeGraph, referenceData,
             collectedReferences.Fields, collectedReferences.References, cancellationToken);
-        return RuntimeCodeAssetEdgeImporter.MergeObservedEdges(document, compilations, unityProjectPath, expectedAssetGraphHash,
-            assets, codeGraph, cancellationToken);
     }
 
     internal static IReadOnlyList<AssetIdentity> ReadAssetIdentities(byte[] assetGraphBytes)

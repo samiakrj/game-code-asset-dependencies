@@ -90,7 +90,6 @@ These caches are not published as one transaction. Failures identify
 | --- | --- |
 | `unity-compilation-manifest.unity-code-graph.json` | Schema 1: Editor sources, references, compiler options, analyzers, additional files/configuration, package locations |
 | `unity-code-asset-references.json` | Schema 2: saved references, loadable types, Addressables entries, scene indices, and bundle assignments |
-| `runtime-code-asset-references.json` | Optional observed loads, described below |
 
 The loader validates project/Editor identity and honors Unity response files,
 defines, language version, nullable/unsafe settings, signing, and reference search
@@ -197,32 +196,3 @@ opened by Unity and remain in the inventory with `AssetInspectionFailed`.
 
 The [Unity fixtures](../../tests/CodeGraphExtractor.Tests/Integration/README.md#unity-code-to-asset-fixture)
 check supported references, original graph formats, and preservation of saved files.
-
-## Resolve values observed at runtime
-
-Choose **Tools > Code Graph > Capture Next Play Session** in Unity, select the
-same asset scan, enter Play Mode, exercise gameplay, then stop. **Stop Runtime
-Asset Capture** finishes capture or cancels an armed session. An existing
-Resources API override prevents capture.
-
-Successful `Resources.Load`, `LoadAll`, and `LoadAsync` results are observed without
-changing the game calls or returned requests. Extraction reads the optional
-runtime cache and adds `Runtime.Resources.*` sites. Source symbols attribute
-lambda/async callers. Scan hashes, project/package C# hashes, asset-file stamps,
-and compilation context must still match. Changes to scripting defines, build
-target, or compiler inputs require recapture even if the source text is unchanged.
-
-Dynamic Addressables/custom results need an explicit observation after completion:
-
-```csharp
-GameCodeAssetDependencies.RuntimeAssetObservations.RecordLoadedAsset(
-    handle.Result, key, "Addressables.LoadAssetAsync");
-```
-
-The observed location is this call, which can differ from the original load.
-Calling assemblies with asmdefs must reference `GameCodeAssetDependencies.Runtime`.
-Observation calls are conditional on `UNITY_EDITOR` and omitted from player builds.
-Only executed paths with local persistent targets are captured; static unresolved
-load diagnostics remain visible. Normal analysis never arms gameplay capture.
-An unreadable or obsolete cache produces `InvalidRuntimeCapture` and is ignored
-without blocking static extraction.
