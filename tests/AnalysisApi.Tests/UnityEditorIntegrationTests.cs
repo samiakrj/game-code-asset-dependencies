@@ -14,19 +14,17 @@ namespace AnalysisApi.Tests;
 public sealed class UnityEditorIntegrationTests
 {
     [TestMethod]
-    public async Task UnityApiFixture_AnalyzesConfiguredAndRuntimeValuesInOneRequest()
+    public async Task UnityApiFixture_AnalyzesSavedReferencesInBatchMode()
     {
         var (projectPath, editorPath) = ReadFixture();
         using var api = new WebApplicationFactory<Program>();
         using var client = api.CreateClient();
         client.Timeout = TimeSpan.FromMinutes(5);
-        var response = await client.PostAsJsonAsync("/api/unity/analysis", new UnityProjectRequest(projectPath, editorPath,
-            new UnityRuntimeCaptureOptions("Assets/ExtendedCodeAssetLinks/Data/RuntimeCapture.unity", 3)));
+        var response = await client.PostAsJsonAsync("/api/unity/analysis", new UnityProjectRequest(projectPath, editorPath));
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
         var result = (await response.Content.ReadFromJsonAsync<AnalysisApi.Shared.ExtractionResult>())!;
         var edges = JsonSerializer.Deserialize<CodeAssetEdgeDocument>(await File.ReadAllTextAsync(result.CodeAssetEdges!.FilePath),
             new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
-        Assert.IsGreaterThanOrEqualTo(4, edges.Edges.SelectMany(edge => edge.Sites).Count(site => site.Kind.StartsWith("Runtime.", StringComparison.Ordinal)));
         Assert.IsTrue(edges.Edges.SelectMany(edge => edge.Sites).Any(site => site.Member == "M:ExtendedAssetLinkFixture.LoadBySavedLabels"
             && site.Kind == "Addressables.LoadAssetsAsync"));
         Assert.IsFalse(new UnityEditorCommandClient().ReadStatus(projectPath).IsConnected);
@@ -35,7 +33,7 @@ public sealed class UnityEditorIntegrationTests
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    public async Task UnityApiFixture_CapturesLoadsAndRestoresTheEditor(bool reuseOpenEditor)
+    public async Task UnityApiFixture_AnalyzesWithoutChangingTheEditor(bool reuseOpenEditor)
     {
         var (projectPath, editorPath) = ReadFixture();
         using var api = new WebApplicationFactory<Program>();
@@ -45,25 +43,17 @@ public sealed class UnityEditorIntegrationTests
         try
         {
             if (editor is not null) await WaitForEditorAsync(projectPath, editor);
-            var startResponse = await client.PostAsJsonAsync("/api/unity/runtime-capture/start", new UnityRuntimeCaptureRequest(
-                projectPath, editorPath, "Assets/ExtendedCodeAssetLinks/Data/RuntimeCapture.unity", 3));
-            Assert.AreEqual(HttpStatusCode.OK, startResponse.StatusCode, await startResponse.Content.ReadAsStringAsync());
-            await WaitForCaptureCompletionAsync(client, projectPath);
-            var stopResponse = await client.PostAsJsonAsync("/api/unity/runtime-capture/stop", new UnityProjectRequest(projectPath, editorPath));
-            Assert.AreEqual(HttpStatusCode.OK, stopResponse.StatusCode, await stopResponse.Content.ReadAsStringAsync());
-            var result = (await stopResponse.Content.ReadFromJsonAsync<UnityRuntimeCaptureResult>())!;
-            Assert.AreEqual("completed", result.Capture.CaptureState, result.Capture.Error);
-            Assert.AreEqual(reuseOpenEditor, result.Capture.IsConnected);
-            Assert.AreEqual(!reuseOpenEditor, result.Capture.IsApiOwnedEditor);
-            Assert.IsGreaterThanOrEqualTo(4, result.Capture.ObservedReferenceCount);
-            var edges = JsonSerializer.Deserialize<CodeAssetEdgeDocument>(await File.ReadAllTextAsync(result.Graphs.CodeAssetEdges!.FilePath),
+            var response = await client.PostAsJsonAsync("/api/unity/analysis", new UnityProjectRequest(projectPath, editorPath));
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+            var result = (await response.Content.ReadFromJsonAsync<AnalysisApi.Shared.ExtractionResult>())!;
+            var edges = JsonSerializer.Deserialize<CodeAssetEdgeDocument>(await File.ReadAllTextAsync(result.CodeAssetEdges!.FilePath),
                 new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
-            Assert.IsFalse(edges.Diagnostics.Any(diagnostic => diagnostic.Code == "StaleRuntimeCapture"));
-            Assert.IsGreaterThanOrEqualTo(4, edges.Edges.SelectMany(edge => edge.Sites).Count(site => site.Kind.StartsWith("Runtime.", StringComparison.Ordinal)));
+            Assert.IsTrue(edges.Edges.Any(edge => edge.Relationship == CodeAssetRelationships.LoadsAsset));
+            Assert.IsFalse(edges.Edges.SelectMany(edge => edge.Sites).Any(site => site.Kind.StartsWith("Runtime.", StringComparison.Ordinal)));
             if (editor is not null)
             {
                 Assert.IsFalse(editor.HasExited, "The API must leave a user's Editor running.");
-                await AssertOriginalSceneRestoredAsync(projectPath);
+                await AssertOriginalSceneUnchangedAsync(projectPath);
             }
         }
         finally { await FinishFixtureEditorAsync(editor); }
@@ -133,20 +123,7 @@ public sealed class UnityEditorIntegrationTests
         return state.RootElement.TryGetProperty("processId", out var value) && value.GetInt32() == processId;
     }
 
-    private static async Task WaitForCaptureCompletionAsync(HttpClient client, string projectPath)
-    {
-        var deadline = DateTimeOffset.UtcNow.AddMinutes(2);
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            var status = (await client.GetFromJsonAsync<UnityEditorStatus>($"/api/unity/runtime-capture?projectPath={Uri.EscapeDataString(projectPath)}"))!;
-            if (status.CaptureState == "completed") return;
-            Assert.IsFalse(status.CaptureState is "failed" or "disconnected", status.Error ?? status.CaptureState);
-            await Task.Delay(200);
-        }
-        Assert.Fail("Capture did not stop at its duration limit.");
-    }
-
-    private static async Task AssertOriginalSceneRestoredAsync(string projectPath)
+    private static async Task AssertOriginalSceneUnchangedAsync(string projectPath)
     {
         await Task.Delay(700);
         using var state = ReadSceneState(projectPath);

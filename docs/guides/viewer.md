@@ -2,7 +2,7 @@
 
 The Windows viewer opens the original asset and code graph JSON formats
 separately. It does not load `code-asset-edges.json` or display cross-graph links.
-See the [root guide](../../README.md) for prerequisites and graph generation.
+See the [root guide](../getting-started.md) for prerequisites and graph generation.
 
 ## Open a graph
 
@@ -22,10 +22,10 @@ dotnet run --project src/GraphViewer
 
 Drag the pane dividers to adjust the list, graph, and details widths.
 
-![Asset mode showing the Player prefab, its dependencies, and asset details](../../docs/images/graph-viewer-assets.png)
+![Asset mode showing the Player prefab, its dependencies, and asset details](../images/graph-viewer-assets.png)
 
 The screenshot uses the disposable
-[code-to-asset fixture](../../tests/CodeGraphExtractor.Tests/Integration/README.md#unity-code-to-asset-fixture).
+[code-to-asset fixture](testing.md#unity-code-to-asset-fixture).
 
 ## Graph engines
 

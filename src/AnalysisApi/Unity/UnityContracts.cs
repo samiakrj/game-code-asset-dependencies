@@ -4,21 +4,9 @@ using AnalysisApi.Shared;
 namespace AnalysisApi.Unity;
 
 /// <summary>Identifies a Unity project. The matching Editor is found in Unity Hub's folders when the path is omitted.</summary>
-public sealed record UnityProjectRequest(string ProjectPath, string? UnityEditorPath = null, UnityRuntimeCaptureOptions? RuntimeCapture = null);
+public sealed record UnityProjectRequest(string ProjectPath, string? UnityEditorPath = null);
 
-public sealed record UnityRuntimeCaptureOptions(string? ScenePath = null, int MaxDurationSeconds = 60);
-
-public sealed record UnityRuntimeCaptureRequest(string ProjectPath, string? UnityEditorPath = null,
-    string? ScenePath = null, int MaxDurationSeconds = 60);
-
-public sealed record UnityEditorStatus(bool IsConnected, bool IsApiOwnedEditor, bool IsPlaying, bool IsCapturing,
-    string CaptureState, int ObservedReferenceCount, int DiagnosticCount, string? Error, string? CaptureId = null);
-
-public sealed record UnityRuntimeCaptureResult(UnityEditorStatus Capture, ExtractionResult Graphs);
-
-/// <summary>The fixed commands understood by the project's Editor package; never arbitrary code or menu execution.</summary>
-public sealed record UnityEditorCommand(string Action, int Exports = 0, string? AssetGraphPath = null,
-    string? ScenePath = null, int MaxDurationSeconds = 60);
+public sealed record UnityEditorStatus(bool IsConnected, bool IsPlaying);
 
 public sealed record UnityEditorInstallation(string Version, string ExecutablePath);
 

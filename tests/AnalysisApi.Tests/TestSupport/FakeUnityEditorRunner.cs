@@ -24,30 +24,9 @@ public sealed class FakeUnityEditorRunner : IUnityEditorRunner
 
     public string ExportedPrefabGuid { get; set; } = PrefabGuid;
     public Action<string, string?>? AfterExport { get; set; }
-    public List<UnityEditorCommand> EditorCommands { get; } = [];
-    public UnityEditorStatus EditorStatus { get; set; } = new(false, false, false, false, "idle", 0, 0, null);
-    public Action<UnityEditorCommand>? AfterEditorCommand { get; set; }
+    public UnityEditorStatus EditorStatus { get; set; } = new(false, false);
 
     public UnityEditorStatus ReadEditorStatus(string unityProjectPath) => EditorStatus;
-
-    public Task<UnityEditorStatus> RunEditorCommandAsync(string unityProjectPath, string unityEditorPath,
-        UnityEditorCommand command, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        EditorCommands.Add(command);
-        if (FailureToThrow is not null) throw FailureToThrow;
-        EditorStatus = command.Action switch
-        {
-            "connect" => EditorStatus with { IsConnected = true, IsApiOwnedEditor = !EditorStatus.IsConnected },
-            "startCapture" => EditorStatus with { IsPlaying = true, IsCapturing = true, CaptureState = "capturing", CaptureId = Guid.NewGuid().ToString("N") },
-            "stopCapture" => EditorStatus with { IsPlaying = false, IsCapturing = false, CaptureState = "completed" },
-            "close" => EditorStatus with { IsConnected = false },
-            _ => EditorStatus
-        };
-        var result = EditorStatus;
-        AfterEditorCommand?.Invoke(command);
-        return Task.FromResult(result);
-    }
 
     public async Task RunBatchExportAsync(string unityProjectPath, string unityEditorPath, UnityBatchExports exports,
         string? assetGraphPath, CancellationToken cancellationToken)

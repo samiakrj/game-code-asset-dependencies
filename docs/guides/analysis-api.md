@@ -20,8 +20,6 @@ operations can launch Unity.
 The UI and its assets are bundled with the API. The OpenAPI 3.1 document remains
 at `/openapi/v1.json` for client generation and other tools.
 
-![Swagger UI listing the health and Unity analysis endpoints](../../docs/images/swagger-ui.png)
-
 Keep the API on loopback: it accepts local paths, launches local programs, and
 has no authentication. Network project paths are rejected. Browser requests must
 come from the API's own origin or a configured GUI origin; desktop and CLI clients
@@ -30,7 +28,7 @@ may omit `Origin`. Configure browser GUIs with the setting below.
 ## Project prerequisites
 
 - Install the local exporter package as described in the
-  [root guide](../../README.md#scan-a-unity-project).
+  [root guide](../getting-started.md#scan-a-unity-project).
 - Install the Editor version named in `ProjectSettings/ProjectVersion.txt` through
   Unity Hub, or pass its executable as `unityEditorPath`.
 - Save scene, prefab, and asset changes. The API does not save or discard them.
@@ -72,13 +70,10 @@ Invoke-RestMethod "http://127.0.0.1:5288/api/unity/code-graph?projectPath=$([uri
 | `GET /api/unity/asset-graph?projectPath=` | Download the asset graph |
 | `GET /api/unity/code-graph?projectPath=` | Download the code graph |
 | `GET /api/unity/code-asset-edges?projectPath=` | Download cross-graph edges and diagnostics |
-| `GET /api/unity/runtime-capture?projectPath=` | Editor connection, capture state, counts, and errors |
-| `POST /api/unity/runtime-capture/start` | Refresh graphs and start optional capture |
-| `POST /api/unity/runtime-capture/stop` | Stop capture and publish observed edges |
 
-All extraction and stop endpoints accept the project body above. Graph formats,
+All extraction endpoints accept the project body above. Graph formats,
 supported references, and limitations belong in the
-[extractor guide](../CodeGraphExtractor/README.md#cross-graph-json-contract).
+[extractor guide](code-extraction.md#cross-graph-json-contract).
 
 ### Publication and cancellation
 
@@ -94,51 +89,6 @@ that the project is unchanged. Cancelling a batch launch stops Unity. In an open
 Editor, a claimed export finishes before its unpublished files are discarded;
 the user's Editor stays open. The ten-minute command deadline applies while a
 command is queued, rather than interrupting an export Unity has already claimed.
-
-### Runtime capture from a GUI
-
-Static analysis resolves saved references and constrained keys without gameplay.
-Treat sites with `isPotential: true` as candidates. See
-[static Addressables resolution](../CodeGraphExtractor/README.md#addressables-are-resolved-without-running-gameplay).
-
-For execution-dependent values, add `runtimeCapture` to full analysis:
-
-```json
-{
-  "projectPath": "C:/Games/MyGame",
-  "runtimeCapture": {
-    "scenePath": "Assets/Scenes/Gameplay.unity",
-    "maxDurationSeconds": 60
-  }
-}
-```
-
-One request captures a bounded Play session, restores the scene setup, and
-publishes the graphs with observed edges. Previous graphs remain available until
-it succeeds. Poll the capture-status route during the request; `captureId`
-identifies the session. Other extraction endpoints reject `runtimeCapture`.
-
-For separate Start/Stop controls:
-
-1. `POST /api/unity/runtime-capture/start` with `projectPath`, optional
-   `unityEditorPath`, `scenePath`, and `maxDurationSeconds` at the top level.
-2. Poll `GET /api/unity/runtime-capture?projectPath=...`. States include `starting`,
-   `capturing`, `stopping`, `completed`, `failed`, and `disconnected`.
-3. `POST /api/unity/runtime-capture/stop` with the project body to publish observed
-   edges, including after capture stops automatically. The response has `capture`
-   and `graphs`.
-
-Duration defaults to 60 seconds and accepts 1–3600. The optional scene must be
-saved under `Assets/` or `Packages/`; otherwise an open saved scene or the first
-enabled Build Settings scene is used. Stop an existing Play session first.
-Only an Editor launched by the API is closed, and unsaved changes prevent closing.
-An idle API-owned Editor eventually exits if the client disconnects.
-
-Capture does not stream the game view or supply input. Background capture observes
-only code that executes without interaction. Graph downloads remain available
-during manual capture; extraction is blocked until it stops. Automatic Resources
-capture, explicit Addressables observations, and stale-cache handling are covered
-in the [runtime guide](../CodeGraphExtractor/README.md#resolve-values-observed-at-runtime).
 
 ## Errors
 
@@ -171,4 +121,4 @@ command. For a browser GUI on another port, use
 do not need CORS configuration.
 
 Tests use a fake Editor runner in normal CI. Real background/open-Editor checks
-are described in the [integration guide](../../tests/CodeGraphExtractor.Tests/Integration/README.md#api-and-open-editor-checks).
+are described in the [integration guide](testing.md#api-and-open-editor-checks).

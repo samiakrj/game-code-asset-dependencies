@@ -34,4 +34,4 @@ The tool creates a Markdown and JSON report for each analysis:
   or a graph merged with GraphEngine.
 
 For prerequisites and the Python test command, see the
-[root build and test guide](../../README.md#build-and-test).
+[root build and test guide](../getting-started.md#build-and-test).

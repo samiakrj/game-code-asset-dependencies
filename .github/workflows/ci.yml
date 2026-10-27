@@ -21,6 +21,13 @@ jobs:
       - run: dotnet build GraphEngine.slnx --no-restore
       - run: dotnet test --solution GraphEngine.slnx --no-build --report-trx --results-directory TestResults
       - run: python -m unittest discover -s tools/unity-analysis-toolkit/tests
+      - run: dotnet tool restore
+      - run: dotnet docfx docfx.json --warningsAsErrors
+      - name: Upload documentation
+        uses: actions/upload-artifact@v7
+        with:
+          name: documentation
+          path: docs/_site
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v7

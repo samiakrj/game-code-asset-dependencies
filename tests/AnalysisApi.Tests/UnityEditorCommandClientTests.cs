@@ -1,3 +1,4 @@
+using CodeGraphExtractor;
 using System.Text.Json;
 using AnalysisApi.Shared;
 using AnalysisApi.Tests.TestSupport;
@@ -11,16 +12,16 @@ public sealed class UnityEditorCommandClientTests
     [TestMethod]
     [DataRow(200)]
     [DataRow(409)]
-    public async Task SendCommand_UsesTheOpenEditorSessionAndPropagatesItsResponse(int statusCode)
+    public async Task SendExport_UsesTheOpenEditorSessionAndPropagatesItsResponse(int statusCode)
     {
         using var project = new TestUnityProject();
         var directory = WriteConnectedEditor(project);
         var client = new UnityEditorCommandClient();
-        var commandTask = client.SendCommandAsync(project.ProjectPath, project.EditorExecutablePath!, new UnityEditorCommand("status"), CancellationToken.None);
+        var commandTask = client.SendExportAsync(project.ProjectPath, UnityBatchExports.All, null, CancellationToken.None);
         var requestPath = await WaitForRequestAsync(directory);
         using var request = JsonDocument.Parse(File.ReadAllText(requestPath));
         Assert.AreEqual("test-session", request.RootElement.GetProperty("sessionId").GetString());
-        Assert.AreEqual("status", request.RootElement.GetProperty("action").GetString());
+        Assert.AreEqual("export", request.RootElement.GetProperty("action").GetString());
         WriteResponse(requestPath, statusCode);
         if (statusCode == 200) Assert.IsTrue((await commandTask).IsConnected);
         else
@@ -41,8 +42,7 @@ public sealed class UnityEditorCommandClientTests
         var directory = WriteConnectedEditor(project);
         var clock = new ManualTimeProvider();
         using var cancellation = new CancellationTokenSource();
-        var commandTask = new UnityEditorCommandClient(clock).SendCommandAsync(project.ProjectPath, project.EditorExecutablePath!,
-            new UnityEditorCommand("export"), cancellation.Token);
+        var commandTask = new UnityEditorCommandClient(clock).SendExportAsync(project.ProjectPath, UnityBatchExports.All, null, cancellation.Token);
         await WaitForRequestAsync(directory);
         if (cancel) cancellation.Cancel();
         else clock.Advance(TimeSpan.FromMinutes(11));
@@ -66,8 +66,7 @@ public sealed class UnityEditorCommandClientTests
         var directory = WriteConnectedEditor(project);
         var clock = new ManualTimeProvider();
         using var cancellation = new CancellationTokenSource();
-        var commandTask = new UnityEditorCommandClient(clock).SendCommandAsync(project.ProjectPath, project.EditorExecutablePath!,
-            new UnityEditorCommand("export"), cancellation.Token);
+        var commandTask = new UnityEditorCommandClient(clock).SendExportAsync(project.ProjectPath, UnityBatchExports.All, null, cancellation.Token);
         var requestPath = await WaitForRequestAsync(directory);
         var activePath = Path.ChangeExtension(requestPath, ".active");
         File.Move(requestPath, activePath);
@@ -90,8 +89,7 @@ public sealed class UnityEditorCommandClientTests
         using var project = new TestUnityProject();
         var directory = WriteConnectedEditor(project);
         var clock = new ManualTimeProvider();
-        var commandTask = new UnityEditorCommandClient(clock).SendCommandAsync(project.ProjectPath, project.EditorExecutablePath!,
-            new UnityEditorCommand("export"), CancellationToken.None);
+        var commandTask = new UnityEditorCommandClient(clock).SendExportAsync(project.ProjectPath, UnityBatchExports.All, null, CancellationToken.None);
         var requestPath = await WaitForRequestAsync(directory);
         var activePath = Path.ChangeExtension(requestPath, ".active");
         clock.BeforeNextRead = () =>
@@ -130,7 +128,7 @@ public sealed class UnityEditorCommandClientTests
         {
             protocolVersion = 1, processId = Environment.ProcessId, sessionId = "test-session", projectPath = project.ProjectPath,
             updatedAtUnixMilliseconds = (heartbeat ?? DateTimeOffset.UtcNow).ToUnixTimeMilliseconds(),
-            isApiOwnedEditor = false, isPlaying = false, isCapturing = false, captureState = "idle"
+            isPlaying = false
         }));
         return directory;
     }
@@ -151,7 +149,7 @@ public sealed class UnityEditorCommandClientTests
         File.WriteAllText(responsePath + ".tmp", JsonSerializer.Serialize(new
         {
             statusCode, error = statusCode == 200 ? null : "Unsaved scene",
-            status = new UnityEditorStatus(true, false, false, false, "idle", 0, 0, null)
+            status = new UnityEditorStatus(true, false)
         }, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
         File.Move(responsePath + ".tmp", responsePath);
     }

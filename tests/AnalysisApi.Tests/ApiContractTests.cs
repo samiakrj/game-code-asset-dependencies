@@ -42,7 +42,6 @@ public sealed class ApiContractTests
             Assert.IsGreaterThan(0, content.Length, asset);
         }
         Assert.IsEmpty(api.UnityRunner.Calls);
-        Assert.IsEmpty(api.UnityRunner.EditorCommands);
     }
 
     [TestMethod]
@@ -65,13 +64,10 @@ public sealed class ApiContractTests
             "GET /api/unity/code-graph GetUnityCodeGraph",
             "GET /api/unity/editors ListUnityEditors",
             "GET /api/unity/project GetUnityProjectInfo",
-            "GET /api/unity/runtime-capture GetUnityRuntimeCaptureStatus",
             "POST /api/unity/analysis AnalyzeUnityProject",
             "POST /api/unity/asset-graph ExtractUnityAssetGraph",
             "POST /api/unity/code-asset-edges ExtractUnityCodeAssetEdges",
             "POST /api/unity/code-graph ExtractUnityCodeGraph",
-            "POST /api/unity/runtime-capture/start StartUnityRuntimeCapture",
-            "POST /api/unity/runtime-capture/stop StopUnityRuntimeCapture"
         }, operationIds);
         var schemas = openApiDocument.RootElement.GetProperty("components").GetProperty("schemas");
         Assert.AreEqual("Game Code Asset Dependencies Analysis API", openApiDocument.RootElement.GetProperty("info").GetProperty("title").GetString());
@@ -100,6 +96,23 @@ public sealed class ApiContractTests
     }
 
     [TestMethod]
+    [DataRow("GET", "/api/unity/runtime-capture")]
+    [DataRow("POST", "/api/unity/runtime-capture/start")]
+    [DataRow("POST", "/api/unity/runtime-capture/stop")]
+    public async Task RuntimeCaptureEndpointsAreNotAvailable(string method, string route)
+    {
+        using var project = new TestUnityProject();
+        using var api = new AnalysisApiFactory(project);
+        using var client = api.CreateClient();
+        using var request = new HttpRequestMessage(new HttpMethod(method), route);
+
+        using var response = await client.SendAsync(request);
+
+        Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.IsEmpty(api.UnityRunner.Calls);
+    }
+
+    [TestMethod]
     [DataRow("http://127.0.0.1:5173", true)]
     [DataRow("https://untrusted.example", false)]
     public async Task BrowserGuiPreflight_AllowsOnlyConfiguredOrigins(string origin, bool isAllowed)
@@ -108,7 +121,7 @@ public sealed class ApiContractTests
         using var api = new AnalysisApiFactory(project);
         using var configuredApi = api.WithWebHostBuilder(builder => builder.UseSetting("Gui:AllowedOrigins:0", "http://127.0.0.1:5173"));
         using var client = configuredApi.CreateClient();
-        using var request = new HttpRequestMessage(HttpMethod.Options, "/api/unity/runtime-capture/start");
+        using var request = new HttpRequestMessage(HttpMethod.Options, "/api/unity/analysis");
         request.Headers.Add("Origin", origin);
         request.Headers.Add("Access-Control-Request-Method", "POST");
         request.Headers.Add("Access-Control-Request-Headers", "content-type");
