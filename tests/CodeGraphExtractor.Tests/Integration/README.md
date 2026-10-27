@@ -68,7 +68,7 @@ change this golden file. It also checks identical code-only/edge-enabled graphs
 and compatibility with both graph engines. Review normalized output under
 `TestResults/CodeAssetEdges/` before updating an expectation.
 
-## Addressables and runtime fixture
+## Static Addressables fixture
 
 Use a separate disposable project with Addressables and the exporter package
 installed. Copy [ExtendedCodeAssetLinks](../../CodeGraphFixtures/ExtendedCodeAssetLinks/)
@@ -82,12 +82,7 @@ Prepare all static data in order, using the same batch command above with these
 2. `ProjectCoverageFixtureSetup.ConfigureAndVerify` adds scene indices, bundle assignments,
    package asset references, and a built-in sprite.
 
-Then run the optional runtime check. It exits Unity itself, so omit `-quit`:
 
-```sh
-/path/to/Unity -batchmode -nographics -projectPath /path/to/scratch-project \
-  -executeMethod RuntimeCaptureFixtureSetup.RunPlaySession -logFile /path/to/runtime.log
-```
 
 Require `EXTENDED_CODE_ASSET_FIXTURE_PASSED`, `PROJECT_COVERAGE_FIXTURE_PASSED`,
 and `RUNTIME_CODE_ASSET_FIXTURE_PASSED` in the corresponding logs. Set
@@ -99,15 +94,12 @@ dotnet test --project tests/CodeGraphExtractor.Tests -- --filter "FullyQualified
 
 The static checks cover labels/key sets, managed aliases/cycles, generics, lazy
 references, package code/assets, script associations, scenes, bundles, and built-ins.
-Only `ResolvesConfiguredAndObservedReferences` requires runtime observations.
-For static-only validation, filter to `ResolvesAddressableLabelsAndKeySetsStatically`
-or `IncludesPackagesScriptsScenesAndBundleCandidatesWithoutPlayMode`.
+All extended fixture tests run without Play Mode.
 
 To refresh an older fixture, update the C# sources while preserving its `.meta`
 files and GUIDs, then run
 `ExtendedAssetLinkFixtureSetup.RefreshConfiguredReferences`, then
-`ProjectCoverageFixtureSetup.ConfigureAndVerify`. Recapture runtime observations
-after any source/asset changes. Recreate the disposable fixture if script GUIDs
+`ProjectCoverageFixtureSetup.ConfigureAndVerify`. Recreate the disposable fixture if script GUIDs
 changed. Restore or remove the environment variable when done.
 
 ### API and open-Editor checks
