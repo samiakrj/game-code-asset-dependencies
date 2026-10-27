@@ -546,6 +546,7 @@ internal static class RoslynAssetKeyResolver
             if (value is IPropertyReferenceOperation autoProperty && autoProperty.Property.ContainingType.GetMembers().OfType<IFieldSymbol>()
                 .FirstOrDefault(field => SymbolEqualityComparer.Default.Equals(field.AssociatedSymbol, autoProperty.Property)) is { } backingField)
             {
+                if (HasAdditionalWrites(autoProperty.Property, autoProperty.SemanticModel!)) return null;
                 propertyParts.Push(backingField.Name);
                 rootField = backingField;
                 value = autoProperty.Instance;
@@ -557,6 +558,7 @@ internal static class RoslynAssetKeyResolver
                 return lookup is null ? null : lookup with { PropertyPath = lookup.PropertyPath + "." + string.Join('.', propertyParts) };
             }
             if (value is not IFieldReferenceOperation field || field.Field.IsStatic) break;
+            if (HasAdditionalWrites(field.Field, field.SemanticModel!)) return null;
             propertyParts.Push(field.Field.Name);
             rootField = field.Field;
             value = field.Instance;
