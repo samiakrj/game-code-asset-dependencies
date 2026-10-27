@@ -40,7 +40,7 @@ public sealed class UnityRequestValidationTests
         using var api = new AnalysisApiFactory(project);
         using var client = api.CreateClient();
 
-        foreach (var route in new[] { "project", "asset-graph", "code-graph", "code-asset-edges", "runtime-capture" })
+        foreach (var route in new[] { "project", "asset-graph", "code-graph", "code-asset-edges" })
         {
             using var response = await client.GetAsync($"/api/unity/{route}?projectPath={Uri.EscapeDataString(projectPath)}");
             Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode, route);
@@ -51,7 +51,6 @@ public sealed class UnityRequestValidationTests
             new UnityProjectRequest(projectPath), HttpStatusCode.BadRequest);
         Assert.AreEqual("A local project path is required.", postProblem.Title);
         Assert.IsEmpty(api.UnityRunner.Calls);
-        Assert.IsEmpty(api.UnityRunner.EditorCommands);
     }
 
     [TestMethod]
@@ -178,6 +177,19 @@ public sealed class UnityRequestValidationTests
 
         Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode);
         Assert.AreEqual("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [TestMethod]
+    public async Task AnalysisRejectsAnEditorInPlayMode()
+    {
+        using var project = new TestUnityProject();
+        using var api = new AnalysisApiFactory(project);
+        using var client = api.CreateClient();
+        api.UnityRunner.EditorStatus = new UnityEditorStatus(true, true);
+
+        await PostExpectingProblemAsync(client, "/api/unity/analysis", new UnityProjectRequest(project.ProjectPath), HttpStatusCode.Conflict);
+
+        Assert.IsEmpty(api.UnityRunner.Calls);
     }
 
     private static async Task<ProblemDetails> PostExpectingProblemAsync(HttpClient client, string route,

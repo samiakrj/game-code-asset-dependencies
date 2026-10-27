@@ -33,6 +33,8 @@ _UnityBuildCheck/
 tools/unity-analysis-toolkit/output/*
 !tools/unity-analysis-toolkit/output/.gitkeep
 docs/presentation/
+docs/api/
+docs/_site/
 
 # Local environments and editor files
 .dotnet/

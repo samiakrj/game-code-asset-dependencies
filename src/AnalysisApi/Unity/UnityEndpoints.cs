@@ -47,7 +47,7 @@ public static class UnityEndpoints
             "Links the stored asset graph to freshly extracted code; also rewrites the code graph so edge IDs match it.",
             (analyzer, request, cancellationToken) => analyzer.ExtractCodeAssetEdgesAsync(request, cancellationToken));
         MapExtraction(unity, "/analysis", "AnalyzeUnityProject",
-            "Generates all three graphs; runtimeCapture optionally adds a bounded Play session before publishing.",
+            "Generates the asset graph, code graph, and code-to-asset edges without running gameplay.",
             (analyzer, request, cancellationToken) => analyzer.AnalyzeProjectAsync(request, cancellationToken));
 
         MapGeneratedFile<UnityAssetGraph>(unity, "/asset-graph", "GetUnityAssetGraph", GraphFileKind.AssetGraph,
@@ -56,18 +56,6 @@ public static class UnityEndpoints
             "Returns the stored code graph.");
         MapGeneratedFile<CodeAssetEdgeDocument>(unity, "/code-asset-edges", "GetUnityCodeAssetEdges", GraphFileKind.CodeAssetEdges,
             "Returns the stored code-to-asset edges and diagnostics.");
-        unity.MapGet("/runtime-capture", (string projectPath, UnityProjectAnalyzer analyzer) =>
-                Run(() => analyzer.GetEditorStatus(projectPath)))
-            .WithName("GetUnityRuntimeCaptureStatus").WithSummary("Reports the connected Editor and runtime capture state.")
-            .ProducesProblem(400).ProducesProblem(409);
-        unity.MapPost("/runtime-capture/start", (UnityRuntimeCaptureRequest request, UnityProjectAnalyzer analyzer, CancellationToken cancellationToken) =>
-                RunAsync(() => analyzer.StartRuntimeCaptureAsync(request, cancellationToken)))
-            .WithName("StartUnityRuntimeCapture").WithSummary("Refreshes the graphs and starts a bounded Play Mode capture, reusing an open Editor.")
-            .ProducesProblem(400).ProducesProblem(409).ProducesProblem(422);
-        unity.MapPost("/runtime-capture/stop", (UnityProjectRequest request, UnityProjectAnalyzer analyzer, CancellationToken cancellationToken) =>
-                RunAsync(() => analyzer.StopRuntimeCaptureAsync(request, cancellationToken)))
-            .WithName("StopUnityRuntimeCapture").WithSummary("Stops capture, restores the scene setup, and regenerates code and edges with the observed values.")
-            .ProducesProblem(400).ProducesProblem(409).ProducesProblem(422);
         return endpoints;
     }
 

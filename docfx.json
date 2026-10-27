@@ -1,0 +1,74 @@
+{
+  "metadata": [
+    {
+      "src": [
+        {
+          "files": [
+            "src/CodeGraphExtractor/CodeGraphExtractor.csproj",
+            "src/GraphEngine/Shared/Shared.csproj",
+            "src/GraphEngine/AssetGraphEngine/AssetGraphEngine.csproj",
+            "src/GraphEngine/CodeGraphEngine/CodeGraphEngine.csproj",
+            "src/AnalysisApi/AnalysisApi.csproj"
+          ]
+        }
+      ],
+      "dest": "docs/api",
+      "disableGitFeatures": true
+    }
+  ],
+  "build": {
+    "content": [
+      {
+        "src": "docs",
+        "files": [
+          "**/*.md",
+          "**/toc.yml",
+          "api/**/*.yml"
+        ],
+        "exclude": [
+          "toc.yml"
+        ]
+      },
+      {
+        "files": [
+          "CONTRIBUTING.md",
+          "toc.yml",
+          "docs/toc.yml"
+        ]
+      }
+    ],
+    "resource": [
+      {
+        "src": "docs",
+        "files": [
+          "images/**"
+        ]
+      },
+      {
+        "files": [
+          "src/**/*.cs",
+          "src/**/*.csproj",
+          "src/**/example*.json",
+          "unity/**/*.cs",
+          "tools/**/*.py",
+          "tests/CodeGraphFixtures/**/*.json",
+          "tests/CodeGraphExtractor.Tests/Integration/*.ps1"
+        ],
+        "exclude": [
+          "**/bin/**",
+          "**/obj/**"
+        ]
+      }
+    ],
+    "dest": "docs/_site",
+    "template": [
+      "default"
+    ],
+    "disableGitFeatures": true,
+    "globalMetadata": {
+      "_appName": "Game Code Asset Dependencies",
+      "_appTitle": "Game Code Asset Dependencies",
+      "_enableSearch": true
+    }
+  }
+}

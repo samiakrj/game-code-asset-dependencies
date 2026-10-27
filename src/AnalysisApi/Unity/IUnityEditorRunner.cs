@@ -2,7 +2,7 @@ using CodeGraphExtractor;
 
 namespace AnalysisApi.Unity;
 
-/// <summary>Runs fixed exports and capture commands through an open or background Editor; tests substitute a fake.</summary>
+/// <summary>Runs fixed exports through an open or batch Editor; tests substitute a fake.</summary>
 public interface IUnityEditorRunner
 {
     Task RunBatchExportAsync(string unityProjectPath, string unityEditorPath, UnityBatchExports exports,
@@ -10,8 +10,6 @@ public interface IUnityEditorRunner
 
     UnityEditorStatus ReadEditorStatus(string unityProjectPath);
 
-    Task<UnityEditorStatus> RunEditorCommandAsync(string unityProjectPath, string unityEditorPath,
-        UnityEditorCommand command, CancellationToken cancellationToken);
 }
 
 internal sealed class UnityEditorRunner(UnityEditorCommandClient editorClient) : IUnityEditorRunner
@@ -21,8 +19,7 @@ internal sealed class UnityEditorRunner(UnityEditorCommandClient editorClient) :
     {
         if (editorClient.ReadStatus(unityProjectPath).IsConnected)
         {
-            await editorClient.SendCommandAsync(unityProjectPath, unityEditorPath,
-                new UnityEditorCommand("export", (int)exports, assetGraphPath), cancellationToken);
+            await editorClient.SendExportAsync(unityProjectPath, exports, assetGraphPath, cancellationToken);
             return;
         }
         UnityEditorCommandClient.ThrowIfProjectIsOpen(unityProjectPath);
@@ -31,7 +28,4 @@ internal sealed class UnityEditorRunner(UnityEditorCommandClient editorClient) :
 
     public UnityEditorStatus ReadEditorStatus(string unityProjectPath) => editorClient.ReadStatus(unityProjectPath);
 
-    public Task<UnityEditorStatus> RunEditorCommandAsync(string unityProjectPath, string unityEditorPath,
-        UnityEditorCommand command, CancellationToken cancellationToken) =>
-        editorClient.SendCommandAsync(unityProjectPath, unityEditorPath, command, cancellationToken);
 }

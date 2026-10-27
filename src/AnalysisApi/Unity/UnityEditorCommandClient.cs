@@ -16,38 +16,28 @@ public sealed class UnityEditorCommandClient(TimeProvider? timeProvider = null)
     {
         var connection = ReadConnection(projectPath);
         var connected = connection is not null && IsConnectionAlive(connection);
-        return new UnityEditorStatus(connected, connection?.IsApiOwnedEditor ?? false,
-            connected && connection!.IsPlaying, connected && connection!.IsCapturing,
-            !connected && connection?.CaptureState is "starting" or "capturing" or "stopping" ? "disconnected" : connection?.CaptureState ?? "idle",
-            connection?.ObservedReferenceCount ?? 0, connection?.DiagnosticCount ?? 0, connection?.Error, connection?.CaptureId);
+        return new UnityEditorStatus(connected, connected && connection!.IsPlaying);
     }
 
-    public async Task<UnityEditorStatus> SendCommandAsync(string projectPath, string editorPath,
-        UnityEditorCommand command, CancellationToken cancellationToken)
+    public async Task<UnityEditorStatus> SendExportAsync(string projectPath, UnityBatchExports exports,
+        string? assetGraphPath, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (command.Action == "stopCapture" && !ReadStatus(projectPath).IsConnected) return ReadStatus(projectPath);
-        var connection = await EnsureConnectedAsync(projectPath, editorPath, cancellationToken);
+        var connection = ReadConnection(projectPath);
+        if (connection is null || !IsConnectionAlive(connection))
+            throw new ApiProblemException(409, "The Unity Editor is not connected.", "Wait for compilation/import to finish before retrying analysis.");
         var requestId = Guid.NewGuid().ToString("N");
         var requestPath = Path.Combine(GetBridgeDirectory(projectPath), requestId + ".request.json");
         var responsePath = Path.Combine(GetBridgeDirectory(projectPath), requestId + ".response.json");
         var expiresAt = clock.GetUtcNow().AddMinutes(10);
         var envelope = new { requestId, sessionId = connection.SessionId, expiresAtUnixMilliseconds = expiresAt.ToUnixTimeMilliseconds(),
-            command.Action, command.Exports, command.AssetGraphPath, command.ScenePath, command.MaxDurationSeconds };
+            action = "export", exports = (int)exports, assetGraphPath };
         var temporaryPath = requestPath + ".tmp";
         try
         {
             await File.WriteAllTextAsync(temporaryPath, JsonSerializer.Serialize(envelope, JsonOptions), cancellationToken);
             File.Move(temporaryPath, requestPath);
-            var result = await WaitForResponseAsync(connection, requestPath, responsePath, expiresAt, cancellationToken);
-            if (command.Action != "close") return result;
-            try
-            {
-                using var editor = Process.GetProcessById(connection.ProcessId);
-                await editor.WaitForExitAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
-            }
-            catch (ArgumentException) { /* Unity may already have exited after writing its response. */ }
-            return result with { IsConnected = false };
+            return await WaitForResponseAsync(connection, requestPath, responsePath, expiresAt, cancellationToken);
         }
         finally
         {
@@ -80,7 +70,7 @@ public sealed class UnityEditorCommandClient(TimeProvider? timeProvider = null)
                     "The Editor may be compiling, importing, paused in a debugger, or displaying a modal dialog. Check its log before retrying.");
             }
             if (!IsProcessRunning(connection.ProcessId))
-                throw new InvalidOperationException("Unity exited before completing the command. Check Library/CodeGraphExtractor/api-editor.log.");
+                throw new InvalidOperationException("Unity exited before completing the command. Check Unity's Editor log.");
             await Task.Delay(100, CancellationToken.None);
         }
     }
@@ -92,38 +82,6 @@ public sealed class UnityEditorCommandClient(TimeProvider? timeProvider = null)
         catch (IOException) { return false; }
         File.Delete(withdrawnPath);
         return true;
-    }
-
-    private static async Task<EditorConnection> EnsureConnectedAsync(string projectPath, string editorPath, CancellationToken cancellationToken)
-    {
-        if (ReadConnection(projectPath) is { } existing && IsConnectionAlive(existing)) return existing;
-        ThrowIfProjectIsOpen(projectPath);
-        await UnityEditorBatchRunner.ValidateEditorVersionAsync(projectPath, editorPath, cancellationToken);
-        Directory.CreateDirectory(GetBridgeDirectory(projectPath));
-        var startInfo = new ProcessStartInfo(Path.GetFullPath(editorPath))
-        {
-            WorkingDirectory = projectPath, UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden
-        };
-        foreach (var argument in new[] { "-batchmode", "-projectPath", projectPath,
-            "-executeMethod", "GameCodeAssetDependencies.Editor.UnityAnalysisBridge.StartHeadlessSession", "-analysisApiSession",
-            "-logFile", Path.Combine(UnityProjectPaths.GetDataDirectory(projectPath), "api-editor.log") }) startInfo.ArgumentList.Add(argument);
-        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start Unity Editor.");
-        var deadline = DateTimeOffset.UtcNow.AddMinutes(5);
-        try
-        {
-            while (!process.HasExited && DateTimeOffset.UtcNow < deadline)
-            {
-                if (ReadConnection(projectPath) is { } started && started.ProcessId == process.Id && IsConnectionAlive(started)) return started;
-                await Task.Delay(200, cancellationToken);
-            }
-            throw new InvalidOperationException("Unity did not connect to the API. Check Library/CodeGraphExtractor/api-editor.log for compilation or licensing errors.");
-        }
-        catch
-        {
-            if (!process.HasExited) process.Kill(entireProcessTree: true);
-            await process.WaitForExitAsync(CancellationToken.None);
-            throw;
-        }
     }
 
     internal static void ThrowIfProjectIsOpen(string projectPath)
@@ -172,6 +130,6 @@ public sealed class UnityEditorCommandClient(TimeProvider? timeProvider = null)
     }
 
     private sealed record EditorConnection(int ProtocolVersion, int ProcessId, string SessionId, string ProjectPath, long UpdatedAtUnixMilliseconds,
-        bool IsApiOwnedEditor, bool IsPlaying, bool IsCapturing, string CaptureState, int ObservedReferenceCount, int DiagnosticCount, string? Error, string? CaptureId);
+        bool IsPlaying);
     private sealed record EditorResponse(int StatusCode, string? Error, UnityEditorStatus? Status);
 }

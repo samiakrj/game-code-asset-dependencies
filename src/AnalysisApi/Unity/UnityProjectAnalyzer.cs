@@ -46,179 +46,16 @@ public sealed class UnityProjectAnalyzer(
         ExtractProjectAsync(request, UnityBatchExports.CompilationManifest | UnityBatchExports.CodeAssetReferences, cancellationToken);
 
     public Task<ExtractionResult> AnalyzeProjectAsync(UnityProjectRequest request, CancellationToken cancellationToken) =>
-        request.RuntimeCapture is { } captureOptions
-            ? AnalyzeProjectWithRuntimeValuesAsync(request, captureOptions, cancellationToken)
-            : ExtractProjectAsync(request, UnityBatchExports.All, cancellationToken);
-
-    public UnityEditorStatus GetEditorStatus(string projectPath)
-    {
-        var project = OpenProject(projectPath);
-        return unityEditorRunner.ReadEditorStatus(project.RootPath);
-    }
-
-    private async Task<ExtractionResult> AnalyzeProjectWithRuntimeValuesAsync(UnityProjectRequest request,
-        UnityRuntimeCaptureOptions options, CancellationToken cancellationToken)
-    {
-        ValidateCaptureRequest(new UnityRuntimeCaptureRequest(request.ProjectPath, request.UnityEditorPath, options.ScenePath, options.MaxDurationSeconds));
-        var (project, editorPath) = PrepareExtraction(request);
-        using var projectLock = AcquireProjectLock(project);
-        EnsureCaptureIsInactive(project.RootPath);
-        using var pendingFiles = UnityGraphFiles.CreatePending(project.RootPath, UnityBatchExports.All, logger);
-        var assetGraphPath = pendingFiles.GetGraphFilePath(GraphFileKind.AssetGraph);
-        var stopwatch = Stopwatch.StartNew();
-        try
-        {
-            await unityEditorRunner.RunEditorCommandAsync(project.RootPath, editorPath, new UnityEditorCommand("connect"), cancellationToken);
-            await unityEditorRunner.RunBatchExportAsync(project.RootPath, editorPath, UnityBatchExports.All, assetGraphPath, cancellationToken);
-            var capture = await unityEditorRunner.RunEditorCommandAsync(project.RootPath, editorPath,
-                new UnityEditorCommand("startCapture", AssetGraphPath: assetGraphPath, ScenePath: options.ScenePath,
-                    MaxDurationSeconds: options.MaxDurationSeconds), cancellationToken);
-            await WaitForCaptureCompletionAsync(project.RootPath, capture.CaptureId, options.MaxDurationSeconds, cancellationToken);
-            await unityEditorRunner.RunBatchExportAsync(project.RootPath, editorPath,
-                UnityBatchExports.CompilationManifest | UnityBatchExports.CodeAssetReferences, assetGraphPath, cancellationToken);
-            var (codeGraph, edges) = await ExtractCodeGraphWithOptionalEdgesAsync(project.RootPath, pendingFiles, true, cancellationToken);
-            var assets = SummarizeAssetGraph(assetGraphPath);
-            await CloseOwnedEditorAsync(project.RootPath, editorPath);
-            pendingFiles.Publish(cancellationToken);
-            return new ExtractionResult(project.RootPath, editorPath, assets, codeGraph, edges, stopwatch.Elapsed.TotalSeconds);
-        }
-        finally
-        {
-            await FinishRuntimeSessionAsync(project.RootPath, editorPath);
-        }
-    }
-
-    private async Task WaitForCaptureCompletionAsync(string projectPath, string? captureId, int durationSeconds, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrEmpty(captureId)) throw new InvalidDataException("Update the exporter package: Unity returned no capture ID.");
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(durationSeconds + 180);
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var status = unityEditorRunner.ReadEditorStatus(projectPath);
-            if (status.CaptureId == captureId && status.CaptureState == "completed") return;
-            if (status.CaptureId == captureId && status.CaptureState == "failed")
-                throw new InvalidOperationException(status.Error ?? "Unity could not finish runtime capture.");
-            await Task.Delay(100, cancellationToken);
-        }
-        throw new InvalidOperationException("Unity did not finish runtime capture. Check its log for compilation errors or blocked gameplay.");
-    }
-
-    private async Task FinishRuntimeSessionAsync(string projectPath, string editorPath)
-    {
-        try
-        {
-            await StopCaptureAndWaitAsync(projectPath, editorPath, CancellationToken.None);
-            await CloseOwnedEditorAsync(projectPath, editorPath);
-        }
-        catch (Exception exception) { logger.LogWarning(exception, "Could not finish cleanup after runtime analysis."); }
-    }
-
-    public async Task<UnityRuntimeCaptureResult> StartRuntimeCaptureAsync(UnityRuntimeCaptureRequest request, CancellationToken cancellationToken)
-    {
-        ValidateCaptureRequest(request);
-        var (project, editorPath) = PrepareExtraction(new UnityProjectRequest(request.ProjectPath, request.UnityEditorPath));
-        using var projectLock = AcquireProjectLock(project);
-        EnsureCaptureIsInactive(project.RootPath);
-        using var pendingFiles = UnityGraphFiles.CreatePending(project.RootPath, UnityBatchExports.All, logger);
-        try
-        {
-            await unityEditorRunner.RunEditorCommandAsync(project.RootPath, editorPath, new UnityEditorCommand("connect"), cancellationToken);
-            var graphs = await ExtractGraphFilesAsync(project, editorPath, UnityBatchExports.All, pendingFiles, cancellationToken);
-            var capture = await unityEditorRunner.RunEditorCommandAsync(project.RootPath, editorPath,
-                new UnityEditorCommand("startCapture", AssetGraphPath: graphs.AssetGraph!.FilePath,
-                    ScenePath: request.ScenePath, MaxDurationSeconds: request.MaxDurationSeconds), cancellationToken);
-            pendingFiles.Publish(cancellationToken);
-            return new UnityRuntimeCaptureResult(capture, graphs);
-        }
-        catch
-        {
-            await FinishRuntimeSessionAsync(project.RootPath, editorPath);
-            throw;
-        }
-    }
-
-    public async Task<UnityRuntimeCaptureResult> StopRuntimeCaptureAsync(UnityProjectRequest request, CancellationToken cancellationToken)
-    {
-        var (project, editorPath) = PrepareExtraction(request);
-        using var projectLock = AcquireProjectLock(project);
-        await StopCaptureAndWaitAsync(project.RootPath, editorPath, cancellationToken);
-        var capture = unityEditorRunner.ReadEditorStatus(project.RootPath);
-        if (capture.CaptureState != "completed")
-        {
-            await CloseOwnedEditorAsync(project.RootPath, editorPath);
-            throw new InvalidOperationException(capture.Error ?? "Unity did not complete runtime capture.");
-        }
-        const UnityBatchExports exports = UnityBatchExports.CompilationManifest | UnityBatchExports.CodeAssetReferences;
-        using var pendingFiles = UnityGraphFiles.CreatePending(project.RootPath, exports, logger);
-        var graphs = await ExtractGraphFilesAsync(project, editorPath, exports, pendingFiles, cancellationToken);
-        await CloseOwnedEditorAsync(project.RootPath, editorPath);
-        capture = unityEditorRunner.ReadEditorStatus(project.RootPath);
-        pendingFiles.Publish(cancellationToken);
-        return new UnityRuntimeCaptureResult(capture, graphs);
-    }
-
-    private async Task StopCaptureAndWaitAsync(string projectPath, string editorPath, CancellationToken cancellationToken)
-    {
-        await unityEditorRunner.RunEditorCommandAsync(projectPath, editorPath, new UnityEditorCommand("stopCapture"), cancellationToken);
-        var deadline = DateTimeOffset.UtcNow.AddMinutes(2);
-        var capture = unityEditorRunner.ReadEditorStatus(projectPath);
-        while (capture.CaptureState is "starting" or "capturing" or "stopping")
-        {
-            if (DateTimeOffset.UtcNow > deadline)
-                throw new ApiProblemException(409, "Unity has not stopped capture yet.", "Wait for the Play Mode transition to finish before retrying.");
-            await Task.Delay(100, cancellationToken);
-            capture = unityEditorRunner.ReadEditorStatus(projectPath);
-        }
-    }
-
-    private async Task CloseOwnedEditorAsync(string projectPath, string editorPath)
-    {
-        var status = unityEditorRunner.ReadEditorStatus(projectPath);
-        if (status.IsConnected && status.IsApiOwnedEditor && !status.IsPlaying && !status.IsCapturing)
-            await unityEditorRunner.RunEditorCommandAsync(projectPath, editorPath, new UnityEditorCommand("close"), CancellationToken.None);
-    }
-
-    private static void ValidateCaptureRequest(UnityRuntimeCaptureRequest request)
-    {
-        if (request.MaxDurationSeconds is < 1 or > 3600)
-            throw new ApiProblemException(400, "Invalid runtime capture duration.", "maxDurationSeconds must be between 1 and 3600.");
-        if (request.ScenePath is { } scenePath && (string.IsNullOrWhiteSpace(scenePath)
-            || !(scenePath.StartsWith("Assets/", StringComparison.Ordinal) || scenePath.StartsWith("Packages/", StringComparison.Ordinal))
-            || !scenePath.EndsWith(".unity", StringComparison.OrdinalIgnoreCase) || scenePath.Split('/').Any(segment => segment is ".." or ".") || scenePath.Contains('\\')))
-            throw new ApiProblemException(400, "Invalid capture scene.", "scenePath must name a saved .unity scene under Assets/ or Packages/.");
-    }
-
-    private void EnsureCaptureIsInactive(string projectPath)
-    {
-        var status = unityEditorRunner.ReadEditorStatus(projectPath);
-        if (status.IsPlaying || status.IsCapturing || status.CaptureState is "starting" or "capturing" or "stopping")
-            throw new ApiProblemException(409, "The Editor is playing or capturing runtime values.", "Stop capture or Play Mode before starting another analysis.");
-    }
+        ExtractProjectAsync(request, UnityBatchExports.All, cancellationToken);
 
     private async Task<ExtractionResult> ExtractProjectAsync(UnityProjectRequest request, UnityBatchExports exports,
         CancellationToken cancellationToken)
     {
-        if (request.RuntimeCapture is not null)
-            throw new ApiProblemException(400, "Runtime capture is only supported by full analysis.", "Pass runtimeCapture to POST /api/unity/analysis.");
         var (project, editorPath) = PrepareExtraction(request);
         using var projectLock = AcquireProjectLock(project);
-        EnsureCaptureIsInactive(project.RootPath);
-        return await ExtractPreparedProjectAsync(project, editorPath, exports, cancellationToken);
-    }
-
-    private async Task<ExtractionResult> ExtractPreparedProjectAsync(UnityProject project, string editorPath,
-        UnityBatchExports exports, CancellationToken cancellationToken)
-    {
+        if (unityEditorRunner.ReadEditorStatus(project.RootPath).IsPlaying)
+            throw new ApiProblemException(409, "The Editor is playing.", "Stop Play Mode before starting analysis.");
         using var pendingFiles = UnityGraphFiles.CreatePending(project.RootPath, exports, logger);
-        var result = await ExtractGraphFilesAsync(project, editorPath, exports, pendingFiles, cancellationToken);
-        pendingFiles.Publish(cancellationToken);
-        return result;
-    }
-
-    private async Task<ExtractionResult> ExtractGraphFilesAsync(UnityProject project, string editorPath,
-        UnityBatchExports exports, UnityGraphFiles pendingFiles, CancellationToken cancellationToken)
-    {
         var assetGraphPath = pendingFiles.GetGraphFilePath(GraphFileKind.AssetGraph);
         var exportsAssets = exports.HasFlag(UnityBatchExports.AssetGraph);
         var exportsCode = exports.HasFlag(UnityBatchExports.CompilationManifest);
@@ -234,6 +71,7 @@ public sealed class UnityProjectAnalyzer(
         CodeAssetEdgesSummary? edgeSummary = null;
         if (exportsCode)
             (codeGraphSummary, edgeSummary) = await ExtractCodeGraphWithOptionalEdgesAsync(project.RootPath, pendingFiles, exportsEdges, cancellationToken);
+        pendingFiles.Publish(cancellationToken);
         return new ExtractionResult(project.RootPath, editorPath, assetGraphSummary, codeGraphSummary, edgeSummary, stopwatch.Elapsed.TotalSeconds);
     }
 
