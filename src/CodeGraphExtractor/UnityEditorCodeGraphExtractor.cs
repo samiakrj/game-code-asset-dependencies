@@ -3,8 +3,14 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace CodeGraphExtractor;
 
+/// <summary>Extracts static dependencies using Unity's exported Editor compilation context.</summary>
+/// <remarks>Reads the saved manifest; use the batch exporter or Analysis API to refresh Unity data first.</remarks>
 public sealed class UnityEditorCodeGraphExtractor
 {
+    /// <summary>Builds the C# type and file dependency graph without running gameplay.</summary>
+    /// <param name="unityProjectPath">The Unity project folder containing the exported compilation manifest.</param>
+    /// <param name="cancellationToken">Cancels compilation and extraction.</param>
+    /// <returns>Source types and their statically bound type/file relationships.</returns>
     public CodeGraph ExtractCodeGraph(
         string unityProjectPath,
         CancellationToken cancellationToken = default)
@@ -13,6 +19,11 @@ public sealed class UnityEditorCodeGraphExtractor
         return RoslynCodeGraphBuilder.BuildCodeGraph(compilations, Path.GetFullPath(unityProjectPath), cancellationToken);
     }
 
+    /// <summary>Builds the code graph and joins its fields and load calls to saved project assets.</summary>
+    /// <param name="unityProjectPath">The Unity project folder containing the manifest and saved reference data.</param>
+    /// <param name="assetGraphPath">The asset scan used to export the matching Unity reference data.</param>
+    /// <param name="cancellationToken">Cancels compilation and extraction.</param>
+    /// <returns>The code graph plus resolved/potential cross-graph edges and unresolved-reference diagnostics.</returns>
     public (CodeGraph CodeGraph, CodeAssetEdgeDocument CodeAssetEdges) ExtractCodeGraphWithAssetEdges(
         string unityProjectPath, string assetGraphPath, CancellationToken cancellationToken = default)
     {
