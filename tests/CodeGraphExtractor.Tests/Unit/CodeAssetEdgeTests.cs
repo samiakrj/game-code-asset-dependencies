@@ -1015,4 +1015,35 @@ public sealed class CodeAssetEdgeTests
         Assert.IsFalse(edgeJson.Contains(": null", StringComparison.Ordinal), edgeJson);
         Assert.IsFalse(edgeJson.Contains("\"\"", StringComparison.Ordinal), edgeJson);
     }
+
+    [TestMethod]
+    [DataRow("resourceKey = \"Other\";", "resourceKey", "resourceKey")]
+    [DataRow("resourceKey += \"Other\";", "resourceKey", "resourceKey")]
+    [DataRow("SetKey(ref resourceKey);", "resourceKey", "resourceKey")]
+    [DataRow("settings.resourceKey = \"Other\";", "settings.resourceKey", "settings.resourceKey")]
+    [DataRow("ResourceKey = \"Other\";", "ResourceKey", "<ResourceKey>k__BackingField")]
+    public void DoesNotResolveSavedKeysThatCodeCanChange(string assignment, string keyExpression, string propertyPath)
+    {
+        var facts = CollectCodeFacts([("Assets/Spawner.cs", $$"""
+            using UnityEngine;
+            [System.Serializable] class Settings { public string resourceKey; }
+            class Spawner : MonoBehaviour {
+                public string resourceKey;
+                public Settings settings;
+                [field: SerializeField] public string ResourceKey { get; set; }
+                static void SetKey(ref string key) { key = "Other"; }
+                void Load() { {{assignment}} Resources.Load<GameObject>({{keyExpression}}); }
+            }
+            """)]);
+        var data = CreateReferenceData() with
+        {
+            ScriptReferences = [], SerializedReferences = [],
+            SerializedValues = [new(OwnerGuid, "UnityAssembly:Assembly-CSharp::T:Spawner", propertyPath, "Bullet", "Player[0]", "String")]
+        };
+
+        var result = CodeAssetEdgeExtractor.BuildEdgeDocument(CreateAssets(), facts.Graph, data, facts.Fields, facts.Loads);
+
+        Assert.IsEmpty(result.Edges);
+        Assert.IsTrue(result.Diagnostics.Any(diagnostic => diagnostic.Code == "DynamicAssetPath"));
+    }
 }
