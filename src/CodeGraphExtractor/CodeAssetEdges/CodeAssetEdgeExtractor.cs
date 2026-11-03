@@ -80,7 +80,6 @@ internal static partial class CodeAssetEdgeExtractor
         IReadOnlyList<CodeAssetLoadReference> loadReferences, CancellationToken cancellationToken = default)
     {
         var linkState = new EdgeLinkState(assets, codeGraph, referenceData, codeFields);
-        AddScriptFileEdges(codeGraph, linkState);
         foreach (var scriptReference in referenceData.ScriptReferences)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -97,17 +96,6 @@ internal static partial class CodeAssetEdgeExtractor
             AddAssetLoadEdge(loadReference, linkState);
         }
         return CreateOrderedDocument(linkState.Edges, linkState.Diagnostics);
-    }
-
-    private static void AddScriptFileEdges(CodeGraph graph, EdgeLinkState linkState)
-    {
-        var declarations = graph.Nodes.SelectMany(node => node.Declarations.Select(declaration => (node.Id, Declaration: declaration)));
-        foreach (var (nodeId, declaration) in declarations)
-        {
-            foreach (var asset in linkState.AssetsByPath.GetValueOrDefault(declaration.FilePath) ?? [])
-                linkState.Edges.Add(new CodeAssetEdge(asset.Guid, nodeId, CodeAssetRelationships.UsesScript, declaration.FilePath,
-                    [new CodeAssetReferenceSite("ScriptFile", asset.Guid, Line: declaration.Line)]));
-        }
     }
 
     private static void AddScriptEdge(UnityScriptReference scriptReference, EdgeLinkState linkState)

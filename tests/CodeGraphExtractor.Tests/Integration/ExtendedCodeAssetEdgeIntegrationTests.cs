@@ -15,8 +15,8 @@ public sealed class ExtendedCodeAssetEdgeIntegrationTests
         Assert.IsTrue(paths.Values.Contains(packagePath + "package.json"));
         Assert.IsTrue(paths.Values.Contains(packagePath + "Editor/ScanDependencies.cs"));
         Assert.IsTrue(extraction.CodeGraph.Nodes.Any(node => node.Declarations.Any(declaration => declaration.FilePath.StartsWith(packagePath, StringComparison.Ordinal))));
-        Assert.IsTrue(extraction.CodeAssetEdges.Edges.Any(edge => paths.GetValueOrDefault(edge.SourceNodeId) == packagePath + "Editor/ScanDependencies.cs"
-            && edge.Sites.Any(site => site.Kind == "ScriptFile")));
+        Assert.IsFalse(extraction.CodeAssetEdges.Edges.Any(edge => edge.Relationship == CodeAssetRelationships.UsesScript
+            && paths.GetValueOrDefault(edge.SourceNodeId)?.EndsWith(".cs", StringComparison.Ordinal) == true));
         Assert.IsTrue(extraction.CodeAssetEdges.Edges.Any(edge => paths.GetValueOrDefault(edge.TargetNodeId) == packagePath + "package.json"
             && edge.Sites.Any(site => site.Kind == "SerializedField" && site.PropertyPath == "packageAsset")));
 
