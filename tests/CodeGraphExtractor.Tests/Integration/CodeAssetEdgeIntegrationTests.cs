@@ -35,8 +35,7 @@ public sealed class CodeAssetEdgeIntegrationTests
         // Keep this golden file independent of package versions; project-wide coverage has semantic checks.
         var fixtureEdges = codeAssetEdges with
         {
-            Edges = codeAssetEdges.Edges.Where(edge => edge.CodeFilePath.StartsWith("Assets/CodeAssetLinks/", StringComparison.Ordinal)
-                && edge.Sites.Any(site => site.Kind != "ScriptFile")).ToArray(),
+            Edges = codeAssetEdges.Edges.Where(edge => edge.CodeFilePath.StartsWith("Assets/CodeAssetLinks/", StringComparison.Ordinal)).ToArray(),
             Diagnostics = codeAssetEdges.Diagnostics.Where(diagnostic => diagnostic.CodeFilePath?.StartsWith("Assets/CodeAssetLinks/", StringComparison.Ordinal) == true
                 || diagnostic.AssetGuid is { } guid && assetPathsByGuid.GetValueOrDefault(guid)?.StartsWith("Assets/CodeAssetLinks/", StringComparison.Ordinal) == true).ToArray()
         };
