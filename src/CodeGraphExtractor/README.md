@@ -136,9 +136,12 @@ See the [example edge document](CodeAssetEdges/example-code-asset-edges.json).
 
 | Relationship | Source ID | Target ID | Evidence |
 | --- | --- | --- | --- |
-| `UsesScript` | Asset GUID | Code-node ID | Attached script (`Script`) or script-file declaration (`ScriptFile`) |
+| `UsesScript` | Asset GUID | Code-node ID | Attached script (`Script`) |
 | `ReferencesAsset` | Code-node ID | Asset GUID | Saved serialized field reference |
 | `LoadsAsset` | Code-node ID | Asset GUID | Bound load call with resolved or potential targets |
+
+Script-file declarations remain in the code graph; `.cs` file-to-type associations
+are not exported as dependency edges.
 
 Edges have `sourceNodeId`, `targetNodeId`, `relationship`, `codeFilePath`, and
 `sites`. IDs come directly from the two graphs. `codeFilePath` anchors an edge

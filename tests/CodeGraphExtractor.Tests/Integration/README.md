@@ -63,8 +63,8 @@ try {
 ```
 
 The comparison normalizes GUIDs to paths and covers fixture-owned configured/load
-evidence. Package versions and separately tested `ScriptFile` associations do not
-change this golden file. It also checks identical code-only/edge-enabled graphs
+evidence. Package versions do not change this golden file.
+It also checks identical code-only/edge-enabled graphs
 and compatibility with both graph engines. Review normalized output under
 `TestResults/CodeAssetEdges/` before updating an expectation.
 
@@ -93,7 +93,7 @@ dotnet test --project tests/CodeGraphExtractor.Tests -- --filter "FullyQualified
 ```
 
 The static checks cover labels/key sets, managed aliases/cycles, generics, lazy
-references, package code/assets, script associations, scenes, bundles, and built-ins.
+references, package code/assets, attached scripts, scenes, bundles, and built-ins.
 All extended fixture tests run without Play Mode.
 
 To refresh an older fixture, update the C# sources while preserving its `.meta`
