@@ -44,7 +44,7 @@ patterns. `CodeAssetEdgeExtractor` joins these facts to the saved Unity referenc
 
 | Relationship | Direction | Meaning |
 | --- | --- | --- |
-| `UsesScript` | Asset to code | An attached script or a script-file declaration identifies a code type. |
+| `UsesScript` | Asset to code | An attached script identifies a code type. |
 | `ReferencesAsset` | Code to asset | A saved serialized field identifies an asset. |
 | `LoadsAsset` | Code to asset | A recognized load call identifies a resolved or potential asset target. |
 
