@@ -6,10 +6,11 @@ scan includes imported files under `Assets/` and `Packages/`, including scripts
 and DLLs. Player-only code, inactive conditional branches, and binary library
 implementations are outside the source graph.
 
-See the root guide for [prerequisites](../../README.md#prerequisites),
-[build/test commands](../../README.md#build-and-test), and
-[package installation](../../README.md#scan-a-unity-project).
-Commands below run from the repository root.
+See the root guide for [prerequisites](../getting-started.md#prerequisites),
+[build/test commands](../getting-started.md#build-and-test), and
+[package installation](../getting-started.md#scan-a-unity-project).
+Commands below run from the repository root. For GUI integration, use the
+[Analysis API](analysis-api.md).
 
 ## Export a code graph
 
@@ -26,7 +27,7 @@ refresh it in a closed project. The executable's version must match
 
 ## Export code-to-asset edges
 
-After [scanning assets](../../README.md#scan-a-unity-project), export code and
+After [scanning assets](../getting-started.md#scan-a-unity-project), export code and
 cross-graph edges together:
 
 ```sh
@@ -57,7 +58,8 @@ string edgeJson = CodeGraphJsonSerializer.SerializeCodeAssetEdges(extraction.Cod
 `WriteCodeGraphToFileAsync` and `WriteCodeAssetEdgesToFileAsync` replace their
 respective files only after a successful write.
 `WriteCodeGraphWithAssetEdgesToFilesAsync` stages both outputs and restores the
-previous files if replacement fails.
+previous files if replacement fails. HTTP publication is described in the
+[API guide](analysis-api.md#publication-and-cancellation).
 
 ## Unity batch export
 
@@ -108,7 +110,7 @@ check every cached input for freshness.
 ## Code graph JSON contract
 
 The graph has `schemaVersion: 1`, `nodes`, `edges`, and `fileEdges`. See the
-[minimal example](example-code-graph.json). Each node is a type with an
+[minimal example](../../src/CodeGraphExtractor/example-code-graph.json). Each node is a type with an
 assembly-qualified declaration ID and project-relative declarations with
 one-based lines. Partial types share one node; generic IDs encode arity.
 
@@ -132,7 +134,7 @@ calls are not recovered.
 The third document is `{ "schemaVersion": 1, "edges": [...], "diagnostics": [...] }`.
 It contains no nodes or internal code-to-code / asset-to-asset edges. Asset input
 retains its `items` array and `_guid`, `_name`, `_path`, `_type`, `_dependencies` fields.
-See the [example edge document](CodeAssetEdges/example-code-asset-edges.json).
+See the [example edge document](../../src/CodeGraphExtractor/CodeAssetEdges/example-code-asset-edges.json).
 
 | Relationship | Source ID | Target ID | Evidence |
 | --- | --- | --- | --- |
@@ -155,7 +157,7 @@ the enclosing named member.
 
 ### Edge resolution
 
-See [Code-to-asset edge resolution](CodeAssetEdges/README.md) for the reference
+See [Code-to-asset edge resolution](asset-linking.md) for the reference
 mechanisms, resolution steps, and links to the implementation.
 
 ### Addressables are resolved without running gameplay
@@ -197,5 +199,5 @@ project evidence. Dirty/missing/uninspectable assets produce diagnostics; load
 diagnostics include the source line. Some package test/template scenes cannot be
 opened by Unity and remain in the inventory with `AssetInspectionFailed`.
 
-The [Unity fixtures](../../tests/CodeGraphExtractor.Tests/Integration/README.md#unity-code-to-asset-fixture)
+The [Unity fixtures](testing.md#unity-code-to-asset-fixture)
 check supported references, original graph formats, and preservation of saved files.

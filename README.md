@@ -1,76 +1,44 @@
 # Game Code Asset Dependencies
 
-Export and query Unity asset dependencies, C# type/file dependencies, and the
-links between them. The .NET graph engines and Windows viewer use the original
-asset and code graphs. Unity exports project data, and the .NET extractor
-produces the code graph and cross-graph edges. A separate Python toolkit
-produces project reports.
-
-| Output | Contents |
-| --- | --- |
-| `scan_output.json` | Imported assets and scripts from `Assets/` and packages, identified by Unity GUID, with asset dependencies |
-| `code-graph.json` | C# type nodes, type relationships, and file relationships |
-| `code-asset-edges.json` | Optional cross-graph edges using the existing IDs and code-file paths |
-
-## Prerequisites
-
-- .NET 10 SDK for the backend and viewer
-- Unity 2022.3 or later for the Editor package
-- Python 3.10 or later for the independent reporting toolkit; standard library only
-- Windows for the full solution build and WinForms viewer
-
-## Build and test
-
-Run from the repository root:
-
-```sh
-dotnet restore GraphEngine.slnx
-dotnet build GraphEngine.slnx --no-restore
-dotnet test --solution GraphEngine.slnx --no-build
-python -m unittest discover -s tools/unity-analysis-toolkit/tests
-```
-
-The .NET suite includes a controlled code-extraction fixture that does not
-require Unity to be installed. Additional real-project and Unity checks are
-described in the integration-testing guide below.
-
-## Scan a Unity project
-
-Add `unity/com.gamedev.asset-dependency-visualizer` through Unity Package Manager
-as a local package. In Unity, open **Window > Scan Asset Dependencies**, click
-**Get Total Assets**, then **Start Scan**. Choose an output folder and click
-**Save Scan**. Save generated output outside the project's `Assets/` folder.
-
-For code extraction and the optional third edge file, follow the
-[extractor guide](src/CodeGraphExtractor/README.md).
-
-## View a graph
-
-```sh
-dotnet run --project src/GraphViewer
-```
-
-Select the asset or code mode before opening the corresponding JSON file. The
-viewer loads those two formats separately. See the [viewer guide](src/GraphViewer/README.md)
-for controls and a screenshot. Cross-graph visualization is separate work.
+Generate Unity asset dependencies, C# type/file dependencies, and the links
+between them. Analysis reads saved project data and source code without entering
+Play Mode. Known references resolve to assets; uncertain targets remain potential
+or produce diagnostics.
 
 ## Documentation
 
-| Topic | Home |
-| --- | --- |
-| Code/edge export, .NET API, and JSON contracts | [Extractor guide](src/CodeGraphExtractor/README.md) |
-| How code-to-asset edges are resolved, with implementation links | [Edge resolution](src/CodeGraphExtractor/CodeAssetEdges/README.md) |
-| Viewer controls and graph engine responsibilities | [Viewer guide](src/GraphViewer/README.md) |
-| Expected-graph comparison and the real Unity compatibility fixture | [Integration testing](tests/CodeGraphExtractor.Tests/Integration/README.md) |
-| Python report commands, options, and output descriptions | [Unity Analysis Toolkit](tools/unity-analysis-toolkit/README.md) |
-| Branches, validation before review, and pull requests | [Contributing](CONTRIBUTING.md) |
+The [documentation](docs/index.md) explains setup, architecture, reference
+resolution, JSON outputs, the HTTP API, viewer, Python toolkit, and testing.
+DocFX generates a searchable HTML site and .NET API reference from these sources.
 
-## Repository layout
+From the repository root:
 
-```text
-src/       .NET extractors, CLI, graph engines, and Windows viewer
-docs/      Documentation screenshots
-tests/     Unit/integration tests, expected graphs, and Unity fixtures
-tools/     Independent Python analysis toolkit
-unity/     Unity Editor asset scanner, reference/compilation exporters, and batch entry point
+```sh
+dotnet tool restore
+dotnet docfx docfx.json --serve
 ```
+
+Open `http://localhost:8080`. To build without serving:
+
+```sh
+dotnet docfx docfx.json --warningsAsErrors
+```
+
+Generated HTML is in `docs/_site/`; it is not committed. CI also builds the site
+and uploads it as the `documentation` artifact. This does not publish a public site.
+
+## Analyze a project
+
+Install the matching Unity Editor and add the local package from
+`unity/com.gamedev.asset-dependency-visualizer` to the project. Then start the API:
+
+```sh
+dotnet run --project src/AnalysisApi
+```
+
+Open `http://127.0.0.1:5288/swagger`, or send
+`POST /api/unity/analysis` with `{ "projectPath": "C:/Games/MyGame" }`.
+The API generates the asset graph, code graph, and cross-graph edges together.
+See [getting started](docs/getting-started.md) for the CLI and viewer workflows.
+
+For contributions, see [CONTRIBUTING.md](CONTRIBUTING.md).
