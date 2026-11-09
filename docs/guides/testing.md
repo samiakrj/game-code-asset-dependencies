@@ -1,23 +1,23 @@
 # Extractor integration testing
 
-Use the [root build/test commands](../../../README.md#build-and-test) for normal
+Use the [root build/test commands](../getting-started.md#build-and-test) for normal
 CI. Unity-dependent tests are opt-in and reported as skipped when their project
 variables are absent.
 
 ## Controlled code-graph fixture
 
 Without external-project variables, the suite copies
-[ControlledUnityProject](../../CodeGraphFixtures/ControlledUnityProject/) to a
+`ControlledUnityProject` to a
 temporary directory and creates a portable compilation manifest. Unity is not required.
 
-The [hand-written expected graph](../../CodeGraphFixtures/ControlledUnityProject/expected-code-graph.json)
+The [hand-written expected graph](../../tests/CodeGraphFixtures/ControlledUnityProject/expected-code-graph.json)
 checks nodes, type edges, and file edges. Duplicate records always fail. `strict`
 defaults to `true`; use `false` for a manually verified subset of a larger project.
 
 ## Validate a real Unity project
 
 Keep game checkouts outside this repository. Ensure the project compiles and
-[refresh its compilation manifest](../../../src/CodeGraphExtractor/README.md#export-a-code-graph).
+[refresh its compilation manifest](code-extraction.md#export-a-code-graph).
 Create a hand-written expected graph, then run from the repository root:
 
 ```powershell
@@ -33,11 +33,11 @@ duplicate, or invalid records; actual JSON is saved under `TestResults/CodeGraph
 
 ## Unity code-to-asset fixture
 
-Use a fresh disposable project meeting the [prerequisites](../../../README.md#prerequisites),
+Use a fresh disposable project meeting the [prerequisites](../getting-started.md#prerequisites),
 with the local exporter package installed. The fixtures save assets/scenes and
 change Build Settings/importer assignments; creation refuses existing fixture data.
 
-Copy [CodeAssetLinks](../../CodeGraphFixtures/CodeAssetLinks/) to `Assets/CodeAssetLinks`.
+Copy `CodeAssetLinks` to `Assets/CodeAssetLinks`.
 With the project closed, run:
 
 ```sh
@@ -50,7 +50,7 @@ and preservation of asset bytes, scene setup, and the original scan. Dirty scene
 must remain unsaved. It exports `Library/CodeGraphExtractor/fixture-assets.json`,
 the manifest, and reference cache. The log must contain `CODE_ASSET_EDGE_FIXTURE_PASSED`.
 
-Compare with the [expected edges](../../CodeGraphFixtures/CodeAssetLinks.expected-edges.json):
+Compare with the [expected edges](../../tests/CodeGraphFixtures/CodeAssetLinks.expected-edges.json):
 
 ```powershell
 $previousFixturePath = $env:CODE_ASSET_FIXTURE_PROJECT_PATH
@@ -71,7 +71,7 @@ and compatibility with both graph engines. Review normalized output under
 ## Static Addressables fixture
 
 Use a separate disposable project with Addressables and the exporter package
-installed. Copy [ExtendedCodeAssetLinks](../../CodeGraphFixtures/ExtendedCodeAssetLinks/)
+installed. Copy `ExtendedCodeAssetLinks`
 to `Assets/ExtendedCodeAssetLinks`. These fixtures have been checked with Unity
 2022.3 and Addressables 1.21.21/2.0.8.
 
@@ -101,3 +101,20 @@ files and GUIDs, then run
 `ExtendedAssetLinkFixtureSetup.RefreshConfiguredReferences`, then
 `ProjectCoverageFixtureSetup.ConfigureAndVerify`. Recreate the disposable fixture if script GUIDs
 changed. Restore or remove the environment variable when done.
+
+### API and open-Editor checks
+
+The prepared extended fixture also checks background launch, reuse of an open
+Editor, static analysis, preservation of scene/start-scene settings, and protection
+of unsaved objects:
+
+```powershell
+$env:UNITY_API_FIXTURE_PROJECT_PATH = "C:\path\to\scratch-project"
+dotnet test --project tests/AnalysisApi.Tests -- --filter "FullyQualifiedName~UnityApiFixture_"
+Remove-Item Env:UNITY_API_FIXTURE_PROJECT_PATH
+```
+
+The matching Editor is found through Unity Hub; `UNITY_API_FIXTURE_EDITOR_PATH`
+can override it. Tests launch disposable Editors and modify fixture scenes. Run
+separately from extractor tests reading the same project. Normal CI uses fakes
+for HTTP contracts, cancellation, and publication; no Unity installation is needed.
