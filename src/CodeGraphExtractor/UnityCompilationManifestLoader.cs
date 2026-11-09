@@ -51,21 +51,10 @@ internal sealed class UnityCompilationManifestLoader
 
     private static void ValidateUnityVersion(string manifestVersion, string unityProjectRootPath)
     {
-        var projectVersion = ReadProjectEditorVersion(unityProjectRootPath);
+        var projectVersion = UnityProjectPaths.ReadEditorVersion(unityProjectRootPath);
         if (!string.Equals(manifestVersion, projectVersion, StringComparison.Ordinal))
             throw new InvalidDataException($"Manifest Unity version '{manifestVersion}' does not match project version "
                 + $"'{projectVersion}'. Export the manifest with the project's Unity Editor version.");
-    }
-
-    internal static string ReadProjectEditorVersion(string unityProjectRootPath)
-    {
-        const string key = "m_EditorVersion:";
-        var projectVersion = File.ReadLines(Path.Combine(unityProjectRootPath, "ProjectSettings", "ProjectVersion.txt"))
-            .Select(line => line.Trim())
-            .FirstOrDefault(line => line.StartsWith(key, StringComparison.Ordinal))?[key.Length..].Trim();
-        if (string.IsNullOrWhiteSpace(projectVersion))
-            throw new InvalidDataException("ProjectVersion.txt does not specify a Unity Editor version.");
-        return projectVersion;
     }
 
     private CSharpCompilation BuildUnityAssemblyCompilation(string assemblyName)
@@ -95,8 +84,28 @@ internal sealed class UnityCompilationManifestLoader
             compilerArguments.AnalyzerConfigPaths.Select(ResolveManifestPath)
                 .Distinct(UnityProjectPaths.ProjectPathComparer).ToArray(),
             cancellationToken);
+        compilation = IncludeGeneratedSourceFiles(compilation, compilerArguments);
         compilations.Add(assemblyName, compilation);
         visiting.Remove(assemblyName);
+        return compilation;
+    }
+
+    private CSharpCompilation IncludeGeneratedSourceFiles(CSharpCompilation compilation, CSharpCommandLineArguments compilerArguments)
+    {
+        var originalPaths = compilerArguments.SourceFiles.Select(file => ResolveManifestPath(file.Path)).ToHashSet(UnityProjectPaths.ProjectPathComparer);
+        foreach (var tree in compilation.SyntaxTrees.Where(tree => !originalPaths.Contains(tree.FilePath)).ToArray())
+        {
+            var relativePath = tree.FilePath.Replace('\\', '/');
+            if (Path.IsPathRooted(relativePath) || relativePath.Split('/').Any(part => part is "." or ".." or ""))
+                throw new InvalidDataException("A source generator returned an invalid source path.");
+            var generatedRoot = Path.Combine(UnityProjectPaths.GetDataDirectory(unityProjectRootPath), "GeneratedSources");
+            var outputPath = Path.GetFullPath(Path.Combine(generatedRoot, compilation.AssemblyName!, relativePath));
+            if (!UnityProjectPackagePaths.IsContainedPath(Path.GetRelativePath(generatedRoot, outputPath)))
+                throw new InvalidDataException("A generated source path escapes the generated-source directory.");
+            Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
+            File.WriteAllText(outputPath, tree.GetText(cancellationToken).ToString());
+            compilation = compilation.ReplaceSyntaxTree(tree, tree.WithFilePath(outputPath));
+        }
         return compilation;
     }
 
@@ -176,7 +185,7 @@ internal sealed class UnityCompilationManifestLoader
     }
 
     private string ResolveManifestPath(string manifestPathValue) =>
-        Path.GetFullPath(manifestPathValue, unityProjectRootPath);
+        UnityProjectPaths.ResolveProjectFilePath(unityProjectRootPath, manifestPathValue);
 
     private sealed class Manifest
     {

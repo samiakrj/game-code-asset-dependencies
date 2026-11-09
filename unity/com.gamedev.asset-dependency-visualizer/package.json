@@ -1,8 +1,8 @@
 {
   "name": "com.gamedev.asset-dependency-visualizer",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "Game Code Asset Dependencies",
-  "description": "Editor tools for exporting Unity asset dependencies and active script compilation inputs for code graph analysis.",
+  "description": "Editor tools and a batch-mode entry point for exporting Unity asset dependencies, script compilation inputs, and code-to-asset references for graph analysis.",
   "unity": "2022.3",
   "unityRelease": "0f1",
   "documentationUrl": "",

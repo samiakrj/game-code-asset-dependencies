@@ -19,7 +19,7 @@ internal static class RoslynCodeGraphBuilder
             foreach (var syntaxTree in compilation.SyntaxTrees)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!UnityProjectPaths.IsSourceFileUnderAssets(syntaxTree.FilePath, unityProjectRootPath)) continue;
+                if (!UnityProjectPaths.IsProjectSourceFile(syntaxTree.FilePath, unityProjectRootPath)) continue;
                 CollectNodesFromSyntaxTree(
                     compilation, syntaxTree, unityProjectRootPath, nodesById, cancellationToken);
             }
@@ -93,7 +93,7 @@ internal static class RoslynCodeGraphBuilder
 
     private static CodeDeclaration[] GetProjectDeclarationLocations(ISymbol symbol, string unityProjectRootPath) =>
         symbol.Locations.Where(location => location.IsInSource
-                && UnityProjectPaths.IsSourceFileUnderAssets(
+                && UnityProjectPaths.IsProjectSourceFile(
                     location.SourceTree?.FilePath ?? string.Empty, unityProjectRootPath))
             .Select(location => new CodeDeclaration(
                 UnityProjectPaths.ToProjectRelativePath(unityProjectRootPath, location.SourceTree!.FilePath),
@@ -102,7 +102,7 @@ internal static class RoslynCodeGraphBuilder
             .OrderBy(location => location.FilePath, StringComparer.Ordinal)
             .ThenBy(location => location.Line).ToArray();
 
-    private static string CreateTypeId(INamedTypeSymbol namedType)
+    internal static string CreateTypeId(INamedTypeSymbol namedType)
     {
         var declarationId = namedType.GetDocumentationCommentId()
             ?? throw new InvalidOperationException($"Project type '{namedType}' has no declaration ID.");

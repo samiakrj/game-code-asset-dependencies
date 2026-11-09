@@ -5,12 +5,44 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 using System.Text;
+using System.Security.Cryptography;
 
 namespace CodeGraphExtractor.Tests.Unit;
 
 [TestClass]
 public sealed class UnityEditorCodeGraphExtractorTests
 {
+    [TestMethod]
+    public void IncludesPackageCacheAndExternalPackageCodeWithStableAssetPaths()
+    {
+        var projectPath = CreateProject(consumerSource: "public class Consumer { private CachedDependency cached; private LocalDependency local; }");
+        var externalPackage = Path.Combine(Path.GetTempPath(), "ExternalPackage-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(externalPackage);
+        try
+        {
+            var cachedSource = Path.Combine(projectPath, "Library/PackageCache/com.example.cached@1.2.3/Runtime/CachedDependency.cs");
+            Directory.CreateDirectory(Path.GetDirectoryName(cachedSource)!);
+            File.WriteAllText(cachedSource, "public class CachedDependency { }");
+            var localSource = Path.Combine(externalPackage, "LocalDependency.cs");
+            File.WriteAllText(localSource, "public class LocalDependency { }");
+            var manifestPath = UnityProjectPaths.GetCompilationManifestPath(projectPath);
+            var manifest = JsonNode.Parse(File.ReadAllText(manifestPath))!;
+            manifest["packages"] = new JsonArray(JsonSerializer.SerializeToNode(new { assetPath = "Packages/com.example.local", resolvedPath = externalPackage }));
+            manifest["assemblies"]![0]!["sourceFiles"]!.AsArray().Add(cachedSource);
+            manifest["assemblies"]![0]!["sourceFiles"]!.AsArray().Add("Packages/com.example.local/LocalDependency.cs");
+            File.WriteAllText(manifestPath, manifest.ToJsonString());
+            var graph = new UnityEditorCodeGraphExtractor().ExtractCodeGraph(projectPath);
+            Assert.AreEqual("Packages/com.example.cached/Runtime/CachedDependency.cs", graph.Nodes.Single(node => node.Name == "CachedDependency").Declarations.Single().FilePath);
+            Assert.AreEqual("Packages/com.example.local/LocalDependency.cs", graph.Nodes.Single(node => node.Name == "LocalDependency").Declarations.Single().FilePath);
+            Assert.IsTrue(graph.FileEdges.Any(edge => edge.SourceFilePath == "Assets/Consumer.cs" && edge.TargetFilePath == "Packages/com.example.local/LocalDependency.cs"));
+        }
+        finally
+        {
+            Directory.Delete(projectPath, true);
+            Directory.Delete(externalPackage, true);
+        }
+    }
+
     [TestMethod]
     public void ExtractsFromExistingEditorManifest()
     {
@@ -43,7 +75,7 @@ public sealed class UnityEditorCodeGraphExtractorTests
         try
         {
             var responseFilePath = Path.Combine(unityProjectRootPath, "Assets", "csc.rsp");
-            var manifestPath = UnityEditorManifestProcessRunner.GetManifestPath(unityProjectRootPath);
+            var manifestPath = UnityProjectPaths.GetCompilationManifestPath(unityProjectRootPath);
             var manifest = JsonNode.Parse(File.ReadAllText(manifestPath))!;
             manifest["assemblies"]![0]!["responseFiles"]![0] = responseFilePath;
             File.WriteAllText(manifestPath, manifest.ToJsonString());
@@ -288,7 +320,8 @@ public sealed class UnityEditorCodeGraphExtractorTests
             File.WriteAllText(Path.Combine(unityProjectRootPath, "Assets", "Response.globalconfig"),
                 "is_global = true\nglobal_level = 2\nbuild_property.GeneratedTypeName = GeneratedFromResponse\n");
             var graph = new UnityEditorCodeGraphExtractor().ExtractCodeGraph(unityProjectRootPath);
-            Assert.HasCount(2, graph.Nodes);
+            Assert.HasCount(3, graph.Nodes);
+            Assert.IsTrue(graph.Nodes.Single(node => node.Name == "GeneratedFromResponse").Declarations.Single().FilePath.StartsWith("Generated/", StringComparison.Ordinal));
         }
         finally
         {
@@ -311,7 +344,8 @@ public sealed class UnityEditorCodeGraphExtractorTests
             File.WriteAllText(Path.Combine(unityProjectRootPath, "Assets", "Generator.globalconfig"),
                 "is_global = true\nbuild_property.GeneratedTypeName = GeneratedFromConfig\n");
             var graph = new UnityEditorCodeGraphExtractor().ExtractCodeGraph(unityProjectRootPath);
-            Assert.HasCount(2, graph.Nodes);
+            Assert.HasCount(3, graph.Nodes);
+            Assert.IsTrue(graph.Nodes.Single(node => node.Name == "GeneratedFromConfig").Declarations.Single().FilePath.StartsWith("Generated/", StringComparison.Ordinal));
         }
         finally
         {
@@ -340,6 +374,31 @@ public sealed class UnityEditorCodeGraphExtractorTests
         {
             Directory.Delete(unityProjectRootPath, recursive: true);
         }
+    }
+
+    [TestMethod]
+    public void StaticExtractionIgnoresOldRuntimeCaptureFiles()
+    {
+        var projectPath = CreateProject();
+        try
+        {
+            var assetGraphPath = Path.Combine(UnityProjectPaths.GetDataDirectory(projectPath), "assets.json");
+            File.WriteAllText(assetGraphPath, "{\"items\":[]}");
+            File.WriteAllText(UnityProjectPaths.GetCodeAssetReferencesPath(projectPath), JsonSerializer.Serialize(new
+            {
+                schemaVersion = 2, projectRoot = projectPath,
+                assetGraphSha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(assetGraphPath))).ToLowerInvariant(),
+                assetTypes = Array.Empty<object>(), scriptReferences = Array.Empty<object>(),
+                serializedReferences = Array.Empty<object>(), diagnostics = Array.Empty<object>()
+            }));
+            File.WriteAllText(Path.Combine(UnityProjectPaths.GetDataDirectory(projectPath), "runtime-code-asset-references.json"), "{invalid");
+
+            var result = new UnityEditorCodeGraphExtractor().ExtractCodeGraphWithAssetEdges(projectPath, assetGraphPath);
+
+            Assert.IsEmpty(result.CodeAssetEdges.Edges);
+            Assert.IsEmpty(result.CodeAssetEdges.Diagnostics);
+        }
+        finally { Directory.Delete(projectPath, recursive: true); }
     }
 
     private static string CreateProject(
@@ -386,7 +445,7 @@ public sealed class UnityEditorCodeGraphExtractorTests
                 }
             }
         };
-        var manifestPath = UnityEditorManifestProcessRunner.GetManifestPath(unityProjectRootPath);
+        var manifestPath = UnityProjectPaths.GetCompilationManifestPath(unityProjectRootPath);
         Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
         File.WriteAllText(manifestPath, JsonSerializer.Serialize(manifest));
         return unityProjectRootPath;

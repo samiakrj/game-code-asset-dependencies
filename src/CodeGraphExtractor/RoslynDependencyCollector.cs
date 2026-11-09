@@ -24,7 +24,7 @@ internal static class RoslynDependencyCollector
             foreach (var syntaxTree in compilation.SyntaxTrees)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!UnityProjectPaths.IsSourceFileUnderAssets(syntaxTree.FilePath, unityProjectRootPath)) continue;
+                if (!UnityProjectPaths.IsProjectSourceFile(syntaxTree.FilePath, unityProjectRootPath)) continue;
                 CollectDependenciesFromSyntaxTree(
                     compilation, syntaxTree, unityProjectRootPath,
                     getProjectTypeNodeId, getProjectTypeDeclarationFilePaths,
@@ -327,7 +327,7 @@ internal static class RoslynDependencyCollector
 
         filePaths = targetMethod.DeclaringSyntaxReferences
             .Select(reference => reference.SyntaxTree.FilePath)
-            .Where(filePath => UnityProjectPaths.IsSourceFileUnderAssets(filePath, unityProjectRootPath))
+            .Where(filePath => UnityProjectPaths.IsProjectSourceFile(filePath, unityProjectRootPath))
             .Select(filePath => UnityProjectPaths.ToProjectRelativePath(unityProjectRootPath, filePath))
             .Distinct(UnityProjectPaths.ProjectPathComparer)
             .OrderBy(filePath => filePath, StringComparer.Ordinal)

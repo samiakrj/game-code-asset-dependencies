@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "edges": [
+    {
+      "sourceNodeId": "11111111111111111111111111111111",
+      "targetNodeId": "UnityAssembly:Assembly-CSharp::T:Game.Inventory",
+      "relationship": "UsesScript",
+      "codeFilePath": "Assets/Inventory.cs",
+      "sites": [
+        {
+          "kind": "Script",
+          "ownerAssetGuid": "11111111111111111111111111111111",
+          "objectPath": "Player[0]#1:Inventory",
+          "editorOnly": false
+        }
+      ]
+    },
+    {
+      "sourceNodeId": "UnityAssembly:Assembly-CSharp::T:Game.Inventory",
+      "targetNodeId": "22222222222222222222222222222222",
+      "relationship": "ReferencesAsset",
+      "codeFilePath": "Assets/Inventory.cs",
+      "sites": [
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "11111111111111111111111111111111",
+          "objectPath": "Player[0]#1:Inventory",
+          "propertyPath": "projectilePrefab",
+          "member": "projectilePrefab",
+          "line": 8,
+          "column": 23,
+          "editorOnly": false
+        }
+      ]
+    },
+    {
+      "sourceNodeId": "UnityAssembly:Assembly-CSharp::T:Game.Player",
+      "targetNodeId": "22222222222222222222222222222222",
+      "relationship": "LoadsAsset",
+      "codeFilePath": "Assets/Player.Combat.cs",
+      "sites": [
+        {
+          "kind": "Resources.Load",
+          "member": "M:Game.Player.Fire",
+          "line": 12,
+          "column": 9,
+          "lookupKey": "Prefabs/Bullet",
+          "editorOnly": false
+        },
+        {
+          "kind": "Addressables.LoadAssetAsync",
+          "member": "M:Game.Player.LoadProjectile(System.String)",
+          "line": 18,
+          "column": 9,
+          "lookupKey": "projectiles/bullet",
+          "editorOnly": false,
+          "isPotential": true
+        }
+      ]
+    }
+  ],
+  "diagnostics": [
+    {
+      "code": "PotentialAssetLoad",
+      "message": "Static analysis found 1 possible asset target; the selected key depends on execution.",
+      "codeNodeId": "UnityAssembly:Assembly-CSharp::T:Game.Player",
+      "codeFilePath": "Assets/Player.Combat.cs",
+      "line": 18
+    }
+  ]
+}

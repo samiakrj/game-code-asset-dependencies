@@ -1,0 +1,522 @@
+{
+  "schemaVersion": 1,
+  "edges": [
+    {
+      "sourceNodeId": "Assets/CodeAssetLinks/Data/Config.asset",
+      "targetNodeId": "UnityAssembly:Assembly-CSharp::T:CodeAssetLinkConfig",
+      "relationship": "UsesScript",
+      "codeFilePath": "Assets/CodeAssetLinks/CodeAssetLinkConfig.cs",
+      "sites": [
+        {
+          "kind": "Script",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Config.asset",
+          "objectPath": "CodeAssetLinkConfig:Config#11400000",
+          "editorOnly": false
+        }
+      ]
+    },
+    {
+      "sourceNodeId": "Assets/CodeAssetLinks/Data/Main.unity",
+      "targetNodeId": "UnityAssembly:Assembly-CSharp::T:CodeAssetLinkFixture",
+      "relationship": "UsesScript",
+      "codeFilePath": "Assets/CodeAssetLinks/CodeAssetLinkFixture.cs",
+      "sites": [
+        {
+          "kind": "Script",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Main.unity",
+          "objectPath": "PlayerOne[0]#1:CodeAssetLinkFixture",
+          "editorOnly": false
+        },
+        {
+          "kind": "Script",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Main.unity",
+          "objectPath": "PlayerTwo[1]#1:CodeAssetLinkFixture",
+          "editorOnly": false
+        }
+      ]
+    },
+    {
+      "sourceNodeId": "Assets/CodeAssetLinks/Data/Player.prefab",
+      "targetNodeId": "UnityAssembly:Assembly-CSharp::T:CodeAssetLinkFixture",
+      "relationship": "UsesScript",
+      "codeFilePath": "Assets/CodeAssetLinks/CodeAssetLinkFixture.cs",
+      "sites": [
+        {
+          "kind": "Script",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Player.prefab",
+          "objectPath": "Player[0]#1:CodeAssetLinkFixture",
+          "editorOnly": false
+        }
+      ]
+    },
+    {
+      "sourceNodeId": "Assets/CodeAssetLinks/Data/Resources/CodeAssetLinks/ResourcePlayer.prefab",
+      "targetNodeId": "UnityAssembly:Assembly-CSharp::T:CodeAssetLinkFixture",
+      "relationship": "UsesScript",
+      "codeFilePath": "Assets/CodeAssetLinks/CodeAssetLinkFixture.cs",
+      "sites": [
+        {
+          "kind": "Script",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Resources/CodeAssetLinks/ResourcePlayer.prefab",
+          "objectPath": "ResourcePlayer[0]#1:CodeAssetLinkFixture",
+          "editorOnly": false
+        }
+      ]
+    },
+    {
+      "sourceNodeId": "Assets/CodeAssetLinks/Data/Squad.prefab",
+      "targetNodeId": "UnityAssembly:Assembly-CSharp::T:CodeAssetLinkFixture",
+      "relationship": "UsesScript",
+      "codeFilePath": "Assets/CodeAssetLinks/CodeAssetLinkFixture.cs",
+      "sites": [
+        {
+          "kind": "Script",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Squad.prefab",
+          "objectPath": "Squad[0]/Player[0]#1:CodeAssetLinkFixture",
+          "editorOnly": false
+        }
+      ]
+    },
+    {
+      "sourceNodeId": "UnityAssembly:Assembly-CSharp-Editor::T:CodeAssetLinkFixtureSetup",
+      "targetNodeId": "Assets/CodeAssetLinks/Data/Icon.png",
+      "relationship": "LoadsAsset",
+      "codeFilePath": "Assets/CodeAssetLinks/Editor/CodeAssetLinkFixtureSetup.cs",
+      "sites": [
+        {
+          "kind": "AssetDatabase.LoadAssetAtPath",
+          "member": "M:CodeAssetLinkFixtureSetup.CreateFixtureAssets",
+          "line": 60,
+          "column": 30,
+          "lookupKey": "Assets/CodeAssetLinks/Data/Icon.png",
+          "editorOnly": true
+        }
+      ]
+    },
+    {
+      "sourceNodeId": "UnityAssembly:Assembly-CSharp-Editor::T:CodeAssetLinkFixtureSetup",
+      "targetNodeId": "Assets/CodeAssetLinks/Data/Resources/CodeAssetLinks/Bullet.prefab",
+      "relationship": "LoadsAsset",
+      "codeFilePath": "Assets/CodeAssetLinks/Editor/CodeAssetLinkFixtureSetup.cs",
+      "sites": [
+        {
+          "kind": "Resources.LoadAll",
+          "member": "M:CodeAssetLinkFixtureSetup.VerifyUnityLoadSemantics",
+          "line": 111,
+          "column": 33,
+          "lookupKey": "CodeAssetLinks",
+          "editorOnly": false
+        }
+      ]
+    },
+    {
+      "sourceNodeId": "UnityAssembly:Assembly-CSharp-Editor::T:CodeAssetLinkFixtureSetup",
+      "targetNodeId": "Assets/CodeAssetLinks/Data/Resources/CodeAssetLinks/ResourcePlayer.prefab",
+      "relationship": "LoadsAsset",
+      "codeFilePath": "Assets/CodeAssetLinks/Editor/CodeAssetLinkFixtureSetup.cs",
+      "sites": [
+        {
+          "kind": "Resources.Load",
+          "member": "M:CodeAssetLinkFixtureSetup.VerifyUnityLoadSemantics",
+          "line": 109,
+          "column": 13,
+          "lookupKey": "CodeAssetLinks/ResourcePlayer",
+          "editorOnly": false
+        },
+        {
+          "kind": "Resources.LoadAll",
+          "member": "M:CodeAssetLinkFixtureSetup.VerifyUnityLoadSemantics",
+          "line": 111,
+          "column": 33,
+          "lookupKey": "CodeAssetLinks",
+          "editorOnly": false
+        }
+      ]
+    },
+    {
+      "sourceNodeId": "UnityAssembly:Assembly-CSharp::T:CodeAssetLinkConfig",
+      "targetNodeId": "Assets/CodeAssetLinks/Data/Resources/CodeAssetLinks/Bullet.prefab",
+      "relationship": "ReferencesAsset",
+      "codeFilePath": "Assets/CodeAssetLinks/CodeAssetLinkConfig.cs",
+      "sites": [
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Config.asset",
+          "objectPath": "CodeAssetLinkConfig:Config#11400000",
+          "propertyPath": "spawnPrefab",
+          "member": "spawnPrefab",
+          "line": 5,
+          "column": 23,
+          "editorOnly": false
+        }
+      ]
+    },
+    {
+      "sourceNodeId": "UnityAssembly:Assembly-CSharp::T:CodeAssetLinkFixture",
+      "targetNodeId": "Assets/CodeAssetLinks/Data/Resources/CodeAssetLinks/Bullet.prefab",
+      "relationship": "LoadsAsset",
+      "codeFilePath": "Assets/CodeAssetLinks/CodeAssetLinkFixture.cs",
+      "sites": [
+        {
+          "kind": "Resources.Load",
+          "member": "M:CodeAssetLinkFixture.CreateBulletLoader",
+          "line": 28,
+          "column": 59,
+          "lookupKey": "CodeAssetLinks/Bullet",
+          "editorOnly": false
+        },
+        {
+          "kind": "Resources.LoadAll",
+          "member": "M:CodeAssetLinkFixture.LoadAllPrefabs",
+          "line": 27,
+          "column": 45,
+          "lookupKey": "CodeAssetLinks",
+          "editorOnly": false
+        },
+        {
+          "kind": "Resources.Load",
+          "member": "M:CodeAssetLinkFixture.LoadBullet",
+          "line": 24,
+          "column": 39,
+          "lookupKey": "CodeAssetLinks/Bullet",
+          "editorOnly": false
+        },
+        {
+          "kind": "Resources.LoadAsync",
+          "member": "M:CodeAssetLinkFixture.LoadBulletAsync",
+          "line": 25,
+          "column": 49,
+          "lookupKey": "CodeAssetLinks/Bullet",
+          "editorOnly": false
+        }
+      ]
+    },
+    {
+      "sourceNodeId": "UnityAssembly:Assembly-CSharp::T:CodeAssetLinkFixture",
+      "targetNodeId": "Assets/CodeAssetLinks/Data/Resources/CodeAssetLinks/Bullet.prefab",
+      "relationship": "ReferencesAsset",
+      "codeFilePath": "Assets/CodeAssetLinks/CodeAssetLinkFixture.cs",
+      "sites": [
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Main.unity",
+          "objectPath": "PlayerOne[0]#1:CodeAssetLinkFixture",
+          "propertyPath": "\u003CPickup\u003Ek__BackingField",
+          "member": "\u003CPickup\u003Ek__BackingField",
+          "line": 23,
+          "column": 47,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Main.unity",
+          "objectPath": "PlayerOne[0]#1:CodeAssetLinkFixture",
+          "propertyPath": "projectile",
+          "member": "projectile",
+          "line": 19,
+          "column": 23,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Main.unity",
+          "objectPath": "PlayerOne[0]#1:CodeAssetLinkFixture",
+          "propertyPath": "variants.Array.data[0]",
+          "member": "variants",
+          "line": 20,
+          "column": 25,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Main.unity",
+          "objectPath": "PlayerOne[0]#1:CodeAssetLinkFixture",
+          "propertyPath": "variants.Array.data[1]",
+          "member": "variants",
+          "line": 20,
+          "column": 25,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Main.unity",
+          "objectPath": "PlayerTwo[1]#1:CodeAssetLinkFixture",
+          "propertyPath": "\u003CPickup\u003Ek__BackingField",
+          "member": "\u003CPickup\u003Ek__BackingField",
+          "line": 23,
+          "column": 47,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Main.unity",
+          "objectPath": "PlayerTwo[1]#1:CodeAssetLinkFixture",
+          "propertyPath": "variants.Array.data[0]",
+          "member": "variants",
+          "line": 20,
+          "column": 25,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Main.unity",
+          "objectPath": "PlayerTwo[1]#1:CodeAssetLinkFixture",
+          "propertyPath": "variants.Array.data[1]",
+          "member": "variants",
+          "line": 20,
+          "column": 25,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Player.prefab",
+          "objectPath": "Player[0]#1:CodeAssetLinkFixture",
+          "propertyPath": "\u003CPickup\u003Ek__BackingField",
+          "member": "\u003CPickup\u003Ek__BackingField",
+          "line": 23,
+          "column": 47,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Player.prefab",
+          "objectPath": "Player[0]#1:CodeAssetLinkFixture",
+          "propertyPath": "projectile",
+          "member": "projectile",
+          "line": 19,
+          "column": 23,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Player.prefab",
+          "objectPath": "Player[0]#1:CodeAssetLinkFixture",
+          "propertyPath": "variants.Array.data[0]",
+          "member": "variants",
+          "line": 20,
+          "column": 25,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Player.prefab",
+          "objectPath": "Player[0]#1:CodeAssetLinkFixture",
+          "propertyPath": "variants.Array.data[1]",
+          "member": "variants",
+          "line": 20,
+          "column": 25,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Squad.prefab",
+          "objectPath": "Squad[0]/Player[0]#1:CodeAssetLinkFixture",
+          "propertyPath": "\u003CPickup\u003Ek__BackingField",
+          "member": "\u003CPickup\u003Ek__BackingField",
+          "line": 23,
+          "column": 47,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Squad.prefab",
+          "objectPath": "Squad[0]/Player[0]#1:CodeAssetLinkFixture",
+          "propertyPath": "projectile",
+          "member": "projectile",
+          "line": 19,
+          "column": 23,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Squad.prefab",
+          "objectPath": "Squad[0]/Player[0]#1:CodeAssetLinkFixture",
+          "propertyPath": "variants.Array.data[0]",
+          "member": "variants",
+          "line": 20,
+          "column": 25,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Squad.prefab",
+          "objectPath": "Squad[0]/Player[0]#1:CodeAssetLinkFixture",
+          "propertyPath": "variants.Array.data[1]",
+          "member": "variants",
+          "line": 20,
+          "column": 25,
+          "editorOnly": false
+        }
+      ]
+    },
+    {
+      "sourceNodeId": "UnityAssembly:Assembly-CSharp::T:CodeAssetLinkFixture",
+      "targetNodeId": "Assets/CodeAssetLinks/Data/Resources/CodeAssetLinks/ResourcePlayer.prefab",
+      "relationship": "LoadsAsset",
+      "codeFilePath": "Assets/CodeAssetLinks/CodeAssetLinkFixture.cs",
+      "sites": [
+        {
+          "kind": "Resources.LoadAll",
+          "member": "M:CodeAssetLinkFixture.LoadAllPrefabs",
+          "line": 27,
+          "column": 45,
+          "lookupKey": "CodeAssetLinks",
+          "editorOnly": false
+        },
+        {
+          "kind": "Resources.Load",
+          "member": "M:CodeAssetLinkFixture.LoadResourcePlayer",
+          "line": 26,
+          "column": 57,
+          "lookupKey": "CodeAssetLinks/ResourcePlayer",
+          "editorOnly": false
+        }
+      ]
+    },
+    {
+      "sourceNodeId": "UnityAssembly:Assembly-CSharp::T:CodeAssetLinkFixtureBase",
+      "targetNodeId": "Assets/CodeAssetLinks/Data/Icon.png",
+      "relationship": "ReferencesAsset",
+      "codeFilePath": "Assets/CodeAssetLinks/CodeAssetLinkFixture.cs",
+      "sites": [
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Main.unity",
+          "objectPath": "PlayerOne[0]#1:CodeAssetLinkFixture",
+          "propertyPath": "icon",
+          "member": "icon",
+          "line": 8,
+          "column": 22,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Main.unity",
+          "objectPath": "PlayerTwo[1]#1:CodeAssetLinkFixture",
+          "propertyPath": "icon",
+          "member": "icon",
+          "line": 8,
+          "column": 22,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Player.prefab",
+          "objectPath": "Player[0]#1:CodeAssetLinkFixture",
+          "propertyPath": "icon",
+          "member": "icon",
+          "line": 8,
+          "column": 22,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Squad.prefab",
+          "objectPath": "Squad[0]/Player[0]#1:CodeAssetLinkFixture",
+          "propertyPath": "icon",
+          "member": "icon",
+          "line": 8,
+          "column": 22,
+          "editorOnly": false
+        }
+      ]
+    },
+    {
+      "sourceNodeId": "UnityAssembly:Assembly-CSharp::T:CodeAssetLinkSlot",
+      "targetNodeId": "Assets/CodeAssetLinks/Data/Resources/CodeAssetLinks/Bullet.prefab",
+      "relationship": "ReferencesAsset",
+      "codeFilePath": "Assets/CodeAssetLinks/CodeAssetLinkFixture.cs",
+      "sites": [
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Main.unity",
+          "objectPath": "PlayerOne[0]#1:CodeAssetLinkFixture",
+          "propertyPath": "extraSlots.Array.data[0].prefab",
+          "member": "prefab",
+          "line": 14,
+          "column": 23,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Main.unity",
+          "objectPath": "PlayerOne[0]#1:CodeAssetLinkFixture",
+          "propertyPath": "primarySlot.prefab",
+          "member": "prefab",
+          "line": 14,
+          "column": 23,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Main.unity",
+          "objectPath": "PlayerTwo[1]#1:CodeAssetLinkFixture",
+          "propertyPath": "extraSlots.Array.data[0].prefab",
+          "member": "prefab",
+          "line": 14,
+          "column": 23,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Main.unity",
+          "objectPath": "PlayerTwo[1]#1:CodeAssetLinkFixture",
+          "propertyPath": "primarySlot.prefab",
+          "member": "prefab",
+          "line": 14,
+          "column": 23,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Player.prefab",
+          "objectPath": "Player[0]#1:CodeAssetLinkFixture",
+          "propertyPath": "extraSlots.Array.data[0].prefab",
+          "member": "prefab",
+          "line": 14,
+          "column": 23,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Player.prefab",
+          "objectPath": "Player[0]#1:CodeAssetLinkFixture",
+          "propertyPath": "primarySlot.prefab",
+          "member": "prefab",
+          "line": 14,
+          "column": 23,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Squad.prefab",
+          "objectPath": "Squad[0]/Player[0]#1:CodeAssetLinkFixture",
+          "propertyPath": "extraSlots.Array.data[0].prefab",
+          "member": "prefab",
+          "line": 14,
+          "column": 23,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Squad.prefab",
+          "objectPath": "Squad[0]/Player[0]#1:CodeAssetLinkFixture",
+          "propertyPath": "primarySlot.prefab",
+          "member": "prefab",
+          "line": 14,
+          "column": 23,
+          "editorOnly": false
+        }
+      ]
+    }
+  ],
+  "diagnostics": [
+    {
+      "code": "DynamicAssetPath",
+      "message": "Resources.Load uses a non-constant path.",
+      "codeNodeId": "UnityAssembly:Assembly-CSharp::T:CodeAssetLinkFixture",
+      "codeFilePath": "Assets/CodeAssetLinks/CodeAssetLinkFixture.cs",
+      "line": 29
+    }
+  ]
+}

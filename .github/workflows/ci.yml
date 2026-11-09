@@ -19,5 +19,12 @@ jobs:
           python-version: "3.13"
       - run: dotnet restore GraphEngine.slnx
       - run: dotnet build GraphEngine.slnx --no-restore
-      - run: dotnet test --solution GraphEngine.slnx --no-build
+      - run: dotnet test --solution GraphEngine.slnx --no-build --report-trx --results-directory TestResults
       - run: python -m unittest discover -s tools/unity-analysis-toolkit/tests
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: '**/TestResults/*.trx'
+          if-no-files-found: ignore
