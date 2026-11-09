@@ -1,151 +1,103 @@
-# Code Graph Integration Testing
+# Extractor integration testing
 
-This folder contains the integration test used to validate the Code Graph extractor.
+Use the [root build/test commands](../../../README.md#build-and-test) for normal
+CI. Unity-dependent tests are opt-in and reported as skipped when their project
+variables are absent.
 
-The test runs the extractor on a Unity project and compares the generated Code Graph against an expected graph.
+## Controlled code-graph fixture
 
-It can be used in two ways:
+Without external-project variables, the suite copies
+[ControlledUnityProject](../../CodeGraphFixtures/ControlledUnityProject/) to a
+temporary directory and creates a portable compilation manifest. Unity is not required.
 
-- **Strict mode** for small controlled projects where the complete expected graph is known (the generated graph must match exactly the expected graph)
-- **Non-strict mode** for large real-world Unity projects where only a selected set of dependencies is manually verified.
+The [hand-written expected graph](../../CodeGraphFixtures/ControlledUnityProject/expected-code-graph.json)
+checks nodes, type edges, and file edges. Duplicate records always fail. `strict`
+defaults to `true`; use `false` for a manually verified subset of a larger project.
 
-To run the test:
+## Validate a real Unity project
+
+Keep game checkouts outside this repository. Ensure the project compiles and
+[refresh its compilation manifest](../../../src/CodeGraphExtractor/README.md#export-a-code-graph).
+Create a hand-written expected graph, then run from the repository root:
 
 ```powershell
 .\tests\CodeGraphExtractor.Tests\Integration\run-code-graph-validation.ps1 `
   -ProjectPath "C:\path\to\UnityProject" `
-  -ExpectedPath ".\tests\CodeGraphExpected\Game.json"
+  -ExpectedPath "C:\path\to\Game.expected.json"
 ```
 
----
+The script sets `CODE_GRAPH_PROJECT_PATH` and `CODE_GRAPH_EXPECTED_PATH`, runs
+`CodeGraphIntegration_MatchesExpectedGraph`, and restores both variables. Supply
+both together when invoking the test directly. Failures name missing, unexpected,
+duplicate, or invalid records; actual JSON is saved under `TestResults/CodeGraph/`.
 
-## How the test works
+## Unity code-to-asset fixture
 
-The validation process is:
+Use a fresh disposable project meeting the [prerequisites](../../../README.md#prerequisites),
+with the local exporter package installed. The fixtures save assets/scenes and
+change Build Settings/importer assignments; creation refuses existing fixture data.
 
-```text
-Unity Project
-      ↓
-Code Graph Extractor
-      ↓
-Generated Graph
-      ↓
-Compare with Expected Graph
-      ↓
-PASS / FAIL
+Copy [CodeAssetLinks](../../CodeGraphFixtures/CodeAssetLinks/) to `Assets/CodeAssetLinks`.
+With the project closed, run:
+
+```sh
+/path/to/Unity -batchmode -nographics -quit -projectPath /path/to/scratch-project \
+  -executeMethod CodeAssetLinkFixtureSetup.CreateAndVerify -logFile /path/to/fixture.log
 ```
 
-The expected graph is stored as a JSON file under:
+The setup checks serialized-field shapes, nested prefabs, Resources load semantics,
+and preservation of asset bytes, scene setup, and the original scan. Dirty scenes
+must remain unsaved. It exports `Library/CodeGraphExtractor/fixture-assets.json`,
+the manifest, and reference cache. The log must contain `CODE_ASSET_EDGE_FIXTURE_PASSED`.
 
-```text
-tests/CodeGraphExpected/
-```
-
-The test compares the expected nodes, type-level dependencies, and file-level dependencies with the graph produced by the extractor.
-
-It also checks for duplicate nodes and duplicate dependencies.
-
----
-
-# Testing a Controlled Project
-
-Run the test suite from the repository root:
+Compare with the [expected edges](../../CodeGraphFixtures/CodeAssetLinks.expected-edges.json):
 
 ```powershell
-dotnet restore GraphEngine.slnx
-dotnet build GraphEngine.slnx
-dotnet test .\tests\CodeGraphExtractor.Tests\CodeGraphExtractor.Tests.csproj
+$previousFixturePath = $env:CODE_ASSET_FIXTURE_PROJECT_PATH
+try {
+  $env:CODE_ASSET_FIXTURE_PROJECT_PATH = "C:\path\to\scratch-project"
+  dotnet test --project tests/CodeGraphExtractor.Tests -- --filter "FullyQualifiedName~CodeAssetLinkFixture_MatchesExpectedEdges"
+} finally {
+  $env:CODE_ASSET_FIXTURE_PROJECT_PATH = $previousFixturePath
+}
 ```
 
-These tests are intended to verify the complete expected graph and detect regressions, missing dependencies, unexpected dependencies, and duplicates.
+The comparison normalizes GUIDs to paths and covers fixture-owned configured/load
+evidence. Package versions do not change this golden file.
+It also checks identical code-only/edge-enabled graphs
+and compatibility with both graph engines. Review normalized output under
+`TestResults/CodeAssetEdges/` before updating an expectation.
 
----
+## Static Addressables fixture
 
-# Testing a Real Unity Project
+Use a separate disposable project with Addressables and the exporter package
+installed. Copy [ExtendedCodeAssetLinks](../../CodeGraphFixtures/ExtendedCodeAssetLinks/)
+to `Assets/ExtendedCodeAssetLinks`. These fixtures have been checked with Unity
+2022.3 and Addressables 1.21.21/2.0.8.
 
-Real games should remain outside this repository.
+Prepare all static data in order, using the same batch command above with these
+`-executeMethod` values:
 
-Before running the validation, make sure:
+1. `ExtendedAssetLinkFixtureSetup.CreateAndVerify` creates saved fields and Addressables entries.
+2. `ProjectCoverageFixtureSetup.ConfigureAndVerify` adds scene indices, bundle assignments,
+   package asset references, and a built-in sprite.
 
-```text
-the correct Unity project root is used
-the required Unity version is installed
-the Unity project compiles successfully
-the Code Graph compilation manifest exists
-an expected JSON file has been created
+
+
+Require `EXTENDED_CODE_ASSET_FIXTURE_PASSED` and `PROJECT_COVERAGE_FIXTURE_PASSED`
+in the corresponding logs. Set
+`CODE_ASSET_EXTENDED_FIXTURE_PROJECT_PATH` and run:
+
+```sh
+dotnet test --project tests/CodeGraphExtractor.Tests -- --filter "FullyQualifiedName~ExtendedUnityFixture_"
 ```
 
-The Unity project root must contain:
+The static checks cover labels/key sets, managed aliases/cycles, generics, lazy
+references, package code/assets, attached scripts, scenes, bundles, and built-ins.
+All extended fixture tests run without Play Mode.
 
-```text
-Assets/
-Packages/
-ProjectSettings/
-```
-
----
-
-## Generate the Code Graph manifest
-
-If the Unity compilation manifest has not been generated yet, run:
-
-```powershell
-dotnet run --project .\src\CodeGraph.Cli -- `
-  --project "C:\path\to\UnityProject" `
-  --output "C:\path\to\code-graph.json" `
-  --unity-editor "C:\Program Files\Unity\Hub\Editor\<version>\Editor\Unity.exe"
-```
-
-The manifest should then exist under:
-
-```text
-<UnityProject>\Library\CodeGraphExtractor\
-unity-compilation-manifest.unity-code-graph.json
-```
-
-Once the manifest exists, it can be reused for validation.
-
----
-
-# Understanding the Result
-
-Successful validation:
-
-```text
-VALIDATION PASSED
-```
-
-means that the generated graph satisfies the expected graph.
-
-For non-strict validation, this means that all manually selected expected dependencies were found.
-
-Failed validation:
-
-```text
-VALIDATION FAILED
-```
-
-means that at least one expected condition was not satisfied.
-
-The failure message identifies what was missing or incorrect.
-
-Example:
-
-```text
-Missing file edge:
-Assets/.../StoreDownloaderTEST.cs
-|
-Assets/.../StorePath.cs
-|
-Calls
-```
-
-This means the expected `Calls` dependency between those two files was not found.
-
-The generated graph is also written under:
-
-```text
-TestResults/CodeGraph/
-```
-
-and can be inspected when investigating a failure.
+To refresh an older fixture, update the C# sources while preserving its `.meta`
+files and GUIDs, then run
+`ExtendedAssetLinkFixtureSetup.RefreshConfiguredReferences`, then
+`ProjectCoverageFixtureSetup.ConfigureAndVerify`. Recreate the disposable fixture if script GUIDs
+changed. Restore or remove the environment variable when done.

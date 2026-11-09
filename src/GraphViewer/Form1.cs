@@ -44,13 +44,13 @@ public partial class Form1 : Form
                 var valid = engine.Build(json);
 
                 _assetGraph = engine.GetGraph();
+                _assetFilePath = dlg.FileName;
 
                 _lblFile.Text =
                     $"{dlg.FileName}{(valid ? "" : "  ⚠ validation failed")}";
 
                 _canvas.SetGraph(_assetGraph);
 
-                PopulateNodeList();
             }
             else
             {
@@ -58,15 +58,16 @@ public partial class Form1 : Form
                 var valid = engine.Build(json);
 
                 _codeGraph = engine.GetGraph();
+                _codeFilePath = dlg.FileName;
 
                 _lblFile.Text =
                     $"{dlg.FileName}{(valid ? "" : "  ⚠ validation failed")}";
 
                 _canvas.SetGraph(_codeGraph);
 
-                PopulateNodeList();
             }
 
+            PopulateNodeList();
             ClearDetail();
         }
         catch (Exception ex)

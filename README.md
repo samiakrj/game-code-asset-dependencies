@@ -1,81 +1,76 @@
 # Game Code Asset Dependencies
 
-This project scans Unity asset references and exports them as JSON. A .NET graph
-engine loads the scan and supports dependency, dependent, impact-set, and cycle
-queries; a Windows viewer displays the graph. A separate Python toolkit creates
-asset, GUID, and pattern-based C# reference reports. The Python reports are not
-merged into the .NET graph. The Roslyn code graph extractor is documented in
-[CodeGraphExtractor](src/CodeGraphExtractor/README.md).
+Export and query Unity asset dependencies, C# type/file dependencies, and the
+links between them. The .NET graph engines and Windows viewer use the original
+asset and code graphs. Unity exports project data, and the .NET extractor
+produces the code graph and cross-graph edges. A separate Python toolkit
+produces project reports.
 
-## Architecture
-
-```text
-Unity project ── Unity scanner ──> scan_output.json ──> GraphEngine ──> GraphViewer (Windows)
-      ├──────── Python analysis toolkit ──────────────> Markdown and JSON reports
-      └──────── Editor manifest ──> Roslyn extractor ──> code-graph.json
-```
-
-- `GraphEngine` loads Unity scan JSON and provides direct and transitive
-  dependency queries, dependent queries, impact sets, and cycle detection.
-- The Unity Editor package records direct asset-to-asset references by GUID.
-- The Python toolkit analyzes project files independently of the Unity Editor.
-- The code graph JSON is an extractor output for a future merge; GraphEngine and
-  GraphViewer do not load it yet.
+| Output | Contents |
+| --- | --- |
+| `scan_output.json` | Imported assets and scripts from `Assets/` and packages, identified by Unity GUID, with asset dependencies |
+| `code-graph.json` | C# type nodes, type relationships, and file relationships |
+| `code-asset-edges.json` | Optional cross-graph edges using the existing IDs and code-file paths |
 
 ## Prerequisites
 
-- .NET 10 SDK
-- Python 3.10 or later (standard library only)
-- Unity 2022.3 or later to use the Editor package
-- Windows to run the WinForms viewer
+- .NET 10 SDK for the backend and viewer
+- Unity 2022.3 or later for the Editor package
+- Python 3.10 or later for the independent reporting toolkit; standard library only
+- Windows for the full solution build and WinForms viewer
 
-## Setup and build
+## Build and test
+
+Run from the repository root:
 
 ```sh
 dotnet restore GraphEngine.slnx
-dotnet build GraphEngine.slnx
-```
-
-## Tests
-
-```sh
-dotnet test --solution GraphEngine.slnx
+dotnet build GraphEngine.slnx --no-restore
+dotnet test --solution GraphEngine.slnx --no-build
 python -m unittest discover -s tools/unity-analysis-toolkit/tests
 ```
 
+The .NET suite includes a controlled code-extraction fixture that does not
+require Unity to be installed. Additional real-project and Unity checks are
+described in the integration-testing guide below.
+
 ## Scan a Unity project
 
-Add `unity/com.gamedev.asset-dependency-visualizer` to the project's `Packages`
-folder, or add it through Unity Package Manager as a local package. In Unity,
-open **Window > Scan Asset Dependencies**, click **Get Total Assets**, then
-**Start Scan**. Choose an output folder and click **Save Scan**.
+Add `unity/com.gamedev.asset-dependency-visualizer` through Unity Package Manager
+as a local package. In Unity, open **Window > Scan Asset Dependencies**, click
+**Get Total Assets**, then **Start Scan**. Choose an output folder and click
+**Save Scan**. Save generated output outside the project's `Assets/` folder.
 
-## View a scan
+For code extraction and the optional third edge file, follow the
+[extractor guide](src/CodeGraphExtractor/README.md).
 
-On Windows, run:
+## View a graph
 
 ```sh
 dotnet run --project src/GraphViewer
 ```
 
-Use **Open** to select the JSON scan file.
+Select the asset or code mode before opening the corresponding JSON file. The
+viewer loads those two formats separately. See the [viewer guide](src/GraphViewer/README.md)
+for controls and a screenshot. Cross-graph visualization is separate work.
 
-## Run the Python reports
+## Documentation
 
-```sh
-python tools/unity-analysis-toolkit/run_analysis.py /path/to/unity-project --output ./reports
-```
-
-See the [toolkit README](tools/unity-analysis-toolkit/README.md) for report
-details and options.
+| Topic | Home |
+| --- | --- |
+| Code/edge export, .NET API, and JSON contracts | [Extractor guide](src/CodeGraphExtractor/README.md) |
+| How code-to-asset edges are resolved, with implementation links | [Edge resolution](src/CodeGraphExtractor/CodeAssetEdges/README.md) |
+| Viewer controls and graph engine responsibilities | [Viewer guide](src/GraphViewer/README.md) |
+| Expected-graph comparison and the real Unity compatibility fixture | [Integration testing](tests/CodeGraphExtractor.Tests/Integration/README.md) |
+| Python report commands, options, and output descriptions | [Unity Analysis Toolkit](tools/unity-analysis-toolkit/README.md) |
+| Branches, validation before review, and pull requests | [Contributing](CONTRIBUTING.md) |
 
 ## Repository layout
 
 ```text
-src/       .NET graph engine and Windows viewer
-tests/     GraphEngine tests
-tools/     Python analysis toolkit and tests
-unity/     Unity Editor package
+src/       .NET extractors, CLI, graph engines, and Windows viewer
+docs/      Documentation screenshots
+tests/     Unit/integration tests, expected graphs, and Unity fixtures
+tools/     Independent Python analysis toolkit
+unity/     Unity Editor asset scanner, reference/compilation exporters, and batch entry point
 ```
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the branch and Pull Request workflow.

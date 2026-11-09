@@ -16,7 +16,21 @@ namespace GameCodeAssetDependencies.Editor
         public static void ExportCompilationManifest()
         {
             var unityProjectRootPath = Directory.GetParent(Application.dataPath).FullName;
-            var manifestOutputPath = GetManifestOutputPath(unityProjectRootPath);
+            var manifestOutputPath = Path.GetFullPath(Path.Combine(unityProjectRootPath, DefaultManifestRelativePath));
+            WriteCompilationManifest(manifestOutputPath);
+            if (!Application.isBatchMode)
+            {
+                EditorUtility.DisplayDialog(
+                    "Code Graph Manifest",
+                    "Unity compilation inputs exported to:\n" + manifestOutputPath,
+                    "OK");
+            }
+        }
+
+        /// <summary>Writes the active Editor compilation inputs; batch callers use <see cref="UnityBatchExporter"/>.</summary>
+        public static void WriteCompilationManifest(string manifestOutputPath)
+        {
+            var unityProjectRootPath = Directory.GetParent(Application.dataPath).FullName;
             Directory.CreateDirectory(Path.GetDirectoryName(manifestOutputPath));
 
             var unityAssemblies = CompilationPipeline.GetAssemblies(AssembliesType.Editor)
@@ -29,6 +43,11 @@ namespace GameCodeAssetDependencies.Editor
                 projectRoot = unityProjectRootPath,
                 unityEditorVersion = Application.unityVersion,
                 assembliesType = "Editor",
+                activeBuildTarget = EditorUserBuildSettings.activeBuildTarget.ToString(),
+                packages = UnityEditor.PackageManager.PackageInfo.GetAllRegisteredPackages().Select(package => new UnityPackagePath
+                {
+                    assetPath = package.assetPath, resolvedPath = package.resolvedPath
+                }).OrderBy(package => package.assetPath, StringComparer.Ordinal).ToArray(),
                 assemblies = unityAssemblies
                     .Select(unityAssembly => CreateAssemblyManifest(unityAssembly, unityProjectRootPath))
                     .ToArray()
@@ -36,13 +55,6 @@ namespace GameCodeAssetDependencies.Editor
 
             File.WriteAllText(manifestOutputPath, JsonUtility.ToJson(manifest, true));
             Debug.Log("Unity code graph manifest exported to " + manifestOutputPath);
-            if (!Application.isBatchMode)
-            {
-                EditorUtility.DisplayDialog(
-                    "Code Graph Manifest",
-                    "Unity compilation inputs exported to:\n" + manifestOutputPath,
-                    "OK");
-            }
         }
 
         private static UnityCompilationAssembly CreateAssemblyManifest(
@@ -77,23 +89,6 @@ namespace GameCodeAssetDependencies.Editor
             };
         }
 
-        private static string GetManifestOutputPath(string unityProjectRootPath)
-        {
-            var commandLineArguments = Environment.GetCommandLineArgs();
-            for (var index = 0; index < commandLineArguments.Length - 1; index++)
-            {
-                if (commandLineArguments[index] == "-codeGraphManifestOutput")
-                {
-                    var requestedManifestOutputPath = commandLineArguments[index + 1];
-                    return Path.IsPathRooted(requestedManifestOutputPath)
-                        ? Path.GetFullPath(requestedManifestOutputPath)
-                        : Path.GetFullPath(Path.Combine(unityProjectRootPath, requestedManifestOutputPath));
-                }
-            }
-
-            return Path.GetFullPath(Path.Combine(unityProjectRootPath, DefaultManifestRelativePath));
-        }
-
         private static string MakeProjectRelativePathWhenPossible(string unityProjectRootPath, string sourceFilePath)
         {
             if (string.IsNullOrWhiteSpace(sourceFilePath))
@@ -101,6 +96,8 @@ namespace GameCodeAssetDependencies.Editor
                 return string.Empty;
             }
 
+            var assetPath = UnityProjectFilePaths.GetAssetPath(sourceFilePath);
+            if (assetPath.StartsWith("Assets/", StringComparison.Ordinal) || assetPath.StartsWith("Packages/", StringComparison.Ordinal)) return assetPath;
             var fullSourceFilePath = Path.GetFullPath(sourceFilePath);
             var projectRelativePath = Path.GetRelativePath(unityProjectRootPath, fullSourceFilePath);
             var parentPrefix = ".." + Path.DirectorySeparatorChar;
@@ -121,8 +118,12 @@ namespace GameCodeAssetDependencies.Editor
         public string projectRoot;
         public string unityEditorVersion;
         public string assembliesType;
+        public string activeBuildTarget;
         public UnityCompilationAssembly[] assemblies;
+        public UnityPackagePath[] packages;
     }
+
+    [Serializable] internal sealed class UnityPackagePath { public string assetPath; public string resolvedPath; }
 
     [Serializable]
     internal sealed class UnityCompilationAssembly

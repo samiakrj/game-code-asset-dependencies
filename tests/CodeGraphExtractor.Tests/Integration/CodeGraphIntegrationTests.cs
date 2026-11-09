@@ -251,8 +251,8 @@ public sealed class CodeGraphIntegrationTests
         string projectPath)
     {
         var manifestPath =
-            UnityEditorManifestProcessRunner
-                .GetManifestPath(projectPath);
+            UnityProjectPaths
+                .GetCompilationManifestPath(projectPath);
 
         Assert.IsTrue(
             File.Exists(manifestPath),
@@ -335,8 +335,8 @@ public sealed class CodeGraphIntegrationTests
                     StringComparer.Ordinal)
                 .ToArray();
 
-        Assert.IsTrue(
-            sourceFiles.Length > 0,
+        Assert.IsNotEmpty(
+            sourceFiles,
             "Controlled fixture contains no C# source files.");
 
         var trustedPlatformAssemblies =
@@ -413,8 +413,8 @@ public sealed class CodeGraphIntegrationTests
         };
 
         var manifestPath =
-            UnityEditorManifestProcessRunner
-                .GetManifestPath(projectPath);
+            UnityProjectPaths
+                .GetCompilationManifestPath(projectPath);
 
         Directory.CreateDirectory(
             Path.GetDirectoryName(
