@@ -36,6 +36,20 @@ namespace GameCodeAssetDependencies.Editor
             var unityAssemblies = CompilationPipeline.GetAssemblies(AssembliesType.Editor)
                 .OrderBy(unityAssembly => unityAssembly.name, StringComparer.Ordinal)
                 .ToArray();
+
+
+            // foreach (var assembly in unityAssemblies)
+            //     {
+            //         foreach (var responseFile in assembly.compilerOptions.ResponseFiles)
+            //         {
+            //             Debug.Log($"Assembly: {assembly.name}");
+            //             Debug.Log($"Response file: {responseFile}");
+            //             Debug.Log($"File exists: {File.Exists(responseFile)}");
+            //             Debug.Log($"GetFullPath: {Path.GetFullPath(responseFile)}");
+
+            //         }
+            //     }
+
             var manifest = new UnityCompilationManifest
             {
                 schemaVersion = 1,
@@ -75,11 +89,13 @@ namespace GameCodeAssetDependencies.Editor
                 compiledAssemblyReferences = unityAssembly.compiledAssemblyReferences
                     .Select(Path.GetFullPath)
                     .OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray(),
-                responseFiles = unityAssembly.compilerOptions.ResponseFiles ?? Array.Empty<string>(),
+                responseFiles = unityAssembly.compilerOptions.ResponseFiles?.Select((string path) => Path.GetFullPath(path)).ToArray()
+                    ?? Array.Empty<string>(),
                 additionalCompilerArguments = unityAssembly.compilerOptions.AdditionalCompilerArguments
                     ?? Array.Empty<string>(),
-                roslynAnalyzerDllPaths = unityAssembly.compilerOptions.RoslynAnalyzerDllPaths ?? Array.Empty<string>(),
-                roslynAdditionalFilePaths = (unityAssembly.compilerOptions.RoslynAdditionalFilePaths
+                roslynAnalyzerDllPaths = unityAssembly.compilerOptions.RoslynAnalyzerDllPaths?.Select((string path) => Path.GetFullPath(path)).ToArray()
+                    ?? Array.Empty<string>(),
+                roslynAdditionalFilePaths = (unityAssembly.compilerOptions.RoslynAdditionalFilePaths?.Select((string path) => Path.GetFullPath(path)).ToArray()
                     ?? Array.Empty<string>())
                     .Select(path => MakeProjectRelativePathWhenPossible(unityProjectRootPath, path)).ToArray(),
                 analyzerConfigPath = string.IsNullOrWhiteSpace(unityAssembly.compilerOptions.AnalyzerConfigPath)
