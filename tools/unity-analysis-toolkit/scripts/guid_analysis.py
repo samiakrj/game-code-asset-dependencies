@@ -165,7 +165,7 @@ def find_script_references(assets_path, guid_mapping):
                         if mapping:
                             script_path, source = mapping
                         else:
-                            script_path, source = UNKNOWN_LABEL, ""
+                            script_path, source = UNKNOWN_LABEL, "unresolved"
                         results.append({
                             "asset_file": file_path,
                             "script_path": script_path,
