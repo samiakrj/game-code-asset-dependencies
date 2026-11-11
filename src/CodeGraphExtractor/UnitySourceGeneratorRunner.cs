@@ -135,7 +135,8 @@ internal static class UnitySourceGeneratorRunner
 
         protected override Assembly? Load(AssemblyName assemblyName)
         {
-            foreach (var contract in new[] { typeof(Compilation).Assembly, typeof(CSharpCompilation).Assembly })
+            foreach (var contract in new[] { typeof(Compilation).Assembly, typeof(CSharpCompilation).Assembly,
+                typeof(ImmutableArray<>).Assembly, typeof(System.Reflection.Metadata.MetadataReader).Assembly })
                 if (AssemblyName.ReferenceMatchesDefinition(assemblyName, contract.GetName())) return contract;
             return assemblyName.Name is not null
                 && analyzerDependencyPaths.TryGetValue(assemblyName.Name, out var dependencyPath)

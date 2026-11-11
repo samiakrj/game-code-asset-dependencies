@@ -374,16 +374,26 @@ public sealed class UnityEditorCodeGraphExtractorTests
         {
             void BuildGenerator(string project, string marker)
             {
+                File.Copy(typeof(System.Collections.Immutable.ImmutableArray<>).Assembly.Location,
+                    Path.Combine(project, "System.Collections.Immutable.dll"), overwrite: true);
+                File.Copy(typeof(System.Reflection.Metadata.MetadataReader).Assembly.Location,
+                    Path.Combine(project, "System.Reflection.Metadata.dll"), overwrite: true);
                 var helperPath = Path.Combine(project, "GeneratorHelper.dll");
                 EmitAssembly(helperPath, $$"""
                     public static class GeneratorHelper { public static string Source => "public class {{marker}} { }"; }
                     """);
                 EmitAssembly(Path.Combine(project, "Generator.dll"), """
                     using Microsoft.CodeAnalysis;
+                    using System.Linq;
                     [Generator]
                     public sealed class ReloadableGenerator : ISourceGenerator {
                         public void Initialize(GeneratorInitializationContext context) { }
-                        public void Execute(GeneratorExecutionContext context) => context.AddSource("Marker.g.cs", GeneratorHelper.Source);
+                        public void Execute(GeneratorExecutionContext context) {
+                            var reference = (PortableExecutableReference)context.Compilation.References.First();
+                            var reader = ((AssemblyMetadata)reference.GetMetadata()).GetModules()[0].GetMetadataReader();
+                            context.AddSource("Marker.g.cs", GeneratorHelper.Source + " // " + reader.MetadataVersion
+                                + " diagnostics: " + context.Compilation.GetDiagnostics().Length);
+                        }
                     }
                     """, helperPath);
             }
