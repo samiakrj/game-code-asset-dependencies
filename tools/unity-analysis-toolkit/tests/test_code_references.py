@@ -1,7 +1,9 @@
 """Checks for saved project evidence in the heuristic code report."""
 
+import json
 import os
 import shutil
+import subprocess
 import sys
 import unittest
 
@@ -52,3 +54,27 @@ class CodeReferenceTests(unittest.TestCase):
         os.makedirs(os.path.join(assets, "Empty/Resources"))
         self.assertEqual({"status": "Used", "details": "0 assets"},
                          code_references.detect_loading_systems(assets, self.project)["Resources/"])
+
+    def test_boundary_rankings_are_stable_across_hash_seeds(self):
+        scripts = os.path.join(self.project, "Assets", "Scripts")
+        shutil.rmtree(scripts)
+        for index in range(16):
+            fixtures.write_text(os.path.join(scripts, f"Rank{index:02}.cs"),
+                                'Resources.Load("Music/theme");\n' +
+                                ('var texture = "Assets/Textures/hero.png";\n' if index == 0 else ""))
+        command = ("import json,sys; from scripts.code_references import analyze_scripts; "
+                   "data=analyze_scripts(sys.argv[1]); "
+                   "print(json.dumps([data['boundary_scripts'],data['boundary_assets']]))")
+        rankings = []
+        for seed in ("1", "2", "3"):
+            result = subprocess.run([sys.executable, "-c", command, self.project],
+                                    cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                    env={**os.environ, "PYTHONHASHSEED": seed},
+                                    capture_output=True, text=True, check=True, timeout=30)
+            rankings.append(json.loads(result.stdout))
+        self.assertEqual(rankings[0], rankings[1])
+        self.assertEqual(rankings[0], rankings[2])
+        self.assertEqual([f"Assets/Scripts/Rank{i:02}.cs" for i in range(10)],
+                         [row["script"] for row in rankings[0][0]])
+        self.assertEqual([2] + [1] * 9, [row["connections"] for row in rankings[0][0]])
+        self.assertEqual([16, 1], [row["connections"] for row in rankings[0][1]])

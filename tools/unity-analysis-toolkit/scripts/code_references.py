@@ -458,11 +458,11 @@ def analyze_scripts(project_path):
         "code_asset_edges": sorted((s, a) for s, a in code_asset_edges),
         "boundary_scripts": [
             {"script": s, "connections": c}
-            for s, c in script_degrees.most_common(10)
+            for s, c in sorted(script_degrees.items(), key=lambda item: (-item[1], item[0]))[:10]
         ],
         "boundary_assets": [
             {"asset": a, "connections": c}
-            for a, c in asset_degrees.most_common(10)
+            for a, c in sorted(asset_degrees.items(), key=lambda item: (-item[1], item[0]))[:10]
         ],
     }
 
