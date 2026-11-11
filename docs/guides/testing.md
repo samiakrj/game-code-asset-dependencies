@@ -13,6 +13,10 @@ temporary directory and creates a portable compilation manifest. Unity is not re
 The [hand-written expected graph](../../tests/CodeGraphFixtures/ControlledUnityProject/expected-code-graph.json)
 checks nodes, type edges, and file edges. Duplicate records always fail. `strict`
 defaults to `true`; use `false` for a manually verified subset of a larger project.
+When two assemblies declare the same qualified type name, include each expected
+node's stable `id` (for example `UnityAssembly:Game.Runtime::T:Game.Player`).
+Use that ID in edge `source`/`target` fields for those nodes. Other expectations
+can continue to use qualified names.
 
 ## Validate a real Unity project
 
