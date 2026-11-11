@@ -8,6 +8,7 @@ using Microsoft.Msagl.Layout.Layered;
 using GraphEngine;
 using AssetGE = GraphEngine.Asset;
 using CodeGE = GraphEngine.Code;
+using CodeAssetGE = GraphEngine.CodeAsset;
 
 public sealed class GraphCanvas : System.Windows.Forms.Panel
 {
@@ -53,6 +54,57 @@ public sealed class GraphCanvas : System.Windows.Forms.Panel
         SetGraphFunctions(graph);
     }
 
+    public void SetGraph(CodeAssetGE.CodeAssetGraph graph, AssetGE.AssetGraph assetGraph, CodeGE.CodeGraph codeGraph)
+    {
+        var nodes = assetGraph.GetNodes()
+            .Cast<IGraphNode>()
+            .Concat(codeGraph.GetNodes())
+            .ToDictionary(node => node.Id);
+
+        IGraphNode GetNode(string id) => nodes[id];
+
+        IEnumerable<IGraphNode> GetDependencies(string id) =>
+            graph.GetOutgoingEdges(id)
+                .Where(edge => nodes.ContainsKey(edge.TargetNodeId))
+                .Select(edge => nodes[edge.TargetNodeId]);
+
+        IEnumerable<IGraphNode> GetDependents(string id) =>
+            graph.GetIncomingEdges(id)
+                .Where(edge => nodes.ContainsKey(edge.SourceNodeId))
+                .Select(edge => nodes[edge.SourceNodeId]);
+
+        IEnumerable<IGraphNode> Traverse(string rootId, Func<string, IEnumerable<IGraphNode>> getNeighbors)
+        {
+            var visited = new HashSet<string> { rootId };
+            var queue = new Queue<IGraphNode>(getNeighbors(rootId));
+
+            while (queue.Count > 0)
+            {
+                var node = queue.Dequeue();
+
+                if (!visited.Add(node.Id))
+                    continue;
+
+                foreach (var next in getNeighbors(node.Id))
+                    queue.Enqueue(next);
+
+                yield return node;
+            }
+        }
+
+        _getNode = GetNode;
+        _getDependencies = GetDependencies;
+        _getDependents = GetDependents;
+
+        _getTransitiveDependencies = id =>
+            Traverse(id, GetDependencies);
+
+        _getImpactSet = id =>
+            Traverse(id, GetDependents);
+
+        ShowHint();
+    }
+
     private void SetGraphFunctions<TNode>(IGraph<TNode> graph) where TNode : IGraphNode
     {
         _getNode = id => graph.GetNode(id);
@@ -78,6 +130,17 @@ public sealed class GraphCanvas : System.Windows.Forms.Panel
         BuildSubgraph(id);
     }
 
+    public void ClearGraph()
+    {
+        _getNode = null;
+        _getDependencies = null;
+        _getDependents = null;
+        _getTransitiveDependencies = null;
+        _getImpactSet = null;
+
+        ShowHint();
+    }
+
     private void ShowHint()
     {
         _viewer.Graph = null;
@@ -94,11 +157,14 @@ public sealed class GraphCanvas : System.Windows.Forms.Panel
 
         var depIds = _getDependencies!(rootId).Select(n => n.Id).ToHashSet();
         var dependentIds = _getDependents!(rootId).Select(n => n.Id).ToHashSet();
-
+        
+        //Suigyama Tuning
         var settings = new SugiyamaLayoutSettings
         {
-            NodeSeparation = 20,
+            NodeSeparation = 30,
             LayerSeparation = 45,
+            GridSizeByX = 10,
+            GridSizeByY = 10,
             AspectRatio = (double)Height / Math.Max(Width, 1),
         };
 
@@ -140,17 +206,42 @@ public sealed class GraphCanvas : System.Windows.Forms.Panel
                 node.Label.FontColor = new Color(200, 200, 200);
             }
         }
+        var drawnEdges = new HashSet<(string, string)>();
 
         foreach (var id in include)
         {
             var src = _getNode!(id);
-            foreach (var depId in src.Dependencies)
+            foreach (var depId in _getDependencies!(id).Select(node => node.Id))
             {
                 if (!include.Contains(depId)) continue;
+
+                var edgeKey = (id, depId);
+                if (drawnEdges.Contains(edgeKey)) continue; // SKIP DUPLICATES
+                drawnEdges.Add(edgeKey);
+
+                string fromNode = id;
+                string toNode = depId;
+                
+                if (dependentIds.Contains(id) && depId == rootId)
+                {
+                    fromNode = id;
+                    toNode = rootId;
+                }
+
+                var edge = msagl.AddEdge(fromNode, toNode);
+
                 bool lit = id == rootId || depId == rootId;
-                var edge = msagl.AddEdge(id, depId);
-                edge.Attr.Color = lit ? new Color(100, 180, 255) : new Color(100, 100, 115);
-                edge.Attr.LineWidth = lit ? 2 : 1;
+
+                if (lit)
+                {
+                    edge.Attr.Color = new Color(100, 180, 255);
+                    edge.Attr.LineWidth = 2;
+                }
+                else
+                {
+                    edge.Attr.Color = new Color(38, 38, 44); // Barely visible faint line
+                    edge.Attr.LineWidth = 1;
+                }
             }
         }
 
