@@ -87,11 +87,20 @@ supported references, and limitations belong in the
 
 ### Publication and cancellation
 
+Use trusted projects, source generators, native local clients, and Editor
+executables. Unity import/initialization and in-process source generators can
+execute code without Play Mode. Keep the API on its loopback binding.
+
 Graphs are published together after a successful request under
 `Library/CodeGraphExtractor/graphs/<run-id>/`. Failed or cancelled requests keep
 the previous set. Refreshing only the asset or code graph invalidates the old
 cross-graph edges. Use the returned paths or download routes; old generations
 are removed after successful publication.
+
+Each download reads one current generation. Separate GET requests can span a
+publication and return files from different generations; the API does not
+provide a snapshot across multiple downloads. A client combining graphs needs
+a generation-aware retrieval contract before treating that set as consistent.
 
 Graph and project-info reads return 409 during extraction. Existing downloads
 can finish. Run one API instance per project; file timestamps are not a check

@@ -22,6 +22,11 @@ The API names its asset output `asset-graph.json`; the scan window defaults to
 - Python 3.10 or later for the independent reporting toolkit; standard library only
 - Windows for the full solution build and WinForms viewer
 
+Analyze trusted projects only. Unity imports and Editor initialization execute
+project code even without Play Mode. The extractor runs source generators inside
+its process; a generator load context is not a sandbox. Native local API clients
+and configured Editor executables are trusted.
+
 ## Build and test
 
 Run from the repository root:
