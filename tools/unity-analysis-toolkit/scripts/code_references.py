@@ -77,7 +77,7 @@ ADDRESSABLES_RE = re.compile(r"\bAddressables\s*\.\s*(LoadAssetAsync|Instantiate
 ASSETBUNDLE_RE = re.compile(r"\bAssetBundle\s*\.\s*(Load(?:FromFile|FromMemory|FromStream))\b")
 ASSETDB_RE = re.compile(r"\bAssetDatabase\s*\.\s*LoadAssetAtPath\s*<\s*(\w+)\s*>\s*\(")
 STRING_LITERAL_RE = re.compile(r'"((?:\\.|[^"\\])*)"')
-EDITOR_BUILD_SCENE_RE = re.compile(r"path:\s*(Assets/[^\n\r]+?\.unity)\s*$")
+EDITOR_BUILD_SCENE_RE = re.compile(r"^[ \t]*path:[ \t]*(Assets/[^\n\r]+?\.unity)[ \t]*\r?$", re.MULTILINE)
 FIELD_RE = re.compile(
     r"^\s*(public|private|protected|internal)\s+"
     r"(?:static\s+|readonly\s+|const\s+|virtual\s+|override\s+|new\s+|sealed\s+|volatile\s+)*"
@@ -153,7 +153,7 @@ def _build_asset_lookup(assets_path, project_path):
 
 
 def _parse_editor_build_settings(project_path):
-    """Parse EditorBuildSettings.asset for scene list."""
+    """Read saved scene paths in configuration order, including disabled scenes."""
     path = os.path.join(project_path, "ProjectSettings", "EditorBuildSettings.asset")
     scenes = []
     if not os.path.isfile(path):
@@ -161,7 +161,7 @@ def _parse_editor_build_settings(project_path):
     content = _read_file(path)
     for m in EDITOR_BUILD_SCENE_RE.finditer(content):
         scenes.append(m.group(1).replace("\\", "/"))
-    return sorted(set(scenes))
+    return list(dict.fromkeys(scenes))
 
 
 def detect_loading_systems(assets_path, project_path):
@@ -608,9 +608,9 @@ def generate_report(project_path):
                 lines.append(f"| {script} | {ref['method']} | `{ref['scene_name']}` |")
 
         if analysis["build_scenes"]:
-            lines.append("\n### EditorBuildSettings Scenes\n")
-            for i, scene in enumerate(analysis["build_scenes"]):
-                lines.append(f"{i}. `{scene}`")
+            lines.append("\n### EditorBuildSettings Scenes (including disabled entries)\n")
+            for scene in analysis["build_scenes"]:
+                lines.append(f"- `{scene}`")
 
     # --- Instantiate ---
     all_instantiates = (
