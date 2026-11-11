@@ -87,8 +87,10 @@ public class CodeGraph : IGraph<CodeNode>
         }
 
         _edges.Add(edge);
-        _nodes[edge.SourceNodeId].Dependencies.Add(edge.TargetNodeId);
-        _nodes[edge.TargetNodeId].Dependents.Add(edge.SourceNodeId);
+        if (!_nodes[edge.SourceNodeId].Dependencies.Contains(edge.TargetNodeId))
+            _nodes[edge.SourceNodeId].Dependencies.Add(edge.TargetNodeId);
+        if (!_nodes[edge.TargetNodeId].Dependents.Contains(edge.SourceNodeId))
+            _nodes[edge.TargetNodeId].Dependents.Add(edge.SourceNodeId);
 
         return true;
     }

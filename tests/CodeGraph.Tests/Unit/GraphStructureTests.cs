@@ -57,9 +57,12 @@ public class GraphStructureTests
     public void AddEdge_PreservesRelationship()
     {
         var graph = TestGraphs.BuildSingleEdgeGraph();
-
-        var edge = graph.GetEdges().Single();
-
-        Assert.AreEqual("ReferencesType", edge.Relationship);
+        graph.AddEdge(new CodeEdge { SourceNodeId = "b", TargetNodeId = "a", Relationship = "Calls" });
+        graph.AddEdge(new CodeEdge { SourceNodeId = "b", TargetNodeId = "a", Relationship = "FutureRelationship" });
+        graph.AddEdge(new CodeEdge { SourceNodeId = "b", TargetNodeId = "a", Relationship = "Calls" });
+        CollectionAssert.AreEqual(new[] { "ReferencesType", "Calls", "FutureRelationship", "Calls" },
+            graph.GetEdges().Select(edge => edge.Relationship).ToArray());
+        Assert.AreEqual("a", graph.GetDependencies("b").Single().Id);
+        Assert.AreEqual("b", graph.GetDependents("a").Single().Id);
     }
 }
