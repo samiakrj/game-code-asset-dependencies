@@ -118,8 +118,11 @@ def _build_asset_lookup(assets_path, project_path):
     path_lookup = defaultdict(set)
     resources_lookup = defaultdict(set)
     scene_lookup = defaultdict(set)
+    resources_found = False
 
     for root, _dirs, files in _deterministic_walk(assets_path):
+        if "resources" in os.path.relpath(root, assets_path).replace("\\", "/").lower().split("/"):
+            resources_found = True
         for filename in files:
             ext = os.path.splitext(filename)[1].lower()
             if ext in (".meta", ".cs"):
@@ -149,7 +152,10 @@ def _build_asset_lookup(assets_path, project_path):
                 scene_name = os.path.splitext(os.path.basename(filename))[0].lower()
                 scene_lookup[scene_name].add(rel)
 
-    return path_lookup, resources_lookup, scene_lookup
+    resource_assets = set().union(*resources_lookup.values()) if resources_lookup else set()
+    resources = {"status": "Used" if resources_found else "Not used",
+                 "details": f"{len(resource_assets)} assets" if resources_found else "Directory not present"}
+    return path_lookup, resources_lookup, scene_lookup, resources
 
 
 def _parse_editor_build_settings(project_path):
@@ -164,18 +170,12 @@ def _parse_editor_build_settings(project_path):
     return list(dict.fromkeys(scenes))
 
 
-def detect_loading_systems(assets_path, project_path):
+def detect_loading_systems(assets_path, project_path, resources=None):
     """Detect which asset loading systems the project uses."""
     systems = {}
 
     # Resources/
-    resources_path = os.path.join(assets_path, "Resources")
-    if os.path.isdir(resources_path):
-        count = sum(1 for _, _, files in os.walk(resources_path)
-                    for f in files if not f.endswith(".meta"))
-        systems["Resources/"] = {"status": "Used", "details": f"{count} assets"}
-    else:
-        systems["Resources/"] = {"status": "Not used", "details": "Directory not present"}
+    systems["Resources/"] = resources if resources is not None else _build_asset_lookup(assets_path, project_path)[3]
 
     # StreamingAssets/
     streaming_path = os.path.join(assets_path, "StreamingAssets")
@@ -221,7 +221,7 @@ def analyze_scripts(project_path):
     Returns a dict with all analysis results.
     """
     assets_path = os.path.join(project_path, "Assets")
-    path_lookup, resources_lookup, scene_lookup = _build_asset_lookup(assets_path, project_path)
+    path_lookup, resources_lookup, scene_lookup, resources = _build_asset_lookup(assets_path, project_path)
 
     build_scenes = _parse_editor_build_settings(project_path)
     for scene_path in build_scenes:
@@ -439,6 +439,7 @@ def analyze_scripts(project_path):
         asset_degrees[asset] += 1
 
     return {
+        "loading_systems": detect_loading_systems(assets_path, project_path, resources),
         "total_scripts": total_scripts,
         "scripts_with_refs": len(scripts_with_refs),
         "serialize_fields": serialize_fields,
@@ -477,8 +478,8 @@ def generate_report(project_path):
         return None, None
 
     project_name = os.path.basename(os.path.abspath(project_path))
-    loading_systems = detect_loading_systems(assets_path, project_path)
     analysis = analyze_scripts(project_path)
+    loading_systems = analysis["loading_systems"]
 
     all_inspector = analysis["serialize_fields"] + analysis["public_fields"]
 
