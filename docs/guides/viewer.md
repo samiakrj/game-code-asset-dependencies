@@ -32,3 +32,7 @@ The screenshot uses the disposable
 The viewer uses `AssetGraphEngine` and `CodeGraphEngine` to validate and query
 their respective inputs. `src/GraphEngine/Shared` contains their shared node
 interfaces and cycle detection. These engines remain independent of the HTTP API.
+Asset scans require an `items` array; code graphs require schema version 1 and
+`nodes`, `edges`, and `fileEdges` arrays. Empty arrays are valid. Null collections,
+blank IDs, duplicate IDs, and missing endpoints are rejected. Nonempty code
+relationship labels are preserved, including labels unknown to the viewer.
