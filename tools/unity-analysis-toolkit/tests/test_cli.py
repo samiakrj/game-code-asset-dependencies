@@ -60,6 +60,8 @@ class RunAnalysisCliTests(unittest.TestCase):
 
         self.assertEqual(10, payload["total_files"])
         self.assertEqual(fixtures.UNITY_VERSION, payload["editor_version"])
+        fields = self.read_json("code_references.json")["details"]["serialize_fields"]
+        self.assertEqual(["enemyPrefab"], [field["field_name"] for field in fields])
 
     def test_skip_flag_runs_nothing(self):
         result = self.run_cli(

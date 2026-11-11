@@ -390,8 +390,6 @@ def analyze_scripts(project_path):
 
                 # --- Field declarations ---
                 has_serialize_attr = "[SerializeField]" in line
-                parsed = FIELD_RE.match(line.lstrip().lstrip("[SerializeField] ") if has_serialize_attr else line)
-                # Try proper field parsing
                 stripped = line
                 if has_serialize_attr:
                     idx = line.find("]")

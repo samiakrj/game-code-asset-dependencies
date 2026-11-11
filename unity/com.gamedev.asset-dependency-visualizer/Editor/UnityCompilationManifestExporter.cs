@@ -36,20 +36,6 @@ namespace GameCodeAssetDependencies.Editor
             var unityAssemblies = CompilationPipeline.GetAssemblies(AssembliesType.Editor)
                 .OrderBy(unityAssembly => unityAssembly.name, StringComparer.Ordinal)
                 .ToArray();
-
-
-            // foreach (var assembly in unityAssemblies)
-            //     {
-            //         foreach (var responseFile in assembly.compilerOptions.ResponseFiles)
-            //         {
-            //             Debug.Log($"Assembly: {assembly.name}");
-            //             Debug.Log($"Response file: {responseFile}");
-            //             Debug.Log($"File exists: {File.Exists(responseFile)}");
-            //             Debug.Log($"GetFullPath: {Path.GetFullPath(responseFile)}");
-
-            //         }
-            //     }
-
             var manifest = new UnityCompilationManifest
             {
                 schemaVersion = 1,
