@@ -102,7 +102,7 @@
         {
           "kind": "Resources.LoadAll",
           "member": "M:CodeAssetLinkFixtureSetup.VerifyUnityLoadSemantics",
-          "line": 111,
+          "line": 116,
           "column": 33,
           "lookupKey": "CodeAssetLinks",
           "editorOnly": false
@@ -118,7 +118,7 @@
         {
           "kind": "Resources.Load",
           "member": "M:CodeAssetLinkFixtureSetup.VerifyUnityLoadSemantics",
-          "line": 109,
+          "line": 114,
           "column": 13,
           "lookupKey": "CodeAssetLinks/ResourcePlayer",
           "editorOnly": false
@@ -126,9 +126,37 @@
         {
           "kind": "Resources.LoadAll",
           "member": "M:CodeAssetLinkFixtureSetup.VerifyUnityLoadSemantics",
-          "line": 111,
+          "line": 116,
           "column": 33,
           "lookupKey": "CodeAssetLinks",
+          "editorOnly": false
+        }
+      ]
+    },
+    {
+      "sourceNodeId": "UnityAssembly:Assembly-CSharp::T:CodeAssetLinkConfig",
+      "targetNodeId": "Assets/CodeAssetLinks/Data/Config.asset",
+      "relationship": "ReferencesAsset",
+      "codeFilePath": "Assets/CodeAssetLinks/CodeAssetLinkConfig.cs",
+      "sites": [
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Config.asset",
+          "objectPath": "CodeAssetLinkConfig:Config#11400000",
+          "propertyPath": "sameFileTexture",
+          "member": "sameFileTexture",
+          "line": 6,
+          "column": 22,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Config.asset",
+          "objectPath": "CodeAssetLinkConfig:Config#11400000",
+          "propertyPath": "self",
+          "member": "self",
+          "line": 7,
+          "column": 32,
           "editorOnly": false
         }
       ]
@@ -201,8 +229,8 @@
           "kind": "SerializedField",
           "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Main.unity",
           "objectPath": "PlayerOne[0]#1:CodeAssetLinkFixture",
-          "propertyPath": "\u003CPickup\u003Ek__BackingField",
-          "member": "\u003CPickup\u003Ek__BackingField",
+          "propertyPath": "<Pickup>k__BackingField",
+          "member": "<Pickup>k__BackingField",
           "line": 23,
           "column": 47,
           "editorOnly": false
@@ -241,8 +269,8 @@
           "kind": "SerializedField",
           "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Main.unity",
           "objectPath": "PlayerTwo[1]#1:CodeAssetLinkFixture",
-          "propertyPath": "\u003CPickup\u003Ek__BackingField",
-          "member": "\u003CPickup\u003Ek__BackingField",
+          "propertyPath": "<Pickup>k__BackingField",
+          "member": "<Pickup>k__BackingField",
           "line": 23,
           "column": 47,
           "editorOnly": false
@@ -271,8 +299,8 @@
           "kind": "SerializedField",
           "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Player.prefab",
           "objectPath": "Player[0]#1:CodeAssetLinkFixture",
-          "propertyPath": "\u003CPickup\u003Ek__BackingField",
-          "member": "\u003CPickup\u003Ek__BackingField",
+          "propertyPath": "<Pickup>k__BackingField",
+          "member": "<Pickup>k__BackingField",
           "line": 23,
           "column": 47,
           "editorOnly": false
@@ -311,8 +339,8 @@
           "kind": "SerializedField",
           "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Squad.prefab",
           "objectPath": "Squad[0]/Player[0]#1:CodeAssetLinkFixture",
-          "propertyPath": "\u003CPickup\u003Ek__BackingField",
-          "member": "\u003CPickup\u003Ek__BackingField",
+          "propertyPath": "<Pickup>k__BackingField",
+          "member": "<Pickup>k__BackingField",
           "line": 23,
           "column": 47,
           "editorOnly": false

@@ -61,6 +61,11 @@ public static class CodeAssetLinkFixtureSetup
             var config = ScriptableObject.CreateInstance<CodeAssetLinkConfig>();
             config.spawnPrefab = bulletPrefab;
             AssetDatabase.CreateAsset(config, FixtureDataPath + "/Config.asset");
+            var sameFileTexture = new Texture2D(1, 1) { name = "SameFileTexture" };
+            AssetDatabase.AddObjectToAsset(sameFileTexture, config);
+            config.sameFileTexture = sameFileTexture;
+            config.self = config;
+            EditorUtility.SetDirty(config);
             AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<GUISkin>(), FixtureDataPath + "/BuiltinSkin.guiskin");
             var playerPrefab = PrefabUtility.SaveAsPrefabAsset(playerObject, FixtureDataPath + "/Player.prefab");
             CreateNestedPrefab(playerPrefab);
