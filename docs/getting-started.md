@@ -63,6 +63,13 @@ stored in `Library/CodeGraphExtractor/` and returned by `GET` endpoints. See the
 
 ## View a graph
 
+For the new desktop platform, run `dotnet run --project src/DependencyExplorer.Desktop`
+with AnalysisApi running separately. Select a Unity project, analyze it, and
+search/select a node to render its focused neighborhood. See the
+[Dependency Explorer guide](guides/dependency-explorer.md).
+
+The original GraphViewer remains available as a reference tool:
+
 ```sh
 dotnet run --project src/GraphViewer
 ```

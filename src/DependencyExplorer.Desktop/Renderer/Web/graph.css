@@ -1,0 +1,4 @@
+html, body { margin: 0; height: 100%; font: 13px system-ui, sans-serif; background: #f3f5f8; color: #26354a; }
+#graph { position: absolute; inset: 0 0 55px; }
+#hint { position: absolute; top: 45%; width: 100%; text-align: center; pointer-events: none; }
+#legend { position: absolute; bottom: 0; padding: 10px; background: #fff; width: 100%; box-sizing: border-box; }
