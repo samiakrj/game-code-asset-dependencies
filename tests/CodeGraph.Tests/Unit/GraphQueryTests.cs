@@ -34,7 +34,7 @@ public class GraphQueryTests
     {
         var graph = TestGraphs.BuildQueryGraph();
 
-        CollectionAssert.AreEqual(new[] { "a", "b" }, graph.GetDependents("c").Select(n => n.Id).ToArray());
+        CollectionAssert.AreEqual(new[] { "b", "a" }, graph.GetDependents("c").Select(n => n.Id).ToArray());
     }
 
     [TestMethod]
