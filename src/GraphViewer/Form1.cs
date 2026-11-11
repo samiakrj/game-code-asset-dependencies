@@ -60,66 +60,46 @@ public partial class Form1 : Form
         try
         {
             var json = File.ReadAllText(dlg.FileName);
-            bool valid;
-
             if (_mode == GraphMode.Asset)
             {
                 var engine = new AssetGE.AssetGraphEngine();
-                valid = engine.Build(json);
+                if (!engine.Build(json))
+                    throw new InvalidDataException("Asset graph contains duplicate IDs or missing dependency endpoints.");
 
-                if (valid)
-                {
-                    _assetGraph = engine.GetGraph();
-                    _assetFilePath = dlg.FileName;
-                    //reloaded if the asset graph changes
-                    _codeAssetGraph = null;
-                    _codeAssetFilePath = null;
-                    _canvas.SetGraph(_assetGraph);
-                }
+                _assetGraph = engine.GetGraph();
+                _assetFilePath = dlg.FileName;
+                //reloaded if the asset graph changes
+                _codeAssetGraph = null;
+                _codeAssetFilePath = null;
+                _canvas.SetGraph(_assetGraph);
             }
             else if (_mode == GraphMode.Code)
             {
                 var engine = new CodeGE.CodeGraphEngine();
-                valid = engine.Build(json);
+                if (!engine.Build(json))
+                    throw new InvalidDataException("Code graph contains duplicate IDs or missing edge endpoints.");
 
-                if (valid)
-                {
-                    _codeGraph = engine.GetGraph();
-                    _codeFilePath = dlg.FileName;
-                    //reloaded if the code graph changes
-                    _codeAssetGraph = null;
-                    _codeAssetFilePath = null;
-                    _canvas.SetGraph(_codeGraph);
-                }
+                _codeGraph = engine.GetGraph();
+                _codeFilePath = dlg.FileName;
+                //reloaded if the code graph changes
+                _codeAssetGraph = null;
+                _codeAssetFilePath = null;
+                _canvas.SetGraph(_codeGraph);
             }
             else
             {
                 var engine = new CodeAssetGE.CodeAssetGraphEngine(
                     _assetGraph!,
                     _codeGraph!);
+                if (!engine.Build(json))
+                    throw new InvalidDataException("Code-asset graph contains invalid relationships or missing endpoints.");
 
-                valid = engine.Build(json);
-
-                if (valid)
-                {
-                    _codeAssetGraph = engine.GetGraph();
-                    _codeAssetFilePath = dlg.FileName;
-
-                    _canvas.SetGraph(_codeAssetGraph, _assetGraph!, _codeGraph!);
-                }
+                _codeAssetGraph = engine.GetGraph();
+                _codeAssetFilePath = dlg.FileName;
+                _canvas.SetGraph(_codeAssetGraph, _assetGraph!, _codeGraph!);
             }
 
-            _lblFile.Text =
-                $"{dlg.FileName}{(valid ? "" : "  ⚠ validation failed")}";
-
-            if (!valid)
-            {
-                MessageBox.Show(
-                    "Graph validation failed. The previously loaded graph was preserved.",
-                    "Validation Failed",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
-            }
+            _lblFile.Text = dlg.FileName;
 
             PopulateNodeList();
             ClearDetail();
