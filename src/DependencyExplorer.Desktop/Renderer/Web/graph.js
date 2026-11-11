@@ -13,17 +13,29 @@ const cy = cytoscape({
       'line-color': '#9aa9be', 'target-arrow-color': '#9aa9be', 'width': 1.5 } }
   ]
 });
+let displayedDataset;
 window.renderGraph = function (data) {
   if (data.nodes.length > 60 || data.edges.length > 180) throw new Error('Focused graph limits exceeded');
+  // Ignore ordering and omission counters: only visible content/selection warrants a new layout.
+  const dataset = JSON.stringify([
+    data.selectedNodeId,
+    data.nodes.map(n => JSON.stringify([n.id, n.label, n.category])).sort(),
+    data.edges.map(e => JSON.stringify([e.source, e.target])).sort()
+  ]);
+  if (dataset === displayedDataset) return true;
   cy.elements().remove();
   cy.add(data.nodes.map(n => ({ data: { id: n.id, label: n.label, category: n.category } })));
   cy.add(data.edges.map(e => ({ data: { source: e.source, target: e.target } })));
   document.getElementById('hint').hidden = data.nodes.length !== 0;
   if (data.nodes.length) cy.layout({ name: 'breadthfirst', directed: true, spacingFactor: 1.25,
-    padding: 35, avoidOverlap: true, animate: false }).run();
+    // The default cy.extent() depends on the previous zoom and makes small graphs stay spread out.
+    boundingBox: { x1: 0, y1: 0, w: cy.width(), h: cy.height() },
+    fit: false, avoidOverlap: true, animate: false,
+    stop: () => window.fitGraph() }).run();
+  displayedDataset = dataset;
   return true;
 };
-window.fitGraph = () => cy.fit(undefined, 35);
+window.fitGraph = () => cy.fit(cy.elements(), 35);
 cy.on('tap', 'node', e => {
   if (typeof window.invokeCSharpAction === 'function')
     window.invokeCSharpAction(JSON.stringify({ type: 'nodeSelected', id: e.target.id() }));

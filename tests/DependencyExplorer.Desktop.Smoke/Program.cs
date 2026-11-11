@@ -14,11 +14,13 @@ using DependencyExplorer.Desktop.Renderer;
 internal static class Program
 {
     internal static string ProjectPath = "";
+    internal static bool RendererOnly;
     [STAThread]
     public static int Main(string[] args)
     {
-        if (args.Length != 1) { Console.Error.WriteLine("Pass a disposable Unity project path. Start AnalysisApi first."); return 2; }
-        ProjectPath = UnityProjectValidator.Validate(args[0]);
+        if (args.Length != 1) { Console.Error.WriteLine("Pass --renderer-only or a disposable Unity project path. Start AnalysisApi for project analysis."); return 2; }
+        RendererOnly = args[0] == "--renderer-only";
+        if (!RendererOnly) ProjectPath = UnityProjectValidator.Validate(args[0]);
         return AppBuilder.Configure<SmokeApp>().UsePlatformDetect().StartWithClassicDesktopLifetime([]);
     }
 }
@@ -33,7 +35,7 @@ internal sealed class SmokeApp : Application
         desktop.MainWindow = window;
         window.Opened += async (_, _) =>
         {
-            try { await RunAsync(window); Console.WriteLine("PASS: desktop/API/engines/renderer round trip"); desktop.Shutdown(0); }
+            try { await RunAsync(window); Console.WriteLine(Program.RendererOnly ? "PASS: renderer regression checks" : "PASS: desktop/API/engines/renderer round trip"); desktop.Shutdown(0); }
             catch (Exception error) { Console.Error.WriteLine(error); desktop.Shutdown(1); }
         };
         base.OnFrameworkInitializationCompleted();
@@ -47,6 +49,8 @@ internal sealed class SmokeApp : Application
         var renderer = Field<GraphRenderer>(window, "_renderer");
         await UntilAsync(async () => await renderer.InvokeScript("typeof window.renderGraph === 'function'") == "true", 30);
         await AssertCountAsync(renderer, 0);
+        await RendererSmokeTests.RunAsync(renderer);
+        if (Program.RendererOnly) return;
         if (OperatingSystem.IsWindows())
         {
             Field<Button>(window, "_browse").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
