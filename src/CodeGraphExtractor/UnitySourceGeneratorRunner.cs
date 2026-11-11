@@ -46,10 +46,16 @@ internal static class UnitySourceGeneratorRunner
         var analyzerConfigOptionsProvider = CreateAnalyzerConfigOptionsProvider(analyzerConfigPaths);
         var cSharpParseOptions = compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions
             ?? CSharpParseOptions.Default;
-        var sourceGeneratorDriver = CSharpGeneratorDriver.Create(
+        GeneratorDriver sourceGeneratorDriver = CSharpGeneratorDriver.Create(
             sourceGenerators, additionalTexts, cSharpParseOptions, analyzerConfigOptionsProvider);
-        sourceGeneratorDriver.RunGeneratorsAndUpdateCompilation(
+        sourceGeneratorDriver = sourceGeneratorDriver.RunGeneratorsAndUpdateCompilation(
             compilation, out var updatedCompilation, out var sourceGeneratorDiagnostics, cancellationToken);
+        var failedGenerators = sourceGeneratorDriver.GetRunResult().Results
+            .Where(result => result.Exception is not null).ToArray();
+        if (failedGenerators.Length != 0)
+            throw new InvalidOperationException($"Unity source generators failed for '{compilation.AssemblyName}':"
+                + Environment.NewLine + string.Join(Environment.NewLine, failedGenerators.Select(result =>
+                    $"{result.Generator.GetType().AssemblyQualifiedName}: {result.Exception}")));
         var sourceGeneratorErrors = sourceGeneratorDiagnostics
             .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
             .Take(10).ToArray();

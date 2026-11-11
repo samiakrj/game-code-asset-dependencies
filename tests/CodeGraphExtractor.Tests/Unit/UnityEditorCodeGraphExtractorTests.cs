@@ -330,6 +330,23 @@ public sealed class UnityEditorCodeGraphExtractorTests
     }
 
     [TestMethod]
+    public void RejectsFailedGeneratorWithoutHandwrittenReferencesToItsOutput()
+    {
+        var projectPath = CreateProject(
+            analyzerDllPaths: [typeof(ManifestInputGenerator).Assembly.Location],
+            additionalFilePaths: ["Assets/GeneratorInput.txt"]);
+        try
+        {
+            File.WriteAllText(Path.Combine(projectPath, "Assets/GeneratorInput.txt"), "Dependency");
+            var exception = Assert.Throws<InvalidOperationException>(() =>
+                new UnityEditorCodeGraphExtractor().ExtractCodeGraph(projectPath));
+            StringAssert.Contains(exception.Message, "Assembly-CSharp");
+            StringAssert.Contains(exception.Message, "Generator config was not passed to Roslyn");
+        }
+        finally { Directory.Delete(projectPath, recursive: true); }
+    }
+
+    [TestMethod]
     public void RunsSourceGeneratorsWithAdditionalFilesAndAnalyzerConfig()
     {
         var unityProjectRootPath = CreateProject(
