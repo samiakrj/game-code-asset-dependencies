@@ -212,6 +212,8 @@ public sealed class CodeAssetEdgeTests
     [DataRow("$\"actors/{selectedName}\"")]
     [DataRow("string.Join(\"/\", new[] { \"actors\", selectedName })")]
     [DataRow("string.Concat(\"actors/\", selectedName)")]
+    [DataRow("string.Concat(str1: selectedName, str0: \"actors/\")")]
+    [DataRow("string.Join(value: new[] { \"actors\", selectedName }, separator: \"/\")")]
     [DataRow("selectPrimary ? \"actors/primary\" : \"actors/secondary\"")]
     [DataRow("selectedName switch { \"first\" => \"actors/primary\", _ => \"actors/secondary\" }")]
     public void FindsStaticallyConstrainedPossibleTargetsWithoutRunningTheGame(string keyExpression)
@@ -579,6 +581,27 @@ public sealed class CodeAssetEdgeTests
              new(OwnerGuid, "UnityAssembly:Assembly-CSharp::T:Spawner", "settings.config.key", "Bullet", "Spawner[0]#0", "String")] };
         var document = CodeAssetEdgeExtractor.BuildEdgeDocument(CreateAssets(), facts.Graph, data, facts.Fields, facts.Loads);
         Assert.HasCount(5, document.Edges.Single().Sites);
+        Assert.IsEmpty(document.Diagnostics);
+    }
+
+    [TestMethod]
+    [DataRow("string.Format(\"Prefabs/{0}\", \"Hero\")")]
+    [DataRow("string.Format(arg0: \"Hero\", format: \"Prefabs/{0}\")")]
+    [DataRow("string.Format(args: new object[] { \"Hero\" }, format: \"Prefabs/{0}\")")]
+    [DataRow("string.Format(arg0: \"Hero\", provider: null, format: \"Prefabs/{0}\")")]
+    [DataRow("string.Concat(str1: \"Hero\", str0: \"Prefabs/\")")]
+    [DataRow("string.Join(value: new[] { \"Prefabs\", \"Hero\" }, separator: \"/\")")]
+    public void BindsStringHelperArgumentsByParameter(string expression)
+    {
+        var facts = CollectCodeFacts([("Assets/Spawner.cs", $$"""
+            class Spawner { void Load() { UnityEngine.Resources.Load<UnityEngine.GameObject>({{expression}}); } }
+            """)]);
+        var assets = new[] { new AssetIdentity(BulletGuid, "Assets/Resources/Prefabs/Hero.prefab"),
+            new AssetIdentity(OwnerGuid, "Assets/Resources/Hero.prefab") };
+        var data = CreateReferenceData() with { ScriptReferences = [], SerializedReferences = [] };
+        var document = CodeAssetEdgeExtractor.BuildEdgeDocument(assets, facts.Graph, data, [], facts.Loads);
+        Assert.AreEqual("Prefabs/Hero", facts.Loads.Single().LookupKey);
+        Assert.AreEqual(BulletGuid, document.Edges.Single().TargetNodeId);
         Assert.IsEmpty(document.Diagnostics);
     }
 
