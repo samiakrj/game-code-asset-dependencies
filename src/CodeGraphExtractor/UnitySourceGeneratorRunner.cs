@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Reflection;
+using System.Runtime.Loader;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -112,13 +113,10 @@ internal static class UnitySourceGeneratorRunner
             analyzerOptions.TryGetValue(key, out value!);
     }
 
-    private sealed class ProjectAnalyzerAssemblyLoader : IAnalyzerAssemblyLoader, IDisposable
+    private sealed class ProjectAnalyzerAssemblyLoader() : AssemblyLoadContext(isCollectible: true), IAnalyzerAssemblyLoader, IDisposable
     {
         private readonly Dictionary<string, string> analyzerDependencyPaths =
             new(StringComparer.OrdinalIgnoreCase);
-
-        public ProjectAnalyzerAssemblyLoader() =>
-            AppDomain.CurrentDomain.AssemblyResolve += ResolveDependency;
 
         public void AddDependencyLocation(string fullPath)
         {
@@ -128,17 +126,20 @@ internal static class UnitySourceGeneratorRunner
 
         public Assembly LoadFromPath(string fullPath)
         {
-            return Assembly.LoadFrom(fullPath);
+            // Stream loading lets Unity rebuild DLLs before collection finishes unloading this context.
+            using var stream = File.OpenRead(fullPath);
+            return LoadFromStream(stream);
         }
 
-        public void Dispose() => AppDomain.CurrentDomain.AssemblyResolve -= ResolveDependency;
+        public void Dispose() => Unload();
 
-        private Assembly? ResolveDependency(object? sender, ResolveEventArgs args)
+        protected override Assembly? Load(AssemblyName assemblyName)
         {
-            var assemblyName = new AssemblyName(args.Name).Name;
-            return assemblyName is not null
-                && analyzerDependencyPaths.TryGetValue(assemblyName, out var dependencyPath)
-                ? Assembly.LoadFrom(dependencyPath)
+            foreach (var contract in new[] { typeof(Compilation).Assembly, typeof(CSharpCompilation).Assembly })
+                if (AssemblyName.ReferenceMatchesDefinition(assemblyName, contract.GetName())) return contract;
+            return assemblyName.Name is not null
+                && analyzerDependencyPaths.TryGetValue(assemblyName.Name, out var dependencyPath)
+                ? LoadFromPath(dependencyPath)
                 : null;
         }
     }
