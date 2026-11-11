@@ -22,12 +22,60 @@ public static class ApiBridgeFixtureSetup
             EditorSceneManager.SaveScene(scene, OriginalScene);
         }
         else EditorSceneManager.OpenScene(OriginalScene);
+        VerifyCommandAcceptance();
         EditorSceneManager.playModeStartScene = AssetDatabase.LoadAssetAtPath<SceneAsset>(OriginalScene);
         SessionState.SetBool(TestKey, true);
         EditorApplication.update -= PublishSceneState;
         EditorApplication.update += PublishSceneState;
         PublishSceneState();
     }
+
+    private static void VerifyCommandAcceptance()
+    {
+        var directory = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Library/CodeGraphExtractor/editor-bridge");
+        Directory.CreateDirectory(directory);
+        var bridge = typeof(GameCodeAssetDependencies.Editor.UnityAnalysisBridge);
+        var flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+        var process = bridge.GetMethod("ProcessPendingCommand", flags);
+        var ready = bridge.GetField("commandReadyAt", flags);
+        var session = SessionState.GetString("CodeGraph.Api.Session", "");
+        foreach (var scenario in new[] { "expired", "wrong-session", "accepted" })
+        {
+            var command = new DeadlineCommand
+            {
+                requestId = Guid.NewGuid().ToString("N"), sessionId = scenario == "wrong-session" ? "earlier-session" : session,
+                expiresAtUnixMilliseconds = scenario == "expired" ? 0 : DateTimeOffset.UtcNow.AddMinutes(10).ToUnixTimeMilliseconds(),
+                assetGraphPath = Path.Combine(directory, "deadline-scan.json")
+            };
+            var request = Path.Combine(directory, command.requestId + ".request.json");
+            var active = Path.ChangeExtension(request, ".active");
+            var response = Path.Combine(directory, command.requestId + ".response.json");
+            File.WriteAllText(request, JsonUtility.ToJson(command));
+            process.Invoke(null, null);
+            if (scenario == "accepted")
+            {
+                if (SessionState.GetString("CodeGraph.Api.Accepted", "") != active)
+                    throw new Exception("Accepted command ownership was not persisted for reload.");
+                command.expiresAtUnixMilliseconds = 0;
+                File.WriteAllText(active, JsonUtility.ToJson(command));
+                ready.SetValue(null, 0d);
+                process.Invoke(null, null);
+            }
+            var result = JsonUtility.FromJson<DeadlineResponse>(File.ReadAllText(response));
+            if (result.statusCode != (scenario == "accepted" ? 200 : 409))
+                throw new Exception("Unexpected bridge deadline result for " + scenario + ": " + result.statusCode);
+            File.Delete(response);
+        }
+    }
+
+    [Serializable] private sealed class DeadlineCommand
+    {
+        public string requestId, sessionId, assetGraphPath;
+        public string action = "export";
+        public int exports = 1;
+        public long expiresAtUnixMilliseconds;
+    }
+    [Serializable] private sealed class DeadlineResponse { public int statusCode; }
 
     public static void PrepareDirtyEditor()
     {
