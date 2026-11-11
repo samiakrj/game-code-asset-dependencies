@@ -41,9 +41,6 @@ public class AssetGraphEngine
             }
         }
 
-        var cycleDetector = new CycleDetector<AssetNode>(newGraph);
-        cycleDetector.DetectCycles();
-
         _graph = newGraph;
         return _graph.ValidateGraph();
     }

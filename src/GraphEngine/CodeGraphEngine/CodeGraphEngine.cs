@@ -50,9 +50,6 @@ public class CodeGraphEngine
                 return false;
         }
 
-        var cycleDetector = new CycleDetector<CodeNode>(newGraph);
-        cycleDetector.DetectCycles();
-
         _graph = newGraph;
         return true;
     }
