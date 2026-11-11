@@ -785,3 +785,4 @@ if __name__ == "__main__":
     project = sys.argv[1]
     output = sys.argv[2] if len(sys.argv) > 2 else None
     run_analysis(project, output)
+    sys.exit(0 if os.path.isdir(os.path.join(project, "Assets")) else 1)
