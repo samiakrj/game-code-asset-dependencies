@@ -229,8 +229,8 @@
           "kind": "SerializedField",
           "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Main.unity",
           "objectPath": "PlayerOne[0]#1:CodeAssetLinkFixture",
-          "propertyPath": "<Pickup>k__BackingField",
-          "member": "<Pickup>k__BackingField",
+          "propertyPath": "\u003CPickup\u003Ek__BackingField",
+          "member": "\u003CPickup\u003Ek__BackingField",
           "line": 23,
           "column": 47,
           "editorOnly": false
@@ -269,8 +269,8 @@
           "kind": "SerializedField",
           "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Main.unity",
           "objectPath": "PlayerTwo[1]#1:CodeAssetLinkFixture",
-          "propertyPath": "<Pickup>k__BackingField",
-          "member": "<Pickup>k__BackingField",
+          "propertyPath": "\u003CPickup\u003Ek__BackingField",
+          "member": "\u003CPickup\u003Ek__BackingField",
           "line": 23,
           "column": 47,
           "editorOnly": false
@@ -299,8 +299,8 @@
           "kind": "SerializedField",
           "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Player.prefab",
           "objectPath": "Player[0]#1:CodeAssetLinkFixture",
-          "propertyPath": "<Pickup>k__BackingField",
-          "member": "<Pickup>k__BackingField",
+          "propertyPath": "\u003CPickup\u003Ek__BackingField",
+          "member": "\u003CPickup\u003Ek__BackingField",
           "line": 23,
           "column": 47,
           "editorOnly": false
@@ -339,8 +339,8 @@
           "kind": "SerializedField",
           "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Squad.prefab",
           "objectPath": "Squad[0]/Player[0]#1:CodeAssetLinkFixture",
-          "propertyPath": "<Pickup>k__BackingField",
-          "member": "<Pickup>k__BackingField",
+          "propertyPath": "\u003CPickup\u003Ek__BackingField",
+          "member": "\u003CPickup\u003Ek__BackingField",
           "line": 23,
           "column": 47,
           "editorOnly": false
