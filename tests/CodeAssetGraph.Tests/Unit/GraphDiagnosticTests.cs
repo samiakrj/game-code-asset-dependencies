@@ -20,10 +20,12 @@ public class GraphDiagnosticTests
             "edges": [],
             "diagnostics": [
                 {
-                    "code": "PotentialAssetLoad",
-                    "message": "Asset target depends on execution.",
+                    "code": "MissingAsset",
+                    "message": "The configured target is outside the asset graph.",
+                    "assetGuid": "missing-asset",
                     "codeNodeId": "code-a",
                     "codeFilePath": "Assets/Player.cs",
+                    "propertyPath": "bulletPrefab",
                     "line": 18
                 }
             ]
@@ -38,10 +40,11 @@ public class GraphDiagnosticTests
 
         var diagnostic = diagnostics[0];
 
-        Assert.AreEqual("PotentialAssetLoad", diagnostic.Code);
-        Assert.AreEqual("Asset target depends on execution.", diagnostic.Message);
+        Assert.AreEqual("MissingAsset", diagnostic.Code);
+        Assert.AreEqual("The configured target is outside the asset graph.", diagnostic.Message);
         Assert.AreEqual("code-a", diagnostic.CodeNodeId);
         Assert.AreEqual("Assets/Player.cs", diagnostic.CodeFilePath);
+        Assert.AreEqual("bulletPrefab", diagnostic.PropertyPath);
         Assert.AreEqual(18, diagnostic.Line);
     }
 
