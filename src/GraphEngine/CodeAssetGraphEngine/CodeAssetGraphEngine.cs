@@ -30,22 +30,19 @@ public class CodeAssetGraphEngine
         var list = JsonSerializer.Deserialize<CodeAssetGraphDto>(json, options)
             ?? throw new ArgumentException("Invalid JSON");
 
-        if (list.SchemaVersion != 1 || list.Edges == null)
+        if (list.SchemaVersion != 1 || list.Edges == null || list.Diagnostics == null)
             return false;
 
         var newGraph = new CodeAssetGraph();
 
+        var codeNodeIds = _codeGraph.GetNodes().Select(node => node.Id).ToHashSet(StringComparer.Ordinal);
+
         foreach (var edge in list.Edges)
         {
-            if (!NodeExists(edge.SourceNodeId) || !NodeExists(edge.TargetNodeId))
-            {
-                Console.WriteLine($"Unknown node: {edge.SourceNodeId} -> {edge.TargetNodeId}");
-                return false;
-            }
 
-            if (!IsValidRelationship(edge))
+            if (!IsValidRelationship(edge, codeNodeIds))
             {
-                Console.WriteLine($"Invalid relationship: {edge.Relationship}");
+                Console.WriteLine($"Invalid relationship or unknown node: {edge.SourceNodeId} -> {edge.TargetNodeId} ({edge.Relationship})");
                 return false;
             }
 
@@ -53,8 +50,9 @@ public class CodeAssetGraphEngine
                 return false;
         }
 
-        foreach (var diagnostic in list.Diagnostics ?? [])
-        {
+        foreach (var diagnostic in list.Diagnostics)
+        {   
+            if (diagnostic == null) return false;
             newGraph.AddDiagnostic(diagnostic);
         }
 
@@ -62,29 +60,19 @@ public class CodeAssetGraphEngine
         return true;
     }
 
-    private bool NodeExists(string id)
+    private bool IsValidRelationship(
+        CodeAssetEdge edge,
+        HashSet<string> codeNodeIds)
     {
-        return _assetGraph.TryGetNode(id, out _) ||
-               _codeGraph.GetNodes().Any(node => node.Id == id);
-    }
-
-    private bool IsValidRelationship(CodeAssetEdge edge)
-    {
-        bool sourceIsAsset = _assetGraph.TryGetNode(edge.SourceNodeId, out _);
-        bool targetIsAsset = _assetGraph.TryGetNode(edge.TargetNodeId, out _);
-
-        bool sourceIsCode = _codeGraph.GetNodes()
-            .Any(node => node.Id == edge.SourceNodeId);
-
-        bool targetIsCode = _codeGraph.GetNodes()
-            .Any(node => node.Id == edge.TargetNodeId);
-
         return edge.Relationship switch
         {
-            "UsesScript" => sourceIsAsset && targetIsCode,
+            "UsesScript" =>
+                _assetGraph.TryGetNode(edge.SourceNodeId, out _) &&
+                codeNodeIds.Contains(edge.TargetNodeId),
 
             "ReferencesAsset" or "LoadsAsset" =>
-                sourceIsCode && targetIsAsset,
+                codeNodeIds.Contains(edge.SourceNodeId) &&
+                _assetGraph.TryGetNode(edge.TargetNodeId, out _),
 
             _ => false
         };

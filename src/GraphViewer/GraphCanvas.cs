@@ -14,6 +14,7 @@ public sealed class GraphCanvas : System.Windows.Forms.Panel
 {
     private readonly GViewer _viewer;
     private readonly System.Windows.Forms.Label _hint;
+    private CodeAssetGE.CodeAssetGraph? _codeAssetGraph;
     private Func<string, IGraphNode>? _getNode;
     private Func<string, IEnumerable<IGraphNode>>? _getDependencies;
     private Func<string, IEnumerable<IGraphNode>>? _getDependents;
@@ -55,7 +56,9 @@ public sealed class GraphCanvas : System.Windows.Forms.Panel
     }
 
     public void SetGraph(CodeAssetGE.CodeAssetGraph graph, AssetGE.AssetGraph assetGraph, CodeGE.CodeGraph codeGraph)
-    {
+    {   
+        _codeAssetGraph = graph;
+
         var nodes = assetGraph.GetNodes()
             .Cast<IGraphNode>()
             .Concat(codeGraph.GetNodes())
@@ -73,40 +76,22 @@ public sealed class GraphCanvas : System.Windows.Forms.Panel
                 .Where(edge => nodes.ContainsKey(edge.SourceNodeId))
                 .Select(edge => nodes[edge.SourceNodeId]);
 
-        IEnumerable<IGraphNode> Traverse(string rootId, Func<string, IEnumerable<IGraphNode>> getNeighbors)
-        {
-            var visited = new HashSet<string> { rootId };
-            var queue = new Queue<IGraphNode>(getNeighbors(rootId));
-
-            while (queue.Count > 0)
-            {
-                var node = queue.Dequeue();
-
-                if (!visited.Add(node.Id))
-                    continue;
-
-                foreach (var next in getNeighbors(node.Id))
-                    queue.Enqueue(next);
-
-                yield return node;
-            }
-        }
-
         _getNode = GetNode;
         _getDependencies = GetDependencies;
         _getDependents = GetDependents;
 
         _getTransitiveDependencies = id =>
-            Traverse(id, GetDependencies);
+            GraphTraversal.Traverse(id, GetDependencies(id), GetDependencies);
 
         _getImpactSet = id =>
-            Traverse(id, GetDependents);
+            GraphTraversal.Traverse(id, GetDependents(id), GetDependents);
 
         ShowHint();
     }
 
     private void SetGraphFunctions<TNode>(IGraph<TNode> graph) where TNode : IGraphNode
-    {
+    {   
+        _codeAssetGraph = null;
         _getNode = id => graph.GetNode(id);
 
         _getDependencies = id =>
@@ -131,7 +116,8 @@ public sealed class GraphCanvas : System.Windows.Forms.Panel
     }
 
     public void ClearGraph()
-    {
+    {   
+        _codeAssetGraph = null;
         _getNode = null;
         _getDependencies = null;
         _getDependents = null;
@@ -229,6 +215,19 @@ public sealed class GraphCanvas : System.Windows.Forms.Panel
                 }
 
                 var edge = msagl.AddEdge(fromNode, toNode);
+
+                //Checks isPotential
+                if (_codeAssetGraph != null)
+                {
+                    bool isPotential = _codeAssetGraph.GetOutgoingEdges(id)
+                        .Where(e => e.TargetNodeId == depId)
+                        .Any(e => e.Sites.Any(site => site.IsPotential == true));
+
+                    if (isPotential)
+                    {
+                        edge.Attr.AddStyle(Style.Dashed);
+                    }
+                }
 
                 bool lit = id == rootId || depId == rootId;
 

@@ -323,31 +323,10 @@ public partial class Form1 : Form
                     .Select(edge => nodes[edge.SourceNodeId])
                     .DistinctBy(n => n.Id);
 
-            IEnumerable<IGraphNode> Traverse(
-                string rootId,
-                Func<string, IEnumerable<IGraphNode>> getNeighbors)
-            {
-                var visited = new HashSet<string> { rootId };
-                var queue = new Queue<IGraphNode>(getNeighbors(rootId));
-
-                while (queue.Count > 0)
-                {
-                    var current = queue.Dequeue();
-
-                    if (!visited.Add(current.Id))
-                        continue;
-
-                    foreach (var next in getNeighbors(current.Id))
-                        queue.Enqueue(next);
-
-                    yield return current;
-                }
-            }
-
             Populate(_listDeps, GetDependencies(node.Id));
             Populate(_listDependents, GetDependents(node.Id));
-            Populate(_listTransitive, Traverse(node.Id, GetDependencies));
-            Populate(_listImpact, Traverse(node.Id, GetDependents));
+            Populate(_listTransitive,GraphTraversal.Traverse(node.Id, GetDependencies(node.Id), GetDependencies));
+            Populate(_listImpact,GraphTraversal.Traverse(node.Id, GetDependents(node.Id), GetDependents));
         }
     }
 
