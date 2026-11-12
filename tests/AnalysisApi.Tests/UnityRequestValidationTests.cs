@@ -68,16 +68,66 @@ public sealed class UnityRequestValidationTests
     }
 
     [TestMethod]
-    public async Task RejectsAProjectWithoutTheExporterPackage()
+    [DataRow("asset-graph")]
+    [DataRow("code-graph")]
+    [DataRow("analysis")]
+    public async Task InstallsTheMissingExporterOnceWithoutChangingTheManifest(string route)
     {
         using var project = new TestUnityProject(installExporterPackage: false);
         using var api = new AnalysisApiFactory(project);
         using var client = api.CreateClient();
 
-        var problem = await PostExpectingProblemAsync(client, "/api/unity/asset-graph",
-            new UnityProjectRequest(project.ProjectPath), HttpStatusCode.BadRequest);
+        var manifestPath = Path.Combine(project.ProjectPath, "Packages", "manifest.json");
+        var manifest = await File.ReadAllTextAsync(manifestPath);
+        var info = await client.GetFromJsonAsync<UnityProjectInfo>($"/api/unity/project?projectPath={Uri.EscapeDataString(project.ProjectPath)}");
+        Assert.IsFalse(info!.IsExporterPackageInstalled);
+        var packagePath = Path.Combine(project.ProjectPath, "Packages", UnityProjectAnalyzer.ExporterPackageName);
+        Assert.IsFalse(Directory.Exists(packagePath), "Reading project info must not install packages.");
+        var request = new UnityProjectRequest(project.ProjectPath);
+        using var response = await client.PostAsJsonAsync("/api/unity/" + route, request);
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+        var sourcePath = Path.Combine(AppContext.BaseDirectory, "UnityExporter");
+        foreach (var source in Directory.EnumerateFiles(sourcePath, "*", SearchOption.AllDirectories))
+            CollectionAssert.AreEqual(await File.ReadAllBytesAsync(source),
+                await File.ReadAllBytesAsync(Path.Combine(packagePath, Path.GetRelativePath(sourcePath, source))));
+        Assert.AreEqual(manifest, await File.ReadAllTextAsync(manifestPath));
 
-        StringAssert.Contains(problem.Detail, UnityProjectAnalyzer.ExporterPackageName);
+        var packageJson = Path.Combine(packagePath, "package.json");
+        var customizedPackage = await File.ReadAllTextAsync(packageJson) + "\n";
+        await File.WriteAllTextAsync(packageJson, customizedPackage);
+        using var repeated = await client.PostAsJsonAsync("/api/unity/" + route, request);
+        Assert.AreEqual(HttpStatusCode.OK, repeated.StatusCode);
+        Assert.AreEqual(customizedPackage, await File.ReadAllTextAsync(packageJson), "Existing packages must not be overwritten.");
+    }
+
+    [TestMethod]
+    public async Task RequiresTheEditorToCloseBeforeInstallingTheMissingExporter()
+    {
+        using var project = new TestUnityProject(installExporterPackage: false);
+        using var api = new AnalysisApiFactory(project);
+        using var client = api.CreateClient();
+        Directory.CreateDirectory(Path.Combine(project.ProjectPath, "Temp"));
+        using var editorLock = new FileStream(Path.Combine(project.ProjectPath, "Temp", "UnityLockfile"),
+            FileMode.Create, FileAccess.ReadWrite, FileShare.None);
+        var problem = await PostExpectingProblemAsync(client, "/api/unity/analysis",
+            new UnityProjectRequest(project.ProjectPath), HttpStatusCode.Conflict);
+        Assert.AreEqual("Close Unity for initial exporter setup.", problem.Title);
+        Assert.IsFalse(Directory.Exists(Path.Combine(project.ProjectPath, "Packages", UnityProjectAnalyzer.ExporterPackageName)));
+        Assert.IsEmpty(api.UnityRunner.Calls);
+    }
+
+    [TestMethod]
+    public async Task FailedExporterInstallationPreservesTheDestinationAndCleansStaging()
+    {
+        using var project = new TestUnityProject(installExporterPackage: false);
+        using var api = new AnalysisApiFactory(project);
+        using var client = api.CreateClient();
+        var packagePath = Path.Combine(project.ProjectPath, "Packages", UnityProjectAnalyzer.ExporterPackageName);
+        await File.WriteAllTextAsync(packagePath, "existing file");
+        await PostExpectingProblemAsync(client, "/api/unity/analysis",
+            new UnityProjectRequest(project.ProjectPath), HttpStatusCode.UnprocessableEntity);
+        Assert.AreEqual("existing file", await File.ReadAllTextAsync(packagePath));
+        Assert.IsEmpty(Directory.GetDirectories(project.DataDirectory, "exporter-*"));
         Assert.IsEmpty(api.UnityRunner.Calls);
     }
 

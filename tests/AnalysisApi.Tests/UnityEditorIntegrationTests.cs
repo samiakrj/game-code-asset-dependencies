@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using AnalysisApi.Unity;
+using AnalysisApi.Tests.TestSupport;
 using CodeGraphExtractor;
 using Microsoft.AspNetCore.Mvc.Testing;
 
@@ -13,6 +14,31 @@ namespace AnalysisApi.Tests;
 [DoNotParallelize]
 public sealed class UnityEditorIntegrationTests
 {
+    [TestMethod]
+    public async Task UnityApiFixture_InstallsExporterAndAnalyzesAnUnconfiguredProject()
+    {
+        var (_, editorPath) = ReadFixture();
+        using var project = new TestUnityProject(installExporterPackage: false, installEditor: false);
+        var manifestPath = Path.Combine(project.ProjectPath, "Packages", "manifest.json");
+        var manifest = await File.ReadAllBytesAsync(manifestPath);
+        var sources = Directory.GetFiles(Path.Combine(project.ProjectPath, "Assets"))
+            .ToDictionary(path => path, File.ReadAllBytes);
+        using var api = new WebApplicationFactory<Program>();
+        using var client = api.CreateClient();
+        client.Timeout = TimeSpan.FromMinutes(5);
+        var response = await client.PostAsJsonAsync("/api/unity/analysis", new UnityProjectRequest(project.ProjectPath, editorPath));
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+        var result = (await response.Content.ReadFromJsonAsync<AnalysisApi.Shared.ExtractionResult>())!;
+        Assert.IsTrue(File.Exists(Path.Combine(project.ProjectPath, "Packages", UnityProjectAnalyzer.ExporterPackageName, "Editor", "UnityBatchExporter.cs")));
+        CollectionAssert.AreEqual(manifest, await File.ReadAllBytesAsync(manifestPath));
+        foreach (var source in sources) CollectionAssert.AreEqual(source.Value, await File.ReadAllBytesAsync(source.Key));
+        var code = JsonSerializer.Deserialize<CodeGraph>(await File.ReadAllTextAsync(result.CodeGraph!.FilePath),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        Assert.IsTrue(code.Nodes.Any(node => node.Name == "Consumer"));
+        Assert.IsTrue(File.Exists(result.AssetGraph!.FilePath));
+        Assert.IsTrue(File.Exists(result.CodeAssetEdges!.FilePath));
+    }
+
     [TestMethod]
     public async Task UnityApiFixture_AnalyzesSavedReferencesInBatchMode()
     {

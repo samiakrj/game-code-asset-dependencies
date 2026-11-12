@@ -27,13 +27,23 @@ may omit `Origin`. Configure browser GUIs with the setting below.
 
 ## Project prerequisites
 
-- Install the local exporter package as described in the
-  [root guide](../getting-started.md#scan-a-unity-project).
 - Install the Editor version named in `ProjectSettings/ProjectVersion.txt` through
   Unity Hub, or pass its executable as `unityEditorPath`.
 - Save scene, prefab, and asset changes. The API does not save or discard them.
 
-An open Editor must have the current package compiled and idle. If it cannot
+On the first extraction request, the API installs its bundled exporter under
+`Packages/com.gamedev.asset-dependency-visualizer` if the project has no exporter.
+Close Unity for this initial setup, then retry the request. Existing embedded or
+declared installations are preserved. The package stays installed after extraction,
+including failed or cancelled runs. The API does not edit `Packages/manifest.json`
+or install anything when you only read project information or download graphs.
+Unity may update its package lock file when it imports the embedded package.
+
+The exporter is included in API build and publish output. Keep the `UnityExporter`
+folder beside the API executable when distributing it. Manual installation through
+Unity Package Manager remains available for the standalone exporter/CLI workflow.
+
+An open Editor must have the package compiled and idle. If it cannot
 connect, the API returns 409 instead of opening the project twice.
 
 ## Analyze and retrieve graphs
@@ -96,10 +106,10 @@ Failures return problem-details JSON with a `title` and explanatory `detail`.
 
 | Status | Meaning |
 | --- | --- |
-| 400 | Invalid request, missing exporter package, or missing Editor |
+| 400 | Invalid request or missing Editor |
 | 403 | Browser origin is not allowed |
 | 404 | Graph not generated |
-| 409 | Project busy, unsaved changes, active Play Mode, unconnected open Editor, or missing asset graph |
+| 409 | Project busy, initial exporter setup requires closing Unity, unsaved changes, active Play Mode, unconnected open Editor, or missing asset graph |
 | 422 | Unity or extraction failed, including Editor-version mismatch; inspect `detail` and the named log |
 | 500 | Unexpected server failure |
 
