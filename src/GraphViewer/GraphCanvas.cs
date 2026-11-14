@@ -216,16 +216,14 @@ public sealed class GraphCanvas : System.Windows.Forms.Panel
 
                 var edge = msagl.AddEdge(fromNode, toNode);
 
-                //Checks isPotential
                 if (_codeAssetGraph != null)
                 {
-                    var sites = _codeAssetGraph.GetOutgoingEdges(id)
+                    bool hasResolvedSite = _codeAssetGraph.GetOutgoingEdges(id)
                         .Where(e => e.TargetNodeId == depId)
                         .SelectMany(e => e.Sites)
-                        .ToList();
-                    bool isPotential = sites.Count > 0 && sites.All(site => site.IsPotential);
+                        .Any(site => !site.IsPotential);
 
-                    if (isPotential)
+                    if (!hasResolvedSite)
                     {
                         edge.Attr.AddStyle(Style.Dashed);
                     }
