@@ -219,9 +219,11 @@ public sealed class GraphCanvas : System.Windows.Forms.Panel
                 //Checks isPotential
                 if (_codeAssetGraph != null)
                 {
-                    bool isPotential = _codeAssetGraph.GetOutgoingEdges(id)
+                    var sites = _codeAssetGraph.GetOutgoingEdges(id)
                         .Where(e => e.TargetNodeId == depId)
-                        .Any(e => e.Sites.Any(site => site.IsPotential == true));
+                        .SelectMany(e => e.Sites)
+                        .ToList();
+                    bool isPotential = sites.Count > 0 && sites.All(site => site.IsPotential);
 
                     if (isPotential)
                     {
