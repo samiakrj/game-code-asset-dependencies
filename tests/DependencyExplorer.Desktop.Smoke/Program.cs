@@ -50,6 +50,7 @@ internal sealed class SmokeApp : Application
         await UntilAsync(async () => await renderer.InvokeScript("typeof window.renderGraph === 'function'") == "true", 30);
         await AssertCountAsync(renderer, 0);
         await RendererSmokeTests.RunAsync(renderer);
+        await CheckSelectionAsync(window, renderer);
         if (Program.RendererOnly) return;
         if (OperatingSystem.IsWindows())
         {
@@ -90,6 +91,41 @@ internal sealed class SmokeApp : Application
             await renderer.FitAsync();
             Console.WriteLine($"PASS: {(GraphMode)mode}: initial empty canvas, search, {expected} focused nodes, graph click, details, fit");
         }
+    }
+
+    private static async Task CheckSelectionAsync(MainWindow window, GraphRenderer renderer)
+    {
+        var graphs = Field<Dictionary<GraphMode, IGraphQueryService>>(window, "_graphs");
+        graphs[GraphMode.Asset] = GraphQueryService.BuildAssets(JsonSerializer.Serialize(new {
+            items = new[] { "root", "dep" }.Select(id => new { _guid = id, _name = id, _path = "Assets/" + id,
+                _type = "Asset", _dependencies = id == "root" ? new[] { "dep" } : Array.Empty<string>() })
+        }));
+        var search = Field<TextBox>(window, "_search");
+        var list = Field<ListBox>(window, "_nodes");
+        foreach (var filtered in new[] { true, false })
+        foreach (var query in new[] { false, true })
+        {
+            search.Text = filtered ? "root" : "";
+            await UntilAsync(() => Task.FromResult(list.Items.Count == (filtered ? 1 : 2)), 10);
+            list.SelectedItem = list.Items.Cast<NodeInfo>().Single(n => n.Id == "root");
+            await UntilAsync(async () => await renderer.InvokeScript("cy.nodes('[category=\"selected\"]').id()") == "\"root\"", 15);
+            if (query)
+            {
+                var tab = (TabItem)Field<TabControl>(window, "_queries").Items[0]!;
+                var dependencies = (ListBox)tab.Content!;
+                dependencies.SelectedItem = dependencies.Items.Cast<NodeInfo>().Single(n => n.Id == "dep");
+            }
+            else await renderer.InvokeScript("cy.getElementById('dep').emit('tap')");
+            await UntilAsync(async () => await renderer.InvokeScript("cy.nodes('[category=\"selected\"]').id()") == "\"dep\"", 15);
+            if (filtered ? list.SelectedItem is not null : (list.SelectedItem as NodeInfo)?.Id != "dep")
+                throw new Exception($"Results list must sync after {(query ? "query" : "graph")} selection (filtered: {filtered}).");
+            list.SelectedItem = list.Items.Cast<NodeInfo>().Single(n => n.Id == "root");
+            await UntilAsync(async () => await renderer.InvokeScript("cy.nodes('[category=\"selected\"]').id()") == "\"root\"", 15);
+        }
+        Field<TextBox>(window, "_path").Text = "";
+        await UntilAsync(async () => await renderer.InvokeScript("cy.nodes().length") == "0", 10);
+        search.Text = "";
+        Console.WriteLine("PASS: graph/query selections sync filtered/unfiltered results and allow reselecting the previous node");
     }
 
     private static async Task AssertCountAsync(GraphRenderer renderer, int expected)

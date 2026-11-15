@@ -44,13 +44,29 @@ internal static class RendererSmokeTests
         await renderer.LoadGraphAsync(expanded with { Nodes = expanded.Nodes.Select(n => n.Category == "transitive" ? n with { Category = "impact" } : n).ToArray() });
         await renderer.LoadGraphAsync(small);
         await CheckAsync(renderer, "Math.abs(cy.zoom() - window.smallZoom) < 0.001", "Removing impact nodes should restore readable scale");
+
+        var star = new GraphViewModel(
+            new[] { new ViewNode("root", "Root", "selected") }.Concat(
+                Enumerable.Range(0, 59).Select(i => new ViewNode($"leaf{i}", $"Leaf {i}", "dependency"))).ToArray(),
+            Enumerable.Range(0, 59).Select(i => new ViewEdge("root", $"leaf{i}")).ToArray(), "root", 0, 0);
+        await renderer.LoadGraphAsync(star);
+        await CheckFittedAsync(renderer);
+        await renderer.InvokeScript("cy.zoom(1); cy.pan({x:900,y:900})");
+        await renderer.FitAsync();
+        await CheckFittedAsync(renderer);
         await renderer.LoadGraphAsync(GraphViewModel.Empty);
-        Console.WriteLine("PASS: renderer expansion/contraction, selection, edges, empty mode, unchanged-data viewport, manual fit");
+        Console.WriteLine("PASS: renderer expansion/contraction, selection, edges, empty mode, unchanged-data viewport, manual fit, 60-node star");
     }
 
-    private static Task CheckFittedAsync(GraphRenderer renderer) => CheckAsync(renderer,
-        "(() => { const expected = cy.getFitViewport(cy.elements(), 35); const pan = cy.pan(); return Math.abs(cy.zoom() - expected.zoom) < 0.001 && Math.abs(pan.x - expected.pan.x) < 0.01 && Math.abs(pan.y - expected.pan.y) < 0.01; })()",
-        "Viewport must fit and center current elements after layout");
+    private static async Task CheckFittedAsync(GraphRenderer renderer)
+    {
+        await CheckAsync(renderer,
+            "(() => { const expected = cy.getFitViewport(cy.elements(), 35); const pan = cy.pan(); return Math.abs(cy.zoom() - expected.zoom) < 0.001 && Math.abs(pan.x - expected.pan.x) < 0.01 && Math.abs(pan.y - expected.pan.y) < 0.01; })()",
+            "Viewport must fit and center current elements after layout");
+        await CheckAsync(renderer,
+            "(() => { const bounds = cy.elements().renderedBoundingBox(); return bounds.x1 >= 34 && bounds.y1 >= 34 && bounds.x2 <= cy.width() - 34 && bounds.y2 <= cy.height() - 34; })()",
+            "All rendered elements must fit inside the viewport with padding");
+    }
 
     private static async Task CheckAsync(GraphRenderer renderer, string expression, string message)
     {

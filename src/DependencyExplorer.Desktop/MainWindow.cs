@@ -77,7 +77,7 @@ public sealed class MainWindow : Window
         };
         _mode.SelectionChanged += async (_, _) => { await ResetSelectionAsync(); RefreshNodes(); };
         _search.TextChanged += (_, _) => RefreshNodes();
-        _nodes.SelectionChanged += async (_, _) => { if (_nodes.SelectedItem is NodeInfo node) await SelectAsync(node.Id); };
+        _nodes.SelectionChanged += async (_, _) => { if (_nodes.SelectedItem is NodeInfo node && node.Id != _selected) await SelectAsync(node.Id); };
         _transitive.IsCheckedChanged += async (_, _) => { if (_selected is { } id) await SelectAsync(id); };
         _impact.IsCheckedChanged += async (_, _) => { if (_selected is { } id) await SelectAsync(id); };
         fit.Click += async (_, _) => await _renderer.FitAsync();
@@ -155,6 +155,7 @@ public sealed class MainWindow : Window
         var graph = ActiveGraph;
         if (graph is null) return;
         _selected = id;
+        _nodes.SelectedItem = _nodes.Items.Cast<NodeInfo>().FirstOrDefault(node => node.Id == id);
         var version = ++_selectionVersion;
         var transitive = _transitive.IsChecked == true; var impact = _impact.IsChecked == true;
         try
