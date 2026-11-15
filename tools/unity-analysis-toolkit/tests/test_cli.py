@@ -20,15 +20,16 @@ class RunAnalysisCliTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.output = os.path.join(self.tmp.name, "reports")
 
-    def run_cli(self, *args):
+    def run_cli(self, *args, script=RUN_ANALYSIS):
         """Run the toolkit CLI and return the completed process."""
         return subprocess.run(
-            [sys.executable, RUN_ANALYSIS, *args],
+            [sys.executable, script, *args],
             cwd=TOOLKIT_ROOT,
             capture_output=True,
             text=True,
             timeout=300,
             check=False,
+            env={**os.environ, "LOCALAPPDATA": self.tmp.name, "XDG_CACHE_HOME": self.tmp.name},
         )
 
     def read_json(self, filename):
@@ -59,6 +60,8 @@ class RunAnalysisCliTests(unittest.TestCase):
 
         self.assertEqual(10, payload["total_files"])
         self.assertEqual(fixtures.UNITY_VERSION, payload["editor_version"])
+        fields = self.read_json("code_references.json")["details"]["serialize_fields"]
+        self.assertEqual(["enemyPrefab"], [field["field_name"] for field in fields])
 
     def test_skip_flag_runs_nothing(self):
         result = self.run_cli(
@@ -77,6 +80,21 @@ class RunAnalysisCliTests(unittest.TestCase):
 
         self.assertEqual(1, result.returncode)
         self.assertIn("No Assets/ folder found", result.stdout)
+
+    def test_standalone_commands_report_failure_and_success(self):
+        invalid = os.path.join(self.tmp.name, "NotAProject")
+        os.makedirs(invalid)
+        for name, report in [("analyze_assets", "asset_analysis"), ("guid_analysis", "guid_analysis"),
+                             ("code_references", "code_references")]:
+            script = os.path.join(TOOLKIT_ROOT, "scripts", name + ".py")
+            with self.subTest(script=name):
+                for args in [[], [invalid, self.output], [invalid + "-missing", self.output]]:
+                    result = self.run_cli(*args, script=script)
+                    self.assertNotEqual(0, result.returncode)
+                    self.assertFalse(os.path.exists(os.path.join(self.output, report + ".json")))
+                result = self.run_cli(self.project, self.output, script=script)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertTrue(os.path.isfile(os.path.join(self.output, report + ".json")))
 
 
 if __name__ == "__main__":

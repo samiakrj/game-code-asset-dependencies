@@ -86,7 +86,7 @@
         {
           "kind": "AssetDatabase.LoadAssetAtPath",
           "member": "M:CodeAssetLinkFixtureSetup.CreateFixtureAssets",
-          "line": 60,
+          "line": 61,
           "column": 30,
           "lookupKey": "Assets/CodeAssetLinks/Data/Icon.png",
           "editorOnly": true
@@ -102,7 +102,7 @@
         {
           "kind": "Resources.LoadAll",
           "member": "M:CodeAssetLinkFixtureSetup.VerifyUnityLoadSemantics",
-          "line": 111,
+          "line": 117,
           "column": 33,
           "lookupKey": "CodeAssetLinks",
           "editorOnly": false
@@ -118,7 +118,7 @@
         {
           "kind": "Resources.Load",
           "member": "M:CodeAssetLinkFixtureSetup.VerifyUnityLoadSemantics",
-          "line": 109,
+          "line": 115,
           "column": 13,
           "lookupKey": "CodeAssetLinks/ResourcePlayer",
           "editorOnly": false
@@ -126,9 +126,37 @@
         {
           "kind": "Resources.LoadAll",
           "member": "M:CodeAssetLinkFixtureSetup.VerifyUnityLoadSemantics",
-          "line": 111,
+          "line": 117,
           "column": 33,
           "lookupKey": "CodeAssetLinks",
+          "editorOnly": false
+        }
+      ]
+    },
+    {
+      "sourceNodeId": "UnityAssembly:Assembly-CSharp::T:CodeAssetLinkConfig",
+      "targetNodeId": "Assets/CodeAssetLinks/Data/Config.asset",
+      "relationship": "ReferencesAsset",
+      "codeFilePath": "Assets/CodeAssetLinks/CodeAssetLinkConfig.cs",
+      "sites": [
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Config.asset",
+          "objectPath": "CodeAssetLinkConfig:Config#11400000",
+          "propertyPath": "sameFileTexture",
+          "member": "sameFileTexture",
+          "line": 6,
+          "column": 22,
+          "editorOnly": false
+        },
+        {
+          "kind": "SerializedField",
+          "ownerAssetGuid": "Assets/CodeAssetLinks/Data/Config.asset",
+          "objectPath": "CodeAssetLinkConfig:Config#11400000",
+          "propertyPath": "self",
+          "member": "self",
+          "line": 7,
+          "column": 32,
           "editorOnly": false
         }
       ]

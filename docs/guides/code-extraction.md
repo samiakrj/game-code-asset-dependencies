@@ -6,6 +6,12 @@ scan includes imported files under `Assets/` and `Packages/`, including scripts
 and DLLs. Player-only code, inactive conditional branches, and binary library
 implementations are outside the source graph.
 
+Only analyze trusted projects and generators. Source generators execute inside
+the extractor process; their isolated load contexts allow fresh DLLs on later
+runs and provide no security sandbox. A throwing generator fails extraction
+before graph publication; ordinary generator warnings remain nonfatal.
+Refreshing through Unity also executes importers and Editor initialization code.
+
 See the root guide for [prerequisites](../getting-started.md#prerequisites),
 [build/test commands](../getting-started.md#build-and-test), and
 [package installation](../getting-started.md#scan-a-unity-project).

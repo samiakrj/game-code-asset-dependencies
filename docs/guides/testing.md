@@ -13,6 +13,10 @@ temporary directory and creates a portable compilation manifest. Unity is not re
 The [hand-written expected graph](../../tests/CodeGraphFixtures/ControlledUnityProject/expected-code-graph.json)
 checks nodes, type edges, and file edges. Duplicate records always fail. `strict`
 defaults to `true`; use `false` for a manually verified subset of a larger project.
+When two assemblies declare the same qualified type name, include each expected
+node's stable `id` (for example `UnityAssembly:Game.Runtime::T:Game.Player`).
+Use that ID in edge `source`/`target` fields for those nodes. Other expectations
+can continue to use qualified names.
 
 ## Validate a real Unity project
 
@@ -118,7 +122,39 @@ The matching Editor is found through Unity Hub; `UNITY_API_FIXTURE_EDITOR_PATH`
 can override it. Tests launch disposable Editors and modify fixture scenes. Run
 separately from extractor tests reading the same project. Normal CI uses fakes
 for HTTP contracts, cancellation, and publication; no Unity installation is needed.
+API exports replace the shared reference cache in `Library/CodeGraphExtractor`.
+Before rerunning the extended extractor fixture after API tests, run
+`ExtendedAssetLinkFixtureSetup.ExportAndVerify` to pair that cache with
+`extended-fixture-assets.json` again.
+
 `UnityApiFixture_InstallsExporterAndAnalyzesAnUnconfiguredProject` creates its own
 disposable project without the exporter and verifies automatic installation and
 all three graph outputs. It also checks that source files and the project package
 manifest stay unchanged.
+
+The open-Editor fixture also invokes the real bridge to reject pre-expired and
+wrong-session requests and to finish an accepted request after its queue deadline.
+This checks persisted acceptance state, but does not simulate an actual domain
+reload; qualify a refresh that recompiles scripts before release.
+
+## Release qualification
+
+Ordinary CI does not compile or run the Unity package. Before claiming support
+for an Editor/Addressables combination, keep a validation receipt with:
+
+- The tested Git revision, Windows version, .NET SDK, exact Unity Editor version,
+  and resolved Addressables package version.
+- Successful root restore/build/tests, Python tests, and DocFX warnings-as-errors;
+  attach logs/TRX and record skips separately from passes.
+- The three fixture success markers above and non-skipped extractor/API fixture
+  results, run separately against disposable projects.
+- Saved Assets/Packages/ProjectSettings hashes and scene/dirty-state comparisons
+  taken after fixture setup, including rejected, cancelled, and failed exports.
+- Manual scan-window count-only/recount/interrupted-save checks and an accepted
+  bridge command surviving compilation/domain reload after its queue deadline.
+- All three viewer modes: valid load, invalid load preserving the graph and selection,
+  a subsequent valid replacement, and direct/transitive queries.
+
+If Unity cannot start or a required check is skipped, record the reason and leave
+that combination unqualified. A standalone compile against installed Unity DLLs
+is a useful syntax/API check, but does not establish Editor behavior or preservation.

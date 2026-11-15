@@ -6,12 +6,16 @@ using System.Text.Json.Serialization;
 public class CodeGraphDto
 {
     [JsonPropertyName("schemaVersion")]
+    [JsonRequired]
     public int SchemaVersion { get; set; }
     [JsonPropertyName("nodes")]
+    [JsonRequired]
     public List<CodeNodeDto> Nodes { get; set; } = [];
     [JsonPropertyName("edges")]
+    [JsonRequired]
     public List<CodeEdgeDto> Edges { get; set; } = [];
     [JsonPropertyName("fileEdges")]
+    [JsonRequired]
     public List<CodeFileEdgeDto> FileEdges { get; set; } = [];
 }
 
@@ -26,6 +30,7 @@ public class CodeNodeDto
     [JsonPropertyName("kind")]
     public string Kind { get; set; } = string.Empty;
     [JsonPropertyName("declarations")]
+    [JsonRequired]
     public List<CodeDeclarationDto> Declarations { get; set; } = [];
 }
 

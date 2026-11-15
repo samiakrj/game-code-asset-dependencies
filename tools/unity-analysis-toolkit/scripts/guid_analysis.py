@@ -165,7 +165,7 @@ def find_script_references(assets_path, guid_mapping):
                         if mapping:
                             script_path, source = mapping
                         else:
-                            script_path, source = UNKNOWN_LABEL, ""
+                            script_path, source = UNKNOWN_LABEL, "unresolved"
                         results.append({
                             "asset_file": file_path,
                             "script_path": script_path,
@@ -389,3 +389,4 @@ if __name__ == "__main__":
     project = sys.argv[1]
     output = sys.argv[2] if len(sys.argv) > 2 else None
     run_analysis(project, output)
+    sys.exit(0 if os.path.isdir(os.path.join(project, "Assets")) else 1)

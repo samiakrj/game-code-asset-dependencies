@@ -77,7 +77,7 @@ ADDRESSABLES_RE = re.compile(r"\bAddressables\s*\.\s*(LoadAssetAsync|Instantiate
 ASSETBUNDLE_RE = re.compile(r"\bAssetBundle\s*\.\s*(Load(?:FromFile|FromMemory|FromStream))\b")
 ASSETDB_RE = re.compile(r"\bAssetDatabase\s*\.\s*LoadAssetAtPath\s*<\s*(\w+)\s*>\s*\(")
 STRING_LITERAL_RE = re.compile(r'"((?:\\.|[^"\\])*)"')
-EDITOR_BUILD_SCENE_RE = re.compile(r"path:\s*(Assets/[^\n\r]+?\.unity)\s*$")
+EDITOR_BUILD_SCENE_RE = re.compile(r"^[ \t]*path:[ \t]*(Assets/[^\n\r]+?\.unity)[ \t]*\r?$", re.MULTILINE)
 FIELD_RE = re.compile(
     r"^\s*(public|private|protected|internal)\s+"
     r"(?:static\s+|readonly\s+|const\s+|virtual\s+|override\s+|new\s+|sealed\s+|volatile\s+)*"
@@ -118,8 +118,11 @@ def _build_asset_lookup(assets_path, project_path):
     path_lookup = defaultdict(set)
     resources_lookup = defaultdict(set)
     scene_lookup = defaultdict(set)
+    resources_found = False
 
     for root, _dirs, files in _deterministic_walk(assets_path):
+        if "resources" in os.path.relpath(root, assets_path).replace("\\", "/").lower().split("/"):
+            resources_found = True
         for filename in files:
             ext = os.path.splitext(filename)[1].lower()
             if ext in (".meta", ".cs"):
@@ -149,11 +152,14 @@ def _build_asset_lookup(assets_path, project_path):
                 scene_name = os.path.splitext(os.path.basename(filename))[0].lower()
                 scene_lookup[scene_name].add(rel)
 
-    return path_lookup, resources_lookup, scene_lookup
+    resource_assets = set().union(*resources_lookup.values()) if resources_lookup else set()
+    resources = {"status": "Used" if resources_found else "Not used",
+                 "details": f"{len(resource_assets)} assets" if resources_found else "Directory not present"}
+    return path_lookup, resources_lookup, scene_lookup, resources
 
 
 def _parse_editor_build_settings(project_path):
-    """Parse EditorBuildSettings.asset for scene list."""
+    """Read saved scene paths in configuration order, including disabled scenes."""
     path = os.path.join(project_path, "ProjectSettings", "EditorBuildSettings.asset")
     scenes = []
     if not os.path.isfile(path):
@@ -161,21 +167,15 @@ def _parse_editor_build_settings(project_path):
     content = _read_file(path)
     for m in EDITOR_BUILD_SCENE_RE.finditer(content):
         scenes.append(m.group(1).replace("\\", "/"))
-    return sorted(set(scenes))
+    return list(dict.fromkeys(scenes))
 
 
-def detect_loading_systems(assets_path, project_path):
+def detect_loading_systems(assets_path, project_path, resources=None):
     """Detect which asset loading systems the project uses."""
     systems = {}
 
     # Resources/
-    resources_path = os.path.join(assets_path, "Resources")
-    if os.path.isdir(resources_path):
-        count = sum(1 for _, _, files in os.walk(resources_path)
-                    for f in files if not f.endswith(".meta"))
-        systems["Resources/"] = {"status": "Used", "details": f"{count} assets"}
-    else:
-        systems["Resources/"] = {"status": "Not used", "details": "Directory not present"}
+    systems["Resources/"] = resources if resources is not None else _build_asset_lookup(assets_path, project_path)[3]
 
     # StreamingAssets/
     streaming_path = os.path.join(assets_path, "StreamingAssets")
@@ -221,7 +221,7 @@ def analyze_scripts(project_path):
     Returns a dict with all analysis results.
     """
     assets_path = os.path.join(project_path, "Assets")
-    path_lookup, resources_lookup, scene_lookup = _build_asset_lookup(assets_path, project_path)
+    path_lookup, resources_lookup, scene_lookup, resources = _build_asset_lookup(assets_path, project_path)
 
     build_scenes = _parse_editor_build_settings(project_path)
     for scene_path in build_scenes:
@@ -390,8 +390,6 @@ def analyze_scripts(project_path):
 
                 # --- Field declarations ---
                 has_serialize_attr = "[SerializeField]" in line
-                parsed = FIELD_RE.match(line.lstrip().lstrip("[SerializeField] ") if has_serialize_attr else line)
-                # Try proper field parsing
                 stripped = line
                 if has_serialize_attr:
                     idx = line.find("]")
@@ -439,6 +437,7 @@ def analyze_scripts(project_path):
         asset_degrees[asset] += 1
 
     return {
+        "loading_systems": detect_loading_systems(assets_path, project_path, resources),
         "total_scripts": total_scripts,
         "scripts_with_refs": len(scripts_with_refs),
         "serialize_fields": serialize_fields,
@@ -457,11 +456,11 @@ def analyze_scripts(project_path):
         "code_asset_edges": sorted((s, a) for s, a in code_asset_edges),
         "boundary_scripts": [
             {"script": s, "connections": c}
-            for s, c in script_degrees.most_common(10)
+            for s, c in sorted(script_degrees.items(), key=lambda item: (-item[1], item[0]))[:10]
         ],
         "boundary_assets": [
             {"asset": a, "connections": c}
-            for a, c in asset_degrees.most_common(10)
+            for a, c in sorted(asset_degrees.items(), key=lambda item: (-item[1], item[0]))[:10]
         ],
     }
 
@@ -477,8 +476,8 @@ def generate_report(project_path):
         return None, None
 
     project_name = os.path.basename(os.path.abspath(project_path))
-    loading_systems = detect_loading_systems(assets_path, project_path)
     analysis = analyze_scripts(project_path)
+    loading_systems = analysis["loading_systems"]
 
     all_inspector = analysis["serialize_fields"] + analysis["public_fields"]
 
@@ -608,9 +607,9 @@ def generate_report(project_path):
                 lines.append(f"| {script} | {ref['method']} | `{ref['scene_name']}` |")
 
         if analysis["build_scenes"]:
-            lines.append("\n### EditorBuildSettings Scenes\n")
-            for i, scene in enumerate(analysis["build_scenes"]):
-                lines.append(f"{i}. `{scene}`")
+            lines.append("\n### EditorBuildSettings Scenes (including disabled entries)\n")
+            for scene in analysis["build_scenes"]:
+                lines.append(f"- `{scene}`")
 
     # --- Instantiate ---
     all_instantiates = (
@@ -785,3 +784,4 @@ if __name__ == "__main__":
     project = sys.argv[1]
     output = sys.argv[2] if len(sys.argv) > 2 else None
     run_analysis(project, output)
+    sys.exit(0 if os.path.isdir(os.path.join(project, "Assets")) else 1)

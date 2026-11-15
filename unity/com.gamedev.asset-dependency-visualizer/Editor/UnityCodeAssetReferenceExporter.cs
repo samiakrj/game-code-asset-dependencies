@@ -215,7 +215,7 @@ namespace GameCodeAssetDependencies.Editor
             // Local scene/prefab objects do not identify separate asset files.
             if (!EditorUtility.IsPersistent(referencedObject)
                 || !AssetDatabase.TryGetGUIDAndLocalFileIdentifier(referencedObject, out string targetGuid, out long _)
-                || string.IsNullOrEmpty(targetGuid) || string.Equals(targetGuid, ownerGuid, StringComparison.OrdinalIgnoreCase)) return;
+                || string.IsNullOrEmpty(targetGuid)) return;
             var targetPath = AssetDatabase.GUIDToAssetPath(targetGuid);
             if (!targetPath.StartsWith("Assets/", StringComparison.Ordinal) && !targetPath.StartsWith("Packages/", StringComparison.Ordinal))
             {

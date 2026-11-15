@@ -87,11 +87,11 @@ internal static class RoslynAssetKeyResolver
             || invocation.TargetMethod.Name is not ("Join" or "Concat"))
             return BuildKeyPattern(GetReturnedValue(invocation.TargetMethod, invocation.SemanticModel!.Compilation),
                 BindInvocationArguments(invocation, arguments), remainingDepth);
-        var values = invocation.Arguments.Select(argument => argument.Value).ToArray();
+        var values = invocation.Arguments.OrderBy(argument => argument.Parameter!.Ordinal).Select(argument => argument.Value).ToArray();
         var separator = "";
         if (invocation.TargetMethod.Name == "Join")
         {
-            if (values.Length < 2 || ResolveString(values[0], arguments, remainingDepth) is not { } knownSeparator) return (".*", false);
+            if (values.Length != 2 || ResolveString(values[0], arguments, remainingDepth) is not { } knownSeparator) return (".*", false);
             separator = knownSeparator;
             values = values.Skip(1).ToArray();
         }
@@ -230,8 +230,11 @@ internal static class RoslynAssetKeyResolver
         if (invocation.TargetMethod.ContainingType.SpecialType != SpecialType.System_String)
             return ResolveString(GetReturnedValue(invocation.TargetMethod, invocation.SemanticModel!.Compilation),
                 BindInvocationArguments(invocation, arguments), remainingDepth);
-        var values = invocation.Arguments.Select(argument => argument.Value).ToArray();
-        if (invocation.TargetMethod.Name == "Join" && values.Length >= 2)
+        var orderedArguments = invocation.Arguments.OrderBy(argument => argument.Parameter!.Ordinal).ToArray();
+        if (invocation.TargetMethod.Name == "Format" && orderedArguments.Any(argument => argument.Parameter?.Name == "provider"
+            && argument.Value.ConstantValue is not { HasValue: true, Value: null })) return null;
+        var values = orderedArguments.Where(argument => argument.Parameter?.Name != "provider").Select(argument => argument.Value).ToArray();
+        if (invocation.TargetMethod.Name == "Join" && values.Length == 2)
         {
             var separator = ResolveString(values[0], arguments, remainingDepth);
             var keys = ResolveStringArguments(values.Skip(1), arguments, remainingDepth);

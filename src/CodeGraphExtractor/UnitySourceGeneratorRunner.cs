@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Reflection;
+using System.Runtime.Loader;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -46,10 +47,16 @@ internal static class UnitySourceGeneratorRunner
         var analyzerConfigOptionsProvider = CreateAnalyzerConfigOptionsProvider(analyzerConfigPaths);
         var cSharpParseOptions = compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions
             ?? CSharpParseOptions.Default;
-        var sourceGeneratorDriver = CSharpGeneratorDriver.Create(
+        GeneratorDriver sourceGeneratorDriver = CSharpGeneratorDriver.Create(
             sourceGenerators, additionalTexts, cSharpParseOptions, analyzerConfigOptionsProvider);
-        sourceGeneratorDriver.RunGeneratorsAndUpdateCompilation(
+        sourceGeneratorDriver = sourceGeneratorDriver.RunGeneratorsAndUpdateCompilation(
             compilation, out var updatedCompilation, out var sourceGeneratorDiagnostics, cancellationToken);
+        var failedGenerators = sourceGeneratorDriver.GetRunResult().Results
+            .Where(result => result.Exception is not null).ToArray();
+        if (failedGenerators.Length != 0)
+            throw new InvalidOperationException($"Unity source generators failed for '{compilation.AssemblyName}':"
+                + Environment.NewLine + string.Join(Environment.NewLine, failedGenerators.Select(result =>
+                    $"{result.Generator.GetType().AssemblyQualifiedName}: {result.Exception}")));
         var sourceGeneratorErrors = sourceGeneratorDiagnostics
             .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
             .Take(10).ToArray();
@@ -106,13 +113,10 @@ internal static class UnitySourceGeneratorRunner
             analyzerOptions.TryGetValue(key, out value!);
     }
 
-    private sealed class ProjectAnalyzerAssemblyLoader : IAnalyzerAssemblyLoader, IDisposable
+    private sealed class ProjectAnalyzerAssemblyLoader() : AssemblyLoadContext(isCollectible: true), IAnalyzerAssemblyLoader, IDisposable
     {
         private readonly Dictionary<string, string> analyzerDependencyPaths =
             new(StringComparer.OrdinalIgnoreCase);
-
-        public ProjectAnalyzerAssemblyLoader() =>
-            AppDomain.CurrentDomain.AssemblyResolve += ResolveDependency;
 
         public void AddDependencyLocation(string fullPath)
         {
@@ -122,17 +126,21 @@ internal static class UnitySourceGeneratorRunner
 
         public Assembly LoadFromPath(string fullPath)
         {
-            return Assembly.LoadFrom(fullPath);
+            // Stream loading lets Unity rebuild DLLs before collection finishes unloading this context.
+            using var stream = File.OpenRead(fullPath);
+            return LoadFromStream(stream);
         }
 
-        public void Dispose() => AppDomain.CurrentDomain.AssemblyResolve -= ResolveDependency;
+        public void Dispose() => Unload();
 
-        private Assembly? ResolveDependency(object? sender, ResolveEventArgs args)
+        protected override Assembly? Load(AssemblyName assemblyName)
         {
-            var assemblyName = new AssemblyName(args.Name).Name;
-            return assemblyName is not null
-                && analyzerDependencyPaths.TryGetValue(assemblyName, out var dependencyPath)
-                ? Assembly.LoadFrom(dependencyPath)
+            foreach (var contract in new[] { typeof(Compilation).Assembly, typeof(CSharpCompilation).Assembly,
+                typeof(ImmutableArray<>).Assembly, typeof(System.Reflection.Metadata.MetadataReader).Assembly })
+                if (AssemblyName.ReferenceMatchesDefinition(assemblyName, contract.GetName())) return contract;
+            return assemblyName.Name is not null
+                && analyzerDependencyPaths.TryGetValue(assemblyName.Name, out var dependencyPath)
+                ? LoadFromPath(dependencyPath)
                 : null;
         }
     }

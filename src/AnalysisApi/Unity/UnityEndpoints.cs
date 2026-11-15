@@ -61,7 +61,7 @@ public static class UnityEndpoints
 
     private static void MapExtraction(RouteGroupBuilder unity, string route, string operationName, string summary,
         Func<UnityProjectAnalyzer, UnityProjectRequest, CancellationToken, Task<ExtractionResult>> extract) =>
-        // The request's cancellation token stops Unity when the client disconnects.
+        // Cancellation stops owned batch Unity; claimed open-Editor work finishes before cleanup.
         unity.MapPost(route, (UnityProjectRequest request, UnityProjectAnalyzer analyzer, CancellationToken cancellationToken) =>
                 RunAsync(() => extract(analyzer, request, cancellationToken)))
             .WithName(operationName)
