@@ -2,12 +2,11 @@ namespace GraphEngine.Tests.TestSupport;
 using GraphEngine.Code;
 
 /// <summary>
-/// Builds the JSON payload produced by the code graph extractor
-/// and consumed by CodeGraphEngine.Build.
+/// Creates code-graph JSON for <c>CodeGraphEngine.Build</c>.
 /// </summary>
 internal static class CodeJsonBuilder
 {
-    /// <summary>A code graph containing no nodes or edges.</summary>
+    /// <summary>An empty code graph.</summary>
     internal const string EmptyScan =
         """{ "schemaVersion": 1, "nodes": [], "edges": [], "fileEdges": [] }""";
 
@@ -49,7 +48,7 @@ internal static class CodeJsonBuilder
     }
 
     /// <summary>
-    /// Builds a graph containing a single code node with no dependencies.
+    /// Creates a graph with one isolated code node.
     /// </summary>
     internal static string SingleNode(string id = "a", string name = "A") =>
         Build([(id, name, name, "Class")],[]);

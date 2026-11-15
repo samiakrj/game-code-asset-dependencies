@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace AnalysisApi.Tests.TestSupport;
 
-/// <summary>Hosts the real API in memory with a fake Unity runner and only the test project's Editor folder.</summary>
+/// <summary>Hosts the API in memory with a fake Unity runner. Searches only the test project Editor folder.</summary>
 public sealed class AnalysisApiFactory(TestUnityProject project) : WebApplicationFactory<Program>
 {
     public FakeUnityEditorRunner UnityRunner { get; } = new();

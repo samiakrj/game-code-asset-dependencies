@@ -6,8 +6,8 @@ using CodeGraphExtractor;
 namespace AnalysisApi.Tests.TestSupport;
 
 /// <summary>
-/// Writes what Unity's batch exporter would write for a <see cref="TestUnityProject"/>: one prefab asset, a
-/// portable compilation manifest, and reference data saying the prefab uses the Consumer script.
+/// Writes one prefab, a portable compilation manifest, and saved reference data for a <see cref="TestUnityProject"/>.
+/// The prefab uses the Consumer script.
 /// </summary>
 public sealed class FakeUnityEditorRunner : IUnityEditorRunner
 {
@@ -16,10 +16,10 @@ public sealed class FakeUnityEditorRunner : IUnityEditorRunner
 
     public IReadOnlyList<(UnityBatchExports Exports, string? AssetGraphPath)> Calls { get { lock (calls) return calls.ToArray(); } }
 
-    /// <summary>Thrown instead of exporting, to simulate an Editor failure.</summary>
+    /// <summary>Simulates an Editor failure.</summary>
     public Exception? FailureToThrow { get; set; }
 
-    /// <summary>When set, exports wait for this task, to keep an extraction running.</summary>
+    /// <summary>When set, this task delays export completion.</summary>
     public Task? ExportGate { get; set; }
 
     public string ExportedPrefabGuid { get; set; } = PrefabGuid;

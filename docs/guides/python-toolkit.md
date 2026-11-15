@@ -1,37 +1,46 @@
 # Unity Analysis Toolkit
 
-This standard-library-only Python tool scans a Unity project without requiring
-the Unity Editor. It writes Markdown and JSON reports to `output/` by default.
+The Python toolkit reads Unity project files directly.
+It creates Markdown and JSON reports.
+It uses the Python standard library.
 
 ## Run
 
-From the repository root:
+From the repository root, run:
 
 ```sh
 python tools/unity-analysis-toolkit/run_analysis.py /path/to/unity-project
 ```
 
-Choose another output directory or skip analyses with:
+The project path must contain an `Assets/` directory.
+Reports go to `tools/unity-analysis-toolkit/output/` by default.
+
+To select another output directory, run:
 
 ```sh
 python tools/unity-analysis-toolkit/run_analysis.py /path/to/unity-project --output ./reports
+```
+
+To skip the GUID report, run:
+
+```sh
 python tools/unity-analysis-toolkit/run_analysis.py /path/to/unity-project --skip guid
 ```
 
-The project path must contain an `Assets/` directory. The `--skip` option
-accepts `assets`, `guid`, and `code`.
+The `--skip` option accepts `assets`, `guid`, and `code`.
+On Windows, use `py -3` if the `python` command is unavailable.
 
 ## Reports
 
-The tool creates a Markdown and JSON report for each analysis:
+Each analysis creates a `.md` file and a `.json` file.
 
-- `asset_analysis`: file counts, asset categories, Unity version, and special
-  folders such as `Resources` and `StreamingAssets`.
-- `guid_analysis`: GUID mappings from `.meta` files and script references in
-  scenes, prefabs, and assets.
-- `code_references`: pattern-based C# reference findings such as serialized
-  asset fields and common load calls. This is a report, not a Roslyn analysis
-  or a graph merged with GraphEngine.
+| Report name | Contents |
+| --- | --- |
+| `asset_analysis` | File counts, asset categories, Unity version, and special folders such as `Resources` and `StreamingAssets`. |
+| `guid_analysis` | GUID-to-file mappings from `.meta` files and script references in scenes, prefabs, and assets. |
+| `code_references` | C# text-pattern matches, such as serialized asset fields and common load calls. |
 
-For prerequisites and the Python test command, see the
-[root build and test guide](../getting-started.md#build-and-test).
+The code report uses text patterns to identify asset fields and load calls.
+Each match includes the source location.
+
+For requirements and test commands, read the [build and test guide](../getting-started.md#build-and-test).

@@ -4,16 +4,16 @@ using System.Text.RegularExpressions;
 
 namespace CodeGraphExtractor;
 
-/// <summary>What one Unity batch-mode launch exports. Combine flags to pay the Editor start-up cost once.</summary>
+/// <summary>Selects the data for one batch Editor launch. Combine flags to export several data sets in that launch.</summary>
 [Flags]
 public enum UnityBatchExports
 {
     None = 0,
-    /// <summary>The original-format asset scan, written to the supplied asset-graph path.</summary>
+    /// <summary>Write the asset scan to the supplied asset-graph path.</summary>
     AssetGraph = 1,
-    /// <summary>The Editor compilation manifest read by the code-graph extractor.</summary>
+    /// <summary>Write the Editor compilation manifest for the code-graph extractor.</summary>
     CompilationManifest = 2,
-    /// <summary>The internal reference cache for the asset graph; required for code-to-asset edges.</summary>
+    /// <summary>Write the reference cache for the asset graph. Code-to-asset edges require this cache.</summary>
     CodeAssetReferences = 4,
     All = AssetGraph | CompilationManifest | CodeAssetReferences
 }
@@ -24,9 +24,10 @@ public static partial class UnityEditorBatchRunner
     private const string ExportMethodName = "GameCodeAssetDependencies.Editor.UnityBatchExporter.Export";
 
     /// <summary>
-    /// Exports the requested data in one Editor launch. <paramref name="assetGraphPath"/> is written for
-    /// <see cref="UnityBatchExports.AssetGraph"/> and read for <see cref="UnityBatchExports.CodeAssetReferences"/>.
-    /// Outputs replace existing files only after Unity succeeds. The project must not be open in another Editor.
+    /// Exports the selected data in one Editor launch.
+    /// The asset export writes <paramref name="assetGraphPath"/>.
+    /// The <see cref="UnityBatchExports.CodeAssetReferences"/> export reads that asset scan.
+    /// Outputs replace existing files only after Unity succeeds. Close the Unity project before the batch export.
     /// </summary>
     public static async Task RunBatchExportAsync(string unityProjectRootPath, string unityEditorExecutablePath,
         UnityBatchExports exports, string? assetGraphPath = null, CancellationToken cancellationToken = default)

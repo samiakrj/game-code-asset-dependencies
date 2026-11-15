@@ -1,47 +1,99 @@
 # Code-to-asset edge resolution
 
-The entry point is
-[`ExtractCodeGraphWithAssetEdges`](../../src/GraphExtraction/Shared/UnityEditorCodeGraphExtractor.cs).
-Unity exports saved references and loading catalogs; Roslyn binds fields and
-load calls to C# symbols; [`ExtractEdges`](../../src/GraphExtraction/CodeAssetEdges/CodeAssetEdgeExtractor.cs) joins
-that evidence to existing asset GUIDs and code-node IDs. Materials, textures,
-audio, prefabs, and other imported files share these reference mechanisms.
+Code-to-asset edges connect the existing asset and code nodes.
 
-See the [example edge document](../../src/GraphExtraction/CodeAssetEdges/example-code-asset-edges.json) for all three
-relationships, source evidence, and a potential Addressables match with its
-diagnostic. It reuses the types in the [code-graph example](../../src/GraphExtraction/CodeGraph/example-code-graph.json).
-The illustrative asset GUIDs identify `Assets/Prefabs/Player.prefab` (`111…`)
-and `Assets/Resources/Prefabs/Bullet.prefab` (`222…`); the latter also has the
-Addressables key `projectiles/bullet`. GUIDs and member locations are illustrative.
+![UsesScript connects an asset to code. ReferencesAsset and LoadsAsset connect code to an asset.](../images/graph-relationships.svg)
 
-| Reference | Edge direction | How the target is found | Main implementation |
-| --- | --- | --- | --- |
-| Attached script | Asset → code (`UsesScript`) | Read the component/ScriptableObject's `MonoScript`, identify its class, and verify the matching code declaration. | Unity [`AddScriptReference`](../../unity/com.gamedev.asset-dependency-visualizer/Editor/CodeAssetEdges/UnityCodeAssetReferenceExporter.cs) → linker [`AddScriptEdge`](../../src/GraphExtraction/CodeAssetEdges/CodeAssetEdgeExtractor.cs) |
-| Saved Unity object field | Code → asset (`ReferencesAsset`) | Walk serialized fields, arrays/lists, nested/managed objects, and auto-properties. Join the declaring field to the persistent target GUID; retain owner/property evidence. | Unity [`CollectSerializedPropertyReference`](../../unity/com.gamedev.asset-dependency-visualizer/Editor/CodeAssetEdges/UnityCodeAssetReferenceExporter.cs) → linker [`AddSerializedFieldEdge`](../../src/GraphExtraction/CodeAssetEdges/CodeAssetEdgeExtractor.cs) |
-| Saved `AssetReference` / `LazyLoadReference<T>` | Code → asset (`ReferencesAsset`) | Join the saved target GUID to the field and asset; retain Addressables runtime keys for load calls. | [`CollectSerializedKeyReference`](../../unity/com.gamedev.asset-dependency-visualizer/Editor/CodeAssetEdges/UnityCodeAssetReferenceExporter.cs) |
-| `Resources.Load`, `LoadAsync`, `LoadAll` | Code → asset (`LoadsAsset`) | Match the extension-free path beneath `Resources/`, then apply the requested type. `LoadAll` includes subfolders; prefab component loads inspect root components. | [`GetResourceLookupKey`](../../src/GraphExtraction/CodeAssetEdges/CodeAssetEdgeExtractor.cs), [`AddResolvedAssetLoadEdges`](../../src/GraphExtraction/CodeAssetEdges/CodeAssetEdgeExtractor.cs) |
-| `AssetDatabase.LoadAssetAtPath` | Code → asset (`LoadsAsset`) | Match full project asset paths and requested types; set `editorOnly`. | [`AddResolvedAssetLoadEdges`](../../src/GraphExtraction/CodeAssetEdges/CodeAssetEdgeExtractor.cs) |
-| Addressables / `AssetReference` load calls | Code → asset (`LoadsAsset`) | Match saved addresses, GUIDs, labels, or subasset keys and types. Merge key sets at catalog-location level before projecting to files. | Unity [`ReadAddressableAssets`](../../unity/com.gamedev.asset-dependency-visualizer/Editor/CodeAssetEdges/UnityAddressableAssetReader.cs) → linker [`GetAddressableEntries`](../../src/GraphExtraction/CodeAssetEdges/CodeAssetEdgeExtractor.cs), [`MergeAddressableLocations`](../../src/GraphExtraction/CodeAssetEdges/CodeAssetEdgeExtractor.cs) |
-| `SceneManager.LoadScene` / `LoadSceneAsync` | Code → asset (`LoadsAsset`) | Match names/paths or enabled Build Settings indices. Unknown selections and bundled scenes remain potential. | [`AddSceneLoadEdges`](../../src/GraphExtraction/CodeAssetEdges/CodeAssetEdgeExtractor.SceneAndBundleLoads.cs) |
-| `AssetBundle` file/member loads | Code → asset (`LoadsAsset`) | Narrow candidates by saved assignments, keys, requested types, and receivers. Member links remain potential; file loads match local paths. | [`AddBundleLoadEdges`](../../src/GraphExtraction/CodeAssetEdges/CodeAssetEdgeExtractor.SceneAndBundleLoads.cs) |
+| Relationship | Direction | Meaning |
+| --- | --- | --- |
+| `UsesScript` | Asset → code | A saved object uses a project script. |
+| `ReferencesAsset` | Code → asset | A saved serialized field refers to an asset. |
+| `LoadsAsset` | Code → asset | A supported load call identifies an asset target or possible targets. |
 
-[`TryCreateAssetLoadReference`](../../src/GraphExtraction/CodeAssetEdges/RoslynCodeAssetReferenceCollector.cs) records
-each bound load's member, location, key, and type filter. The shared resolver
-handles constant expressions, stable locals/readonly values, helpers/getters,
-and wrappers across source assemblies ([`ResolveString`](../../src/GraphExtraction/CodeAssetEdges/RoslynAssetKeyResolver.cs)).
-Saved keys use owner/property lookups ([`GetFieldLookup`](../../src/GraphExtraction/CodeAssetEdges/RoslynAssetKeyResolver.cs));
-constrained dynamic keys select catalog candidates ([`ResolveKeyPattern`](../../src/GraphExtraction/CodeAssetEdges/RoslynAssetKeyResolver.cs)).
+Materials, textures, audio, prefabs, and other imported files use these same mechanisms.
 
-Type matching uses corresponding
-[Unity](../../unity/com.gamedev.asset-dependency-visualizer/Editor/CodeAssetEdges/UnityAddressableAssetReader.cs)
-and [Roslyn](../../src/GraphExtraction/CodeAssetEdges/RoslynCodeAssetReferenceCollector.cs) identities, preserving
-generic arguments and normalizing core-library names.
-Variant generic interfaces retain potential candidates with `DynamicTypeFilter`.
+## How the extractor finds a target
 
-**Resolved** static targets reflect saved/known values, not execution.
-**Potential** (`isPotential: true`) marks ambiguous or execution-dependent choices.
-Unsupported or unconstrained references produce diagnostics. Extraction never runs gameplay or reads runtime captures.
+The entry point is [`ExtractCodeGraphWithAssetEdges`](../../src/GraphExtraction/Shared/UnityEditorCodeGraphExtractor.cs).
 
-See the [extractor guide](code-extraction.md#export-code-to-asset-edges) for export commands,
-[JSON contracts](code-extraction.md#cross-graph-json-contract), and
-[limitations](code-extraction.md#boundaries-and-diagnostics).
+1. Unity exports saved references and asset-loading catalogs.
+2. Roslyn identifies the C# fields and supported load calls.
+3. The linker matches this information to asset GUIDs and code-node IDs.
+4. The edge document records the target and the source information for each match.
+
+A **resolved** target follows saved data or a known source value.
+A **potential** target has `isPotential: true`.
+Diagnostics explain references that need additional information.
+
+## Saved references
+
+For an attached script, Unity reads the `MonoScript` from a component or ScriptableObject.
+The linker checks that its class has a matching source declaration.
+This creates a `UsesScript` edge.
+
+For a saved object field, Unity reads the serialized target GUID.
+The linker connects the declaring C# field to that asset.
+It keeps the owning object and property path as source information.
+Supported shapes include arrays, lists, nested serializable objects, managed references, and auto-properties.
+
+Saved `AssetReference` and `LazyLoadReference<T>` values also identify target GUIDs.
+The exporter keeps Addressables runtime keys for later load-call matching.
+
+## Load calls
+
+| API | How the extractor finds the target |
+| --- | --- |
+| `Resources.Load`, `LoadAsync`, `LoadAll` | Match an extension-free path under a `Resources/` folder and check the requested type. |
+| `AssetDatabase.LoadAssetAtPath` | Match a full asset path and the requested type. Mark the site `editorOnly`. |
+| Addressables and `AssetReference` load methods | Match saved addresses, GUIDs, labels, subassets, and requested types. |
+| `SceneManager.LoadScene`, `LoadSceneAsync` | Match a scene name, path, or enabled Build Settings index. |
+| `AssetBundle` load methods | Use saved bundle assignments, file keys, member keys, requested types, and the receiving bundle. |
+
+`Resources.LoadAll` includes subfolders.
+A Resources component load checks components on the prefab root.
+
+Addressables key sets merge catalog locations before they become file targets.
+See [Addressables details](code-extraction.md#addressables-are-resolved-without-running-gameplay) for merge modes and type checks.
+
+Unknown scene choices and bundled scene targets remain potential.
+Bundle member links also remain potential.
+A bundle file load can match a local file path.
+
+## Keys and type checks
+
+The key resolver supports constant expressions, stable local values, readonly values, and supported helper methods or getters.
+It also supports wrappers across source assemblies.
+Saved keys use the owning object and property path.
+A partly known dynamic key can restrict the possible catalog targets.
+
+Unity and Roslyn type identities must agree.
+Type matching keeps generic arguments and accounts for equivalent core-library names.
+Variant generic interfaces keep possible targets with a `DynamicTypeFilter` diagnostic.
+
+## Example
+
+The [example edge document](../../src/GraphExtraction/CodeAssetEdges/example-code-asset-edges.json) shows all three relationships.
+It includes source sites and a potential Addressables match with its diagnostic.
+The code types come from the [example code graph](../../src/GraphExtraction/CodeGraph/example-code-graph.json).
+
+The example uses these illustrative targets:
+
+| GUID prefix | Asset path | Addressables key |
+| --- | --- | --- |
+| `111…` | `Assets/Prefabs/Player.prefab` | None shown. |
+| `222…` | `Assets/Resources/Prefabs/Bullet.prefab` | `projectiles/bullet`. |
+
+The example includes asset GUIDs and source locations for each relationship.
+
+## Implementation references
+
+| Responsibility | Source and main methods |
+| --- | --- |
+| Collect attached scripts and fields | [Unity reference exporter](../../unity/com.gamedev.asset-dependency-visualizer/Editor/CodeAssetEdges/UnityCodeAssetReferenceExporter.cs): `AddScriptReference`, `CollectSerializedPropertyReference`, `CollectSerializedKeyReference`. |
+| Read Addressables data and Unity types | [Addressables reader](../../unity/com.gamedev.asset-dependency-visualizer/Editor/CodeAssetEdges/UnityAddressableAssetReader.cs): `ReadAddressableAssets`. |
+| Read load calls and Roslyn types | [Load-call collector](../../src/GraphExtraction/CodeAssetEdges/RoslynCodeAssetReferenceCollector.cs): `TryCreateAssetLoadReference`. |
+| Read known and partly known keys | [Key resolver](../../src/GraphExtraction/CodeAssetEdges/RoslynAssetKeyResolver.cs): `ResolveString`, `GetFieldLookup`, `ResolveKeyPattern`. |
+| Create script, field, and asset-load edges | [Edge extractor](../../src/GraphExtraction/CodeAssetEdges/CodeAssetEdgeExtractor.cs): `ExtractEdges`, `AddScriptEdge`, `AddSerializedFieldEdge`, `GetResourceLookupKey`, `AddResolvedAssetLoadEdges`, `GetAddressableEntries`, `MergeAddressableLocations`. |
+| Create scene and bundle edges | [Scene and bundle linker](../../src/GraphExtraction/CodeAssetEdges/CodeAssetEdgeExtractor.SceneAndBundleLoads.cs): `AddSceneLoadEdges`, `AddBundleLoadEdges`. |
+
+See the [export commands](code-extraction.md#export-code-to-asset-edges), [JSON format](code-extraction.md#cross-graph-json-contract), and [diagnostics](code-extraction.md#boundaries-and-diagnostics).

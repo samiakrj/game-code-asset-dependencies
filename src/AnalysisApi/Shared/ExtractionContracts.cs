@@ -2,7 +2,7 @@ namespace AnalysisApi.Shared;
 
 public sealed record HealthStatus(string Status);
 
-/// <summary>The graph files one extraction call generated; a null summary means the call did not generate that file.</summary>
+/// <summary>Describes the files from one extraction request. Generated outputs have a summary. Other outputs use null.</summary>
 public sealed record ExtractionResult(
     string ProjectPath,
     string EditorPath,
@@ -17,7 +17,7 @@ public sealed record CodeGraphSummary(string FilePath, int NodeCount, int EdgeCo
 
 public sealed record CodeAssetEdgesSummary(string FilePath, int EdgeCount, int DiagnosticCount);
 
-/// <summary>A published graph file and the time it was written.</summary>
+/// <summary>Describes a published graph file and its write time.</summary>
 public sealed record GeneratedFileInfo(string FilePath, DateTimeOffset LastWrittenUtc);
 
 public enum GraphFileKind

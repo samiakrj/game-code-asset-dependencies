@@ -1,26 +1,21 @@
 #!/usr/bin/env python3
-"""
-Unity GUID Analysis Module
+"""Map Unity GUIDs to files and find saved script references.
 
-Analyzes .meta files to build GUID-to-file mappings, then scans prefabs,
-scenes, and asset files for m_Script references to identify which scripts
-are used where.
+The module reads .meta files from Assets/, Library/PackageCache/, Packages/,
+and the Unity global package cache.
+It then reads m_Script references in prefabs, scenes, and asset files.
 
-Scans multiple locations for GUID mappings:
-  1. Assets/            - project scripts and assets
-  2. Library/PackageCache/ - downloaded packages (if project has been opened in Unity)
-  3. Packages/           - local/embedded packages
-  4. Unity global cache  - %LOCALAPPDATA%/Unity/cache (Windows)
-                           ~/Library/Unity/cache (macOS)
-                           ~/.cache/unity (Linux)
+Global cache locations:
+    Windows: %LOCALAPPDATA%/Unity/cache
+    macOS: ~/Library/Unity/cache
+    Linux: ~/.cache/unity
 
-Usage as standalone:
+Run:
     python guid_analysis.py <path-to-unity-project> [output-dir]
 
-Usage as module:
+Import:
     from scripts.guid_analysis import run_analysis
-    report = run_analysis("/path/to/unity/project")
-"""
+    report = run_analysis("/path/to/unity/project")"""
 
 import json
 import os
@@ -35,13 +30,12 @@ PACKAGE_PREFIX = "[Package] "
 
 
 def _scan_meta_files(search_path, guid_to_path, label_prefix=""):
-    """Scan a directory tree for .meta files and add GUID mappings.
+    """Read .meta files and add GUID-to-file mappings.
 
     Args:
-        search_path: Directory to scan.
-        guid_to_path: Dict to update with guid -> (file_path, source_label) entries.
-        label_prefix: Prefix for the source label (e.g. "[Package] ").
-    """
+        search_path: Folder to scan.
+        guid_to_path: Dictionary of GUID to (file_path, source_label) pairs.
+        label_prefix: Source label prefix, such as "[Package] "."""
     if not os.path.isdir(search_path):
         return
 
@@ -66,7 +60,7 @@ def _scan_meta_files(search_path, guid_to_path, label_prefix=""):
 
 
 def _get_unity_global_cache_paths():
-    """Return a list of possible Unity global package cache directories."""
+    """Return the existing Unity global package-cache folders."""
     paths = []
     system = platform.system()
 
@@ -89,15 +83,14 @@ def _get_unity_global_cache_paths():
 
 
 def build_guid_mapping(project_path):
-    """Build a comprehensive GUID -> file path mapping from all available sources.
+    """Map GUIDs to files in project folders and Unity package caches.
 
-    Scans Assets/, Library/PackageCache/, Packages/, and the global Unity cache.
+    Read Assets/, Library/PackageCache/, Packages/, and the global Unity cache.
 
     Returns:
-        tuple of (guid_to_path dict, source_stats dict)
-        guid_to_path maps GUID -> (file_path, source_label)
-        source_stats maps source name -> count of GUIDs found
-    """
+        A pair of dictionaries: guid_to_path and source_stats.
+        guid_to_path maps each GUID to (file_path, source_label).
+        source_stats records the GUID count for each source."""
     guid_to_path = {}
     source_stats = defaultdict(int)
 
@@ -131,11 +124,10 @@ def build_guid_mapping(project_path):
 
 
 def find_script_references(assets_path, guid_mapping):
-    """Scan .prefab, .unity, and .asset files for m_Script references.
+    """Find m_Script references in .prefab, .unity, and .asset files.
 
     Returns:
-        list of dicts with keys: asset_file, script_path, source, guid
-    """
+        A list of dictionaries with asset_file, script_path, source, and guid."""
     results = []
     extensions = (".prefab", ".unity", ".asset")
 
@@ -179,7 +171,7 @@ def find_script_references(assets_path, guid_mapping):
 
 
 def _format_script_path(entry, project_path):
-    """Format a script path for display, with source prefix if from a package."""
+    """Format the script path and include its package source label."""
     if entry["script_path"] == UNKNOWN_LABEL:
         return UNKNOWN_LABEL
 
@@ -207,15 +199,15 @@ def _format_script_path(entry, project_path):
 
 
 def generate_report(project_path, max_entries=100):
-    """Generate a markdown GUID analysis report.
+    """Create the Markdown GUID report and its data.
 
     Args:
-        project_path: Path to the Unity project root.
-        max_entries: Maximum number of reference entries to include in the table.
+        project_path: Unity project root.
+        max_entries: Maximum number of table rows.
 
     Returns:
-        Tuple of (markdown_string, data_dict), or (None, None) if Assets/ not found.
-    """
+        A pair of Markdown text and report data.
+        Returns (None, None) when Assets/ is absent."""
     assets_path = os.path.join(project_path, "Assets")
     if not os.path.isdir(assets_path):
         return None, None
@@ -345,16 +337,15 @@ def generate_report(project_path, max_entries=100):
 
 
 def run_analysis(project_path, output_dir=None, max_entries=100):
-    """Run GUID analysis and optionally write to files.
+    """Create the GUID report and write files when output_dir is set.
 
     Args:
-        project_path: Path to the Unity project root.
-        output_dir: If provided, write reports to this directory.
-        max_entries: Maximum reference entries in the table.
+        project_path: Unity project root.
+        output_dir: Folder for the Markdown and JSON files.
+        max_entries: Maximum number of table rows.
 
     Returns:
-        The report string.
-    """
+        The report text, or an error message when Assets/ is absent."""
     result = generate_report(project_path, max_entries)
     if result[0] is None:
         msg = f"Error: Assets directory not found at {os.path.join(project_path, 'Assets')}"

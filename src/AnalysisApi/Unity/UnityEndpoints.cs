@@ -27,31 +27,31 @@ public static class UnityEndpoints
 
         unity.MapGet("/editors", (UnityEditorLocator editorLocator) => TypedResults.Ok(editorLocator.FindInstalledEditors()))
             .WithName("ListUnityEditors")
-            .WithSummary("Lists Unity Editors installed in Unity Hub's folders and in configured search folders.");
+            .WithSummary("Lists installed Unity Editors from Unity Hub and the configured search folders.");
 
         unity.MapGet("/project", (string projectPath, UnityProjectAnalyzer analyzer) =>
                 Run(() => analyzer.GetProjectInfo(projectPath)))
             .WithName("GetUnityProjectInfo")
-            .WithSummary("Reports the project's Unity version, the matching installed Editor, the exporter package, and generated graphs.")
+            .WithSummary("Reports the Unity version, matching Editor, exporter package, and generated graphs.")
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         MapExtraction(unity, "/asset-graph", "ExtractUnityAssetGraph",
-            "Scans assets and their dependencies through the connected or background Unity Editor.",
+            "Scans assets and dependencies through a connected or background Unity Editor.",
             (analyzer, request, cancellationToken) => analyzer.ExtractAssetGraphAsync(request, cancellationToken));
         MapExtraction(unity, "/code-graph", "ExtractUnityCodeGraph",
-            "Exports Unity's compilation inputs and extracts C# type and file dependencies.",
+            "Exports Unity compilation inputs and extracts C# type and file dependencies.",
             (analyzer, request, cancellationToken) => analyzer.ExtractCodeGraphAsync(request, cancellationToken));
         MapExtraction(unity, "/code-asset-edges", "ExtractUnityCodeAssetEdges",
-            "Links the stored asset graph to freshly extracted code; also rewrites the code graph so edge IDs match it.",
+            "Creates a code graph and code-to-asset edges from the stored asset graph. Both outputs use matching code IDs.",
             (analyzer, request, cancellationToken) => analyzer.ExtractCodeAssetEdgesAsync(request, cancellationToken));
         MapExtraction(unity, "/analysis", "AnalyzeUnityProject",
-            "Generates the asset graph, code graph, and code-to-asset edges without running gameplay.",
+            "Creates the asset graph, code graph, and code-to-asset edges.",
             (analyzer, request, cancellationToken) => analyzer.AnalyzeProjectAsync(request, cancellationToken));
 
         MapGeneratedFile<UnityAssetGraph>(unity, "/asset-graph", "GetUnityAssetGraph", GraphFileKind.AssetGraph,
-            "Returns the stored asset graph in the original Unity scan format.");
+            "Returns the stored asset graph in the Unity scan format.");
         MapGeneratedFile<CodeGraph>(unity, "/code-graph", "GetUnityCodeGraph", GraphFileKind.CodeGraph,
             "Returns the stored code graph.");
         MapGeneratedFile<CodeAssetEdgeDocument>(unity, "/code-asset-edges", "GetUnityCodeAssetEdges", GraphFileKind.CodeAssetEdges,

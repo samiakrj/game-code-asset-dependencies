@@ -1,4 +1,4 @@
-"""Checks for saved project evidence in the heuristic code report."""
+"""Check saved-project data in the code-reference report."""
 
 import json
 import os

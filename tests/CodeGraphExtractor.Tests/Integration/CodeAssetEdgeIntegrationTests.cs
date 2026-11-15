@@ -3,10 +3,7 @@ using CodeGraphBuilder = GraphEngine.Code.CodeGraphEngine;
 
 namespace CodeGraphExtractor.Tests.Integration;
 
-/// <summary>
-/// Compares edges extracted from a Unity project prepared by <c>CodeAssetLinkFixtureSetup.CreateAndVerify</c>
-/// with the checked-in expectation. Asset GUIDs differ per project, so they are replaced by asset paths first.
-/// </summary>
+/// <summary>Compares fixture edges with the expected result after <c>CodeAssetLinkFixtureSetup.CreateAndVerify</c>. Replaces project-specific GUIDs with asset paths before comparison.</summary>
 [TestClass]
 public sealed class CodeAssetEdgeIntegrationTests
 {

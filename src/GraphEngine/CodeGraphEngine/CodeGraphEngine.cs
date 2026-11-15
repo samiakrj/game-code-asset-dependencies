@@ -8,8 +8,8 @@ public class CodeGraphEngine
 
     public CodeGraph GetGraph() => _graph;
 
-    /// <summary>Loads schema 1 code graphs, preserving the current graph on invalid input.</summary>
-    /// <remarks>Nonempty relationship labels are retained, including labels unknown to this consumer.</remarks>
+    /// <summary>Loads a schema 1 code graph. Keeps the current graph if the input is invalid.</summary>
+    /// <remarks>The loader keeps nonempty relationship labels from the input.</remarks>
     public bool Build(string json)
     {   
         var data = JsonSerializer.Deserialize<CodeGraphDto>(json) ?? throw new ArgumentException("Invalid JSON");

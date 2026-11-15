@@ -3,10 +3,7 @@ using GraphEngine.Code;
 
 namespace GraphEngine.Tests.Unit.Code;
 
-/// <summary>
-/// Tests for mutating a <see cref="Graph"/> directly: adding nodes and edges
-/// and the invariants that keeps up to date.
-/// </summary>
+/// <summary>Checks direct graph changes and consistency after the addition of nodes and edges.</summary>
 [TestClass]
 public class GraphStructureTests
 {

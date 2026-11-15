@@ -5,7 +5,7 @@ using CodeGraphExtractor;
 
 namespace AnalysisApi.Unity;
 
-/// <summary>Local file commands let the installed package reuse an open Editor without another network listener.</summary>
+/// <summary>Sends local file commands to the exporter in an open Editor.</summary>
 public sealed class UnityEditorCommandClient(TimeProvider? timeProvider = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
