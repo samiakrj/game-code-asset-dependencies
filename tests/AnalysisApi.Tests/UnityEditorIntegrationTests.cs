@@ -17,8 +17,9 @@ public sealed class UnityEditorIntegrationTests
     [TestMethod]
     public async Task UnityApiFixture_InstallsExporterAndAnalyzesAnUnconfiguredProject()
     {
-        var (_, editorPath) = ReadFixture();
+        var (fixturePath, editorPath) = ReadFixture();
         using var project = new TestUnityProject(installExporterPackage: false, installEditor: false);
+        File.Copy(UnityProjectPaths.GetProjectVersionPath(fixturePath), UnityProjectPaths.GetProjectVersionPath(project.ProjectPath), overwrite: true);
         var manifestPath = Path.Combine(project.ProjectPath, "Packages", "manifest.json");
         var manifest = await File.ReadAllBytesAsync(manifestPath);
         var sources = Directory.GetFiles(Path.Combine(project.ProjectPath, "Assets"))
