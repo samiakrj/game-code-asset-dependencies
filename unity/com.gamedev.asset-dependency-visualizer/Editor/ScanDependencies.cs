@@ -88,11 +88,7 @@ namespace GameCodeAssetDependencies.Editor
 
             if (GUILayout.Button("Get Total Assets"))
             {
-                _scanned = 0;
-                _progress = 0f;
-                _filteredGuids = ScanDependencies.FindScannableAssetGuids();
-                _total = _filteredGuids.Length;
-                _assetInfos = new AssetInfo[_total];
+                CountAssets();
             }
             // Button
             if (GUILayout.Button("Start Scan") && _filteredGuids != null)
@@ -114,9 +110,9 @@ namespace GameCodeAssetDependencies.Editor
             }
             EditorGUILayout.EndHorizontal();
 
-            if (GUILayout.Button("Save Scan") && _assetInfos != null && _savePath != "")
+            using (new EditorGUI.DisabledScope(_assetInfos == null || string.IsNullOrWhiteSpace(_savePath)))
             {
-                SaveScan();
+                if (GUILayout.Button("Save Scan")) SaveScan();
             }
 
             EditorGUILayout.Space();
@@ -126,18 +122,34 @@ namespace GameCodeAssetDependencies.Editor
             EditorGUI.ProgressBar(barRect, _progress, $"{_scanned} / {_total}");
         }
 
-        public void ScanAssets()
+        public void CountAssets()
         {
+            _assetInfos = null;
+            _filteredGuids = null;
             _scanned = 0;
             _progress = 0f;
+            _filteredGuids = ScanDependencies.FindScannableAssetGuids();
+            _total = _filteredGuids.Length;
+        }
+
+        public void ScanAssets()
+        {
+            _assetInfos = null;
+            _scanned = 0;
+            _progress = 0f;
+            if (_filteredGuids == null) throw new InvalidOperationException("Get Total Assets before scanning.");
+            var assetInfos = new AssetInfo[_filteredGuids.Length];
             var scannedGuids = new HashSet<string>(_filteredGuids, StringComparer.OrdinalIgnoreCase);
             foreach (var assetGuid in _filteredGuids)
-                _assetInfos[_scanned++] = ScanDependencies.ExtractAssetInfo(assetGuid, scannedGuids);
+                assetInfos[_scanned++] = ScanDependencies.ExtractAssetInfo(assetGuid, scannedGuids);
+            _assetInfos = assetInfos;
             _progress = 1f;
         }
 
         public void SaveScan()
         {
+            if (_assetInfos == null || string.IsNullOrWhiteSpace(_savePath))
+                throw new InvalidOperationException("Complete a scan and choose an output folder before saving.");
             ScanDependencies.WriteAssetGraph(new AssetInfoList { items = _assetInfos }, Path.Combine(_savePath, _saveFileName + ".json"));
         }
     }

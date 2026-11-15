@@ -8,9 +8,13 @@ public class AssetGraphEngine
 
     public AssetGraph GetGraph() => _graph;
 
+    /// <summary>Loads an asset scan with an items array, preserving the current graph on invalid input.</summary>
     public bool Build(string json)
     {
         var list = JsonSerializer.Deserialize<AssetListDto>(json) ?? throw new ArgumentException("Invalid JSON");
+        if (list.items is null || list.items.Any(asset => asset is null || string.IsNullOrWhiteSpace(asset.Guid)
+            || asset.Dependencies is null || asset.Dependencies.Any(string.IsNullOrWhiteSpace)))
+            throw new InvalidDataException("Asset scans require nonnull items, nonempty GUIDs, and dependency arrays with nonempty IDs.");
 
         var newGraph = new AssetGraph();
 
@@ -40,9 +44,6 @@ public class AssetGraphEngine
                     return false;
             }
         }
-
-        var cycleDetector = new CycleDetector<AssetNode>(newGraph);
-        cycleDetector.DetectCycles();
 
         _graph = newGraph;
         return _graph.ValidateGraph();

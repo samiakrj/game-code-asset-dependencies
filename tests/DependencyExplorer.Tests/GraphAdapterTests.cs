@@ -51,10 +51,12 @@ public sealed class GraphAdapterTests
     public void CodeMode_ReusesEngineAndPreservesDeclarationMetadata()
     {
         var json = JsonSerializer.Serialize(new {
+            schemaVersion = 1,
             nodes = new[] { "A", "B", "C" }.Select(id => new { id, name = id, qualifiedName = "Demo." + id, kind = "Class",
                 declarations = new[] { new { filePath = "Assets/" + id + ".cs", line = 7 } } }),
             edges = new[] { new { sourceNodeId = "A", targetNodeId = "B", relationship = "Uses" },
-                new { sourceNodeId = "B", targetNodeId = "C", relationship = "Uses" } }
+                new { sourceNodeId = "B", targetNodeId = "C", relationship = "Uses" } },
+            fileEdges = Array.Empty<object>()
         });
         var graph = GraphQueryService.BuildCode(json);
         var selection = graph.Select("B");

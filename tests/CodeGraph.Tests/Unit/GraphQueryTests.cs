@@ -18,10 +18,7 @@ public class GraphQueryTests
     {
         var graph = TestGraphs.BuildQueryGraph();
 
-        var ids = graph.GetDependencies("a").Select(n => n.Id).ToHashSet();
-
-        Assert.HasCount(2, ids);
-        Assert.IsTrue(ids.SetEquals(["b", "c"]));
+        CollectionAssert.AreEqual(new[] { "b", "c" }, graph.GetDependencies("a").Select(n => n.Id).ToArray());
     }
 
     [TestMethod]
@@ -37,9 +34,7 @@ public class GraphQueryTests
     {
         var graph = TestGraphs.BuildQueryGraph();
 
-        var ids = graph.GetDependents("c").Select(n => n.Id).ToHashSet();
-
-        Assert.IsTrue(ids.SetEquals(["a", "b"]));
+        CollectionAssert.AreEqual(new[] { "b", "a" }, graph.GetDependents("c").Select(n => n.Id).ToArray());
     }
 
     [TestMethod]

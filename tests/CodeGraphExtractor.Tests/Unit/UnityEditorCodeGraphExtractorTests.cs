@@ -330,6 +330,110 @@ public sealed class UnityEditorCodeGraphExtractorTests
     }
 
     [TestMethod]
+    [DataRow("Initialize", true)]
+    [DataRow("Execute", true)]
+    [DataRow("Warning", false)]
+    public void ChecksGeneratorFailuresWithoutRejectingOrdinaryWarnings(string stage, bool shouldFail)
+    {
+        var projectPath = CreateProject(analyzerDllPaths: ["Generator.dll"]);
+        try
+        {
+            EmitAssembly(Path.Combine(projectPath, "Generator.dll"), $$"""
+                using System;
+                using Microsoft.CodeAnalysis;
+                [Generator]
+                public sealed class TestGenerator : ISourceGenerator {
+                    public void Initialize(GeneratorInitializationContext context) {
+                        {{(stage == "Initialize" ? "throw new InvalidOperationException(\"initialization failed\");" : "")}}
+                    }
+                    public void Execute(GeneratorExecutionContext context) {
+                        {{(stage == "Execute" ? "throw new InvalidOperationException(\"execution failed\");" : "" )}}
+                        context.ReportDiagnostic(Diagnostic.Create(new DiagnosticDescriptor(
+                            "TEST001", "Warning", "Ordinary warning", "Test", DiagnosticSeverity.Warning, true), Location.None));
+                        context.AddSource("Marker.g.cs", "public class GeneratedMarker { }");
+                    }
+                }
+                """);
+            var extractor = new UnityEditorCodeGraphExtractor();
+            if (shouldFail)
+            {
+                var exception = Assert.Throws<InvalidOperationException>(() => extractor.ExtractCodeGraph(projectPath));
+                StringAssert.Contains(exception.Message, "TestGenerator");
+                StringAssert.Contains(exception.Message, "Assembly-CSharp");
+            }
+            else Assert.IsTrue(extractor.ExtractCodeGraph(projectPath).Nodes.Any(node => node.Name == "GeneratedMarker"));
+        }
+        finally { Directory.Delete(projectPath, recursive: true); }
+    }
+
+    [TestMethod]
+    public async Task ReloadsGeneratorsAndPrivateDependenciesWithoutCrossProjectReuseOrFileLocks()
+    {
+        var projects = new[] { CreateProject(analyzerDllPaths: ["Generator.dll"]), CreateProject(analyzerDllPaths: ["Generator.dll"]) };
+        try
+        {
+            void BuildGenerator(string project, string marker)
+            {
+                File.Copy(typeof(System.Collections.Immutable.ImmutableArray<>).Assembly.Location,
+                    Path.Combine(project, "System.Collections.Immutable.dll"), overwrite: true);
+                File.Copy(typeof(System.Reflection.Metadata.MetadataReader).Assembly.Location,
+                    Path.Combine(project, "System.Reflection.Metadata.dll"), overwrite: true);
+                var helperPath = Path.Combine(project, "GeneratorHelper.dll");
+                EmitAssembly(helperPath, $$"""
+                    public static class GeneratorHelper { public static string Source => "public class {{marker}} { }"; }
+                    """);
+                EmitAssembly(Path.Combine(project, "Generator.dll"), """
+                    using Microsoft.CodeAnalysis;
+                    using System.Linq;
+                    [Generator]
+                    public sealed class ReloadableGenerator : ISourceGenerator {
+                        public void Initialize(GeneratorInitializationContext context) { }
+                        public void Execute(GeneratorExecutionContext context) {
+                            var reference = (PortableExecutableReference)context.Compilation.References.First();
+                            var reader = ((AssemblyMetadata)reference.GetMetadata()).GetModules()[0].GetMetadataReader();
+                            context.AddSource("Marker.g.cs", GeneratorHelper.Source + " // " + reader.MetadataVersion
+                                + " diagnostics: " + context.Compilation.GetDiagnostics().Length);
+                        }
+                    }
+                    """, helperPath);
+            }
+            void CheckMarker(string project, string expected)
+            {
+                var graph = new UnityEditorCodeGraphExtractor().ExtractCodeGraph(project);
+                Assert.HasCount(3, graph.Nodes);
+                Assert.IsTrue(graph.Nodes.Any(node => node.Name == expected));
+            }
+            BuildGenerator(projects[0], "FirstMarker");
+            BuildGenerator(projects[1], "SecondMarker");
+            CheckMarker(projects[0], "FirstMarker");
+            CheckMarker(projects[1], "SecondMarker");
+            BuildGenerator(projects[0], "UpdatedMarker");
+            await Task.WhenAll(Task.Run(() => CheckMarker(projects[0], "UpdatedMarker")),
+                Task.Run(() => CheckMarker(projects[1], "SecondMarker")));
+            BuildGenerator(projects[0], "RebuiltMarker");
+            CheckMarker(projects[0], "RebuiltMarker");
+        }
+        finally { foreach (var project in projects) Directory.Delete(project, recursive: true); }
+    }
+
+    [TestMethod]
+    public void RejectsFailedGeneratorWithoutHandwrittenReferencesToItsOutput()
+    {
+        var projectPath = CreateProject(
+            analyzerDllPaths: [typeof(ManifestInputGenerator).Assembly.Location],
+            additionalFilePaths: ["Assets/GeneratorInput.txt"]);
+        try
+        {
+            File.WriteAllText(Path.Combine(projectPath, "Assets/GeneratorInput.txt"), "Dependency");
+            var exception = Assert.Throws<InvalidOperationException>(() =>
+                new UnityEditorCodeGraphExtractor().ExtractCodeGraph(projectPath));
+            StringAssert.Contains(exception.Message, "Assembly-CSharp");
+            StringAssert.Contains(exception.Message, "Generator config was not passed to Roslyn");
+        }
+        finally { Directory.Delete(projectPath, recursive: true); }
+    }
+
+    [TestMethod]
     public void RunsSourceGeneratorsWithAdditionalFilesAndAnalyzerConfig()
     {
         var unityProjectRootPath = CreateProject(
@@ -399,6 +503,18 @@ public sealed class UnityEditorCodeGraphExtractorTests
             Assert.IsEmpty(result.CodeAssetEdges.Diagnostics);
         }
         finally { Directory.Delete(projectPath, recursive: true); }
+    }
+
+    private static void EmitAssembly(string path, string source, params string[] references)
+    {
+        var referencePaths = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+            .Concat([typeof(ISourceGenerator).Assembly.Location, typeof(CSharpCompilation).Assembly.Location])
+            .Concat(references).Distinct(StringComparer.OrdinalIgnoreCase);
+        var compilation = CSharpCompilation.Create(Path.GetFileNameWithoutExtension(path),
+            [CSharpSyntaxTree.ParseText(source)], referencePaths.Select(file => MetadataReference.CreateFromFile(file)),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var result = compilation.Emit(path);
+        Assert.IsTrue(result.Success, string.Join(Environment.NewLine, result.Diagnostics));
     }
 
     private static string CreateProject(

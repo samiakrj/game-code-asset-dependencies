@@ -32,6 +32,12 @@ internal static class ExpectedGraphComparer
         ExpectedCodeGraph expected)
     {
         var errors = new List<string>();
+        var qualifiedKeys = actual.Nodes.GroupBy(node => NodeKey(node.QualifiedName, node.Kind))
+            .Where(group => group.Count() > 1).Select(group => group.Key)
+            .Concat(expected.Nodes.Where(node => node.Id is not null).Select(node => NodeKey(node.QualifiedName, node.Kind)))
+            .ToHashSet(StringComparer.Ordinal);
+        string ActualNodeKey(CodeNode node) => NodeKey(node.QualifiedName, node.Kind,
+            qualifiedKeys.Contains(NodeKey(node.QualifiedName, node.Kind)) ? node.Id : null);
 
         // ------------------------------------------------------------
         // Duplicate checks
@@ -45,7 +51,7 @@ internal static class ExpectedGraphComparer
         AddDuplicateErrors(
             errors,
             "actual nodes",
-            actual.Nodes.Select(NodeKey));
+            actual.Nodes.Select(ActualNodeKey));
 
         AddDuplicateErrors(
             errors,
@@ -67,7 +73,7 @@ internal static class ExpectedGraphComparer
             errors,
             "expected nodes",
             expected.Nodes.Select(node =>
-                NodeKey(node.QualifiedName, node.Kind)));
+                NodeKey(node.QualifiedName, node.Kind, node.Id)));
 
         AddDuplicateErrors(
             errors,
@@ -93,11 +99,11 @@ internal static class ExpectedGraphComparer
 
         var expectedNodes = expected.Nodes
             .Select(node =>
-                NodeKey(node.QualifiedName, node.Kind))
+                NodeKey(node.QualifiedName, node.Kind, node.Id))
             .ToHashSet(StringComparer.Ordinal);
 
         var actualNodes = actual.Nodes
-            .Select(NodeKey)
+            .Select(ActualNodeKey)
             .ToHashSet(StringComparer.Ordinal);
 
         CompareSets(
@@ -112,7 +118,8 @@ internal static class ExpectedGraphComparer
             .GroupBy(node => node.Id, StringComparer.Ordinal)
             .ToDictionary(
                 group => group.Key,
-                group => group.First().QualifiedName,
+                group => qualifiedKeys.Contains(NodeKey(group.First().QualifiedName, group.First().Kind))
+                    ? group.Key : group.First().QualifiedName,
                 StringComparer.Ordinal);
 
         // ------------------------------------------------------------
@@ -198,15 +205,10 @@ internal static class ExpectedGraphComparer
         return errors;
     }
 
-    private static string NodeKey(CodeNode node) =>
-        NodeKey(
-            node.QualifiedName,
-            node.Kind);
-
     private static string NodeKey(
         string qualifiedName,
-        string kind) =>
-        $"{qualifiedName}|{kind}";
+        string kind, string? id = null) =>
+        id is null ? $"{qualifiedName}|{kind}" : $"{id}|{qualifiedName}|{kind}";
 
     private static string EdgeKey(
         string source,
@@ -294,6 +296,8 @@ internal sealed class ExpectedCodeGraph
 
 internal sealed class ExpectedNode
 {
+    public string? Id { get; init; }
+
     public string QualifiedName { get; init; } = "";
 
     public string Kind { get; init; } = "";

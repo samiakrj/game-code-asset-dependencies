@@ -11,6 +11,26 @@ namespace GraphEngine.Tests.Unit.Asset;
 public class GraphBuildTests
 {
     [TestMethod]
+    [DataRow("{}")]
+    [DataRow("{\"nodes\":[],\"edges\":[],\"schemaVersion\":1,\"fileEdges\":[]}")]
+    [DataRow("{\"items\":null}")]
+    [DataRow("{\"items\":[null]}")]
+    [DataRow("{\"items\":[{\"_guid\":\" \",\"_dependencies\":[]}]}")]
+    [DataRow("{\"items\":[{\"_dependencies\":[]}]}")]
+    [DataRow("{\"items\":[{\"_guid\":\"a\",\"_dependencies\":null}]}")]
+    [DataRow("{\"items\":[{\"_guid\":\"a\",\"_dependencies\":[null]}]}")]
+    public void Build_RejectsMalformedContractAndPreservesCurrentGraph(string json)
+    {
+        var engine = new AssetEngine();
+        Assert.IsTrue(engine.Build(AssetJsonBuilder.EmptyScan));
+        var original = engine.GetGraph();
+        try { engine.Build(json); Assert.Fail("Malformed graph was accepted."); }
+        catch (System.Text.Json.JsonException) { }
+        catch (InvalidDataException) { }
+        Assert.AreSame(original, engine.GetGraph());
+    }
+
+    [TestMethod]
     public void Build_ValidJson_ReturnsTrue()
     {
         var engine = new AssetEngine();
@@ -45,7 +65,9 @@ public class GraphBuildTests
             ("guid-a", "A", "path/a", "Texture", ["guid-missing"])
         );
 
+        var original = engine.GetGraph();
         Assert.IsFalse(engine.Build(json));
+        Assert.AreSame(original, engine.GetGraph());
     }
 
     [TestMethod]

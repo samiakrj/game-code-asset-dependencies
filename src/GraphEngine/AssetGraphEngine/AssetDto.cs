@@ -14,10 +14,12 @@ public class AssetDto
     [JsonPropertyName("_type")]
     public string Type { get; set; } = string.Empty;
     [JsonPropertyName("_dependencies")]
+    [JsonRequired]
     public List<string> Dependencies { get; set; } = [];
 }
 
 public class AssetListDto
 {
+    [JsonRequired]
     public List<AssetDto> items { get; set; } = [];
 }
