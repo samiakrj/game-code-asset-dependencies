@@ -10,7 +10,7 @@ public sealed record UnityEditorStatus(bool IsConnected, bool IsPlaying);
 
 public sealed record UnityEditorInstallation(string Version, string ExecutablePath);
 
-/// <summary>What a GUI needs before offering extraction: the required Editor, the exporter package, and existing results.</summary>
+/// <summary>Reports the required Editor, exporter installation state, and existing results. Extraction installs a missing exporter.</summary>
 public sealed record UnityProjectInfo(
     string ProjectPath,
     string UnityVersion,
