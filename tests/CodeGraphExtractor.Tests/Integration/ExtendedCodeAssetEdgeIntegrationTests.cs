@@ -13,7 +13,7 @@ public sealed class ExtendedCodeAssetEdgeIntegrationTests
         var paths = CodeAssetEdgeExtractor.ReadAssetIdentities(File.ReadAllBytes(scanPath)).ToDictionary(asset => asset.Guid, asset => asset.Path);
         const string packagePath = "Packages/com.gamedev.asset-dependency-visualizer/";
         Assert.IsTrue(paths.Values.Contains(packagePath + "package.json"));
-        Assert.IsTrue(paths.Values.Contains(packagePath + "Editor/ScanDependencies.cs"));
+        Assert.IsTrue(paths.Values.Contains(packagePath + "Editor/AssetGraph/ScanDependencies.cs"));
         Assert.IsTrue(extraction.CodeGraph.Nodes.Any(node => node.Declarations.Any(declaration => declaration.FilePath.StartsWith(packagePath, StringComparison.Ordinal))));
         Assert.IsFalse(extraction.CodeAssetEdges.Edges.Any(edge => edge.Relationship == CodeAssetRelationships.UsesScript
             && paths.GetValueOrDefault(edge.SourceNodeId)?.EndsWith(".cs", StringComparison.Ordinal) == true));
