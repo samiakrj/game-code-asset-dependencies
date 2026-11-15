@@ -5,6 +5,14 @@ between them. Analysis reads saved project data and source code without entering
 Play Mode. Known references resolve to assets; uncertain targets remain potential
 or produce diagnostics.
 
+## Architecture
+
+Unity's `Editor/AssetGraph`, `CodeGraph`, and `CodeAssetEdges` folders export saved
+asset dependencies, compilation inputs, and reference data. The .NET library in
+`src/GraphExtraction` builds code graphs and links code to assets; `GraphEngine`
+loads and queries the results. The API, CLI, and viewers use these existing
+components. See [Architecture](docs/architecture.md) for the folder map and flow.
+
 ## Documentation
 
 The [documentation](docs/index.md) explains setup, architecture, reference

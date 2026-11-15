@@ -116,7 +116,7 @@ check every cached input for freshness.
 ## Code graph JSON contract
 
 The graph has `schemaVersion: 1`, `nodes`, `edges`, and `fileEdges`. See the
-[minimal example](../../src/CodeGraphExtractor/example-code-graph.json). Each node is a type with an
+[minimal example](../../src/GraphExtraction/CodeGraph/example-code-graph.json). Each node is a type with an
 assembly-qualified declaration ID and project-relative declarations with
 one-based lines. Partial types share one node; generic IDs encode arity.
 
@@ -140,7 +140,7 @@ calls are not recovered.
 The third document is `{ "schemaVersion": 1, "edges": [...], "diagnostics": [...] }`.
 It contains no nodes or internal code-to-code / asset-to-asset edges. Asset input
 retains its `items` array and `_guid`, `_name`, `_path`, `_type`, `_dependencies` fields.
-See the [example edge document](../../src/CodeGraphExtractor/CodeAssetEdges/example-code-asset-edges.json).
+See the [example edge document](../../src/GraphExtraction/CodeAssetEdges/example-code-asset-edges.json).
 
 | Relationship | Source ID | Target ID | Evidence |
 | --- | --- | --- | --- |

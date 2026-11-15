@@ -2,9 +2,9 @@
 
 ## Project analysis
 
-The normal user input is the Unity project folder. The matching Unity Editor and
-the exporter package must already be installed. The [Analysis API](guides/analysis-api.md)
-validates those prerequisites, generates all three outputs, and exposes downloads.
+The normal user input is the Unity project folder. The matching Unity Editor must
+be installed. The [Analysis API](guides/analysis-api.md) installs a missing exporter
+package, generates all three outputs, and exposes downloads.
 The [CLI](guides/code-extraction.md) also works directly with Unity's exported data.
 
 1. Unity scans saved assets and exports the project's compilation context and references.
@@ -15,6 +15,22 @@ The [CLI](guides/code-extraction.md) also works directly with Unity's exported d
 This division uses Unity's saved metadata for asset identity and Roslyn's semantic
 model for code meaning. Text matching alone cannot reliably distinguish overloaded
 APIs, similarly named user methods, generic types, or references across assemblies.
+
+## Folder map
+
+Extraction stays within the existing .NET library and Unity Editor assembly:
+
+| Folder | `src/GraphExtraction/` | Unity package `Editor/` |
+| --- | --- | --- |
+| `AssetGraph/` | Asset scanning runs in Unity. | AssetDatabase dependency scanning. |
+| `CodeGraph/` | Roslyn code graphs and export models. | Compilation manifest export. |
+| `CodeAssetEdges/` | Reference resolution and cross-graph linking. | Saved references, Addressables, scenes, and bundle catalogs. |
+| `Shared/` | Compilation loading, paths, serialization, and Unity execution. | Batch exports, Editor bridge, and package paths. |
+
+The library keeps its `CodeGraphExtractor.csproj` name, assembly identity, and
+public namespaces. Unity's assembly definition stays at `Editor/`, and moved
+scripts retain their `.meta` GUIDs. Generated data remains under
+`Library/CodeGraphExtractor/`.
 
 ## Unity export
 
@@ -74,15 +90,15 @@ Unity is still writing. A batch Editor launched for extraction exits afterward.
 
 ## Graph consumers
 
-`AssetGraphEngine` and `CodeGraphEngine` load and query their respective JSON
-formats. Both use the existing `IGraph` interface, shared breadth-first traversal
-for dependency/impact sets, and cycle detection. Their data models remain separate
-because code edges carry relationship labels and code declarations.
+`GraphEngine/` contains `AssetGraphEngine`, `CodeGraphEngine`, and
+`CodeAssetGraphEngine` for loading and querying their existing JSON formats.
+Asset and code graphs share `IGraph` and breadth-first dependency/impact traversal;
+cross-graph edges connect their existing nodes.
 
-The Windows viewer switches between the two graph modes and displays focused
-neighborhoods. It currently does not merge the cross-graph edge document into its
-display. The Python toolkit is independent: its pattern-based reports do not
-replace Roslyn extraction or feed the graph engines.
+`GraphViewer` supports all three graph modes. `DependencyExplorer.Core` adapts the
+asset and code engines for the focused views in `DependencyExplorer.Desktop`.
+The Python toolkit is independent: its pattern-based reports do not replace
+Roslyn extraction or feed the graph engines.
 
 ## Documentation
 
