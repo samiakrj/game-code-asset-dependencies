@@ -118,3 +118,7 @@ The matching Editor is found through Unity Hub; `UNITY_API_FIXTURE_EDITOR_PATH`
 can override it. Tests launch disposable Editors and modify fixture scenes. Run
 separately from extractor tests reading the same project. Normal CI uses fakes
 for HTTP contracts, cancellation, and publication; no Unity installation is needed.
+`UnityApiFixture_InstallsExporterAndAnalyzesAnUnconfiguredProject` creates its own
+disposable project without the exporter and verifies automatic installation and
+all three graph outputs. It also checks that source files and the project package
+manifest stay unchanged.
