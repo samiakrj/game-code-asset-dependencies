@@ -12,6 +12,8 @@
   href: guides/analysis-api.md
 - name: Graph viewer
   href: guides/viewer.md
+- name: Unity Dependency Explorer
+  href: guides/dependency-explorer.md
 - name: Python toolkit
   href: guides/python-toolkit.md
 - name: Testing

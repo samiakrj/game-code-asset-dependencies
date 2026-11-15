@@ -1,0 +1,45 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using AnalysisApi.Shared;
+using AnalysisApi.Unity;
+
+namespace DependencyExplorer.Core;
+
+/// <summary>HTTP only: Unity launching and extraction remain owned by AnalysisApi.</summary>
+public sealed class AnalysisApiClient(HttpClient http)
+{
+    public async Task<ExtractionResult> AnalyzeAsync(string projectPath, CancellationToken cancellationToken)
+    {
+        using var response = await http.PostAsJsonAsync("api/unity/analysis",
+            new UnityProjectRequest(projectPath), cancellationToken);
+        await CheckAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<ExtractionResult>(cancellationToken)
+            ?? throw new InvalidDataException("The API returned an empty analysis result.");
+    }
+
+    public Task<string> GetAssetGraphAsync(string path, CancellationToken token) => GetGraphAsync("asset-graph", path, token);
+    public Task<string> GetCodeGraphAsync(string path, CancellationToken token) => GetGraphAsync("code-graph", path, token);
+
+    private async Task<string> GetGraphAsync(string kind, string path, CancellationToken token)
+    {
+        using var response = await http.GetAsync($"api/unity/{kind}?projectPath={Uri.EscapeDataString(path)}", token);
+        await CheckAsync(response, token);
+        return await response.Content.ReadAsStringAsync(token);
+    }
+
+    private static async Task CheckAsync(HttpResponseMessage response, CancellationToken token)
+    {
+        if (response.IsSuccessStatusCode) return;
+        var body = await response.Content.ReadAsStringAsync(token);
+        string? detail = null;
+        try
+        {
+            using var problem = JsonDocument.Parse(body);
+            if (problem.RootElement.TryGetProperty("detail", out var value)) detail = value.GetString();
+            else if (problem.RootElement.TryGetProperty("title", out value)) detail = value.GetString();
+        }
+        catch (JsonException) { /* A proxy/server can return plain text instead of problem details. */ }
+        throw new HttpRequestException($"Analysis API ({(int)response.StatusCode}): {detail ?? response.ReasonPhrase}",
+            null, response.StatusCode);
+    }
+}

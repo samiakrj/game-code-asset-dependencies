@@ -29,6 +29,11 @@ and uploads it as the `documentation` artifact. This does not publish a public s
 
 ## Analyze a project
 
+The new [Unity Dependency Explorer](docs/guides/dependency-explorer.md) provides
+an Avalonia desktop shell with focused Asset and Code graph exploration through
+NativeWebView. It reuses the existing API and graph engines; it never displays
+the full project graph by default.
+
 Install the matching Unity Editor and add the local package from
 `unity/com.gamedev.asset-dependency-visualizer` to the project. Then start the API:
 

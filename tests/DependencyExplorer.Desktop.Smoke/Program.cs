@@ -1,0 +1,152 @@
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Interactivity;
+using Avalonia.Themes.Fluent;
+using DependencyExplorer.Core;
+using DependencyExplorer.Desktop;
+using DependencyExplorer.Desktop.Renderer;
+
+// Opt-in real desktop/API/Unity smoke check. Never runs in the ordinary unit suite.
+internal static class Program
+{
+    internal static string ProjectPath = "";
+    internal static bool RendererOnly;
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        if (args.Length != 1) { Console.Error.WriteLine("Pass --renderer-only or a disposable Unity project path. Start AnalysisApi for project analysis."); return 2; }
+        RendererOnly = args[0] == "--renderer-only";
+        if (!RendererOnly) ProjectPath = UnityProjectValidator.Validate(args[0]);
+        return AppBuilder.Configure<SmokeApp>().UsePlatformDetect().StartWithClassicDesktopLifetime([]);
+    }
+}
+
+internal sealed class SmokeApp : Application
+{
+    public override void Initialize() => Styles.Add(new FluentTheme());
+    public override void OnFrameworkInitializationCompleted()
+    {
+        var desktop = (IClassicDesktopStyleApplicationLifetime)ApplicationLifetime!;
+        var window = new MainWindow();
+        desktop.MainWindow = window;
+        window.Opened += async (_, _) =>
+        {
+            try { await RunAsync(window); Console.WriteLine(Program.RendererOnly ? "PASS: renderer regression checks" : "PASS: desktop/API/engines/renderer round trip"); desktop.Shutdown(0); }
+            catch (Exception error) { Console.Error.WriteLine(error); desktop.Shutdown(1); }
+        };
+        base.OnFrameworkInitializationCompleted();
+    }
+
+    private static T Field<T>(MainWindow window, string name) =>
+        (T)typeof(MainWindow).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!;
+
+    private static async Task RunAsync(MainWindow window)
+    {
+        var renderer = Field<GraphRenderer>(window, "_renderer");
+        await UntilAsync(async () => await renderer.InvokeScript("typeof window.renderGraph === 'function'") == "true", 30);
+        await AssertCountAsync(renderer, 0);
+        await RendererSmokeTests.RunAsync(renderer);
+        await CheckSelectionAsync(window, renderer);
+        if (Program.RendererOnly) return;
+        if (OperatingSystem.IsWindows())
+        {
+            Field<Button>(window, "_browse").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await UntilAsync(() => Task.FromResult(FindWindow(null, "Choose Unity project root") != IntPtr.Zero), 10);
+            var picker = FindWindow(null, "Choose Unity project root");
+            SendMessage(picker, 0x0010, IntPtr.Zero, IntPtr.Zero); // Cancel the native dialog.
+            await UntilAsync(() => Task.FromResult(FindWindow(null, "Choose Unity project root") == IntPtr.Zero), 10);
+            Console.WriteLine("PASS: native Browse dialog opens and cancels");
+        }
+        Field<TextBox>(window, "_path").Text = Program.ProjectPath;
+        var analyze = Field<Button>(window, "_analyze");
+        analyze.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (analyze.IsEnabled) throw new Exception("Analyze did not enter busy state.");
+        await UntilAsync(() => Task.FromResult(analyze.IsEnabled), 600);
+        var status = Field<TextBlock>(window, "_status").Text ?? "";
+        Console.WriteLine(status);
+        if (!status.StartsWith("Analysis completed.")) throw new Exception(status);
+        await AssertCountAsync(renderer, 0);
+        for (var mode = 0; mode < 2; mode++)
+        {
+            Field<ComboBox>(window, "_mode").SelectedIndex = mode;
+            await UntilAsync(async () => await renderer.InvokeScript("cy.nodes().length") == "0", 10);
+            var graphs = Field<Dictionary<GraphMode, IGraphQueryService>>(window, "_graphs");
+            var graph = graphs[(GraphMode)mode];
+            var root = graph.Nodes.First(n => graph.Select(n.Id).View.Nodes.Count > 1);
+            Field<TextBox>(window, "_search").Text = root.Name;
+            var list = Field<ListBox>(window, "_nodes");
+            await UntilAsync(() => Task.FromResult(list.Items.Cast<NodeInfo>().Any(n => n.Id == root.Id)), 10);
+            list.SelectedItem = list.Items.Cast<NodeInfo>().First(n => n.Id == root.Id);
+            await UntilAsync(async () => int.TryParse(await renderer.InvokeScript("cy.nodes().length"), out var count) && count > 1, 15);
+            var expected = graph.Select(root.Id).View.Nodes.Count;
+            await AssertCountAsync(renderer, expected);
+            var next = graph.Select(root.Id).View.Nodes.First(n => n.Id != root.Id).Id;
+            await renderer.InvokeScript($"cy.getElementById({JsonSerializer.Serialize(next)}).emit('tap')");
+            await UntilAsync(() => Task.FromResult((Field<TextBlock>(window, "_metadata").Text ?? "").Contains("ID: " + next)), 15);
+            await UntilAsync(async () => await renderer.InvokeScript("cy.nodes('[category=\"selected\"]').id()") == JsonSerializer.Serialize(next), 15);
+            await renderer.FitAsync();
+            Console.WriteLine($"PASS: {(GraphMode)mode}: initial empty canvas, search, {expected} focused nodes, graph click, details, fit");
+        }
+    }
+
+    private static async Task CheckSelectionAsync(MainWindow window, GraphRenderer renderer)
+    {
+        var graphs = Field<Dictionary<GraphMode, IGraphQueryService>>(window, "_graphs");
+        graphs[GraphMode.Asset] = GraphQueryService.BuildAssets(JsonSerializer.Serialize(new {
+            items = new[] { "root", "dep" }.Select(id => new { _guid = id, _name = id, _path = "Assets/" + id,
+                _type = "Asset", _dependencies = id == "root" ? new[] { "dep" } : Array.Empty<string>() })
+        }));
+        var search = Field<TextBox>(window, "_search");
+        var list = Field<ListBox>(window, "_nodes");
+        foreach (var filtered in new[] { true, false })
+        foreach (var query in new[] { false, true })
+        {
+            search.Text = filtered ? "root" : "";
+            await UntilAsync(() => Task.FromResult(list.Items.Count == (filtered ? 1 : 2)), 10);
+            list.SelectedItem = list.Items.Cast<NodeInfo>().Single(n => n.Id == "root");
+            await UntilAsync(async () => await renderer.InvokeScript("cy.nodes('[category=\"selected\"]').id()") == "\"root\"", 15);
+            if (query)
+            {
+                var tab = (TabItem)Field<TabControl>(window, "_queries").Items[0]!;
+                var dependencies = (ListBox)tab.Content!;
+                dependencies.SelectedItem = dependencies.Items.Cast<NodeInfo>().Single(n => n.Id == "dep");
+            }
+            else await renderer.InvokeScript("cy.getElementById('dep').emit('tap')");
+            await UntilAsync(async () => await renderer.InvokeScript("cy.nodes('[category=\"selected\"]').id()") == "\"dep\"", 15);
+            if (filtered ? list.SelectedItem is not null : (list.SelectedItem as NodeInfo)?.Id != "dep")
+                throw new Exception($"Results list must sync after {(query ? "query" : "graph")} selection (filtered: {filtered}).");
+            list.SelectedItem = list.Items.Cast<NodeInfo>().Single(n => n.Id == "root");
+            await UntilAsync(async () => await renderer.InvokeScript("cy.nodes('[category=\"selected\"]').id()") == "\"root\"", 15);
+        }
+        Field<TextBox>(window, "_path").Text = "";
+        await UntilAsync(async () => await renderer.InvokeScript("cy.nodes().length") == "0", 10);
+        search.Text = "";
+        Console.WriteLine("PASS: graph/query selections sync filtered/unfiltered results and allow reselecting the previous node");
+    }
+
+    private static async Task AssertCountAsync(GraphRenderer renderer, int expected)
+    {
+        var actual = await renderer.InvokeScript("cy.nodes().length");
+        if (actual != expected.ToString()) throw new Exception($"Expected {expected} rendered nodes; got {actual}.");
+    }
+
+    private static async Task UntilAsync(Func<Task<bool>> check, int seconds)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(seconds);
+        while (DateTime.UtcNow < deadline)
+        {
+            try { if (await check()) return; } catch (InvalidOperationException) { }
+            await Task.Delay(150);
+        }
+        throw new TimeoutException("Desktop smoke condition did not complete.");
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string? className, string title);
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+}
