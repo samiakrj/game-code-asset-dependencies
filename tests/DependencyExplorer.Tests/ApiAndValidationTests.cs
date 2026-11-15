@@ -1,0 +1,65 @@
+﻿using System.Net;
+using System.Text.Json;
+using DependencyExplorer.Core;
+
+namespace DependencyExplorer.Tests;
+
+[TestClass]
+public sealed class ApiAndValidationTests
+{
+    [TestMethod]
+    public async Task Client_UsesExistingPostAndGetContracts()
+    {
+        var requests = new List<(string Method, string Uri, string Body)>();
+        using var handler = new Handler(async (request, token) => {
+            requests.Add((request.Method.Method, request.RequestUri!.ToString(), request.Content is null ? "" : await request.Content.ReadAsStringAsync(token)));
+            return new(HttpStatusCode.OK) { Content = new StringContent(request.Method == HttpMethod.Post
+                ? "{\"projectPath\":\"C:/Game\",\"editorPath\":\"editor\",\"durationSeconds\":1}" : "{}") };
+        });
+        using var http = new HttpClient(handler) { BaseAddress = new("http://127.0.0.1:5288/") };
+        var client = new AnalysisApiClient(http);
+        await client.AnalyzeAsync("C:/Game & Test", default);
+        await client.GetAssetGraphAsync("C:/Game & Test", default);
+        await client.GetCodeGraphAsync("C:/Game & Test", default);
+        Assert.AreEqual("POST", requests[0].Method);
+        StringAssert.EndsWith(requests[0].Uri, "/api/unity/analysis");
+        using var body = JsonDocument.Parse(requests[0].Body);
+        Assert.AreEqual("C:/Game & Test", body.RootElement.GetProperty("projectPath").GetString());
+        StringAssert.Contains(requests[1].Uri, "/api/unity/asset-graph?projectPath=");
+        StringAssert.Contains(requests[1].Uri, "%26");
+        StringAssert.Contains(requests[2].Uri, "/api/unity/code-graph?projectPath=");
+    }
+
+    [TestMethod]
+    public async Task ApiProblem_IsVisibleToUser()
+    {
+        using var handler = new Handler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Conflict) {
+            Content = new StringContent("{\"detail\":\"Save unsaved Unity scenes first.\"}") }));
+        using var http = new HttpClient(handler) { BaseAddress = new("http://localhost/") };
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => new AnalysisApiClient(http).AnalyzeAsync("project", default));
+        StringAssert.Contains(error.Message, "Save unsaved Unity scenes first.");
+    }
+
+    [TestMethod]
+    public void Validation_RequiresAllUnityFolders()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "DependencyExplorerTests", Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "Assets"));
+            var error = Assert.Throws<ArgumentException>(() => UnityProjectValidator.Validate(root));
+            StringAssert.Contains(error.Message, "Packages");
+            Directory.CreateDirectory(Path.Combine(root, "Packages"));
+            Directory.CreateDirectory(Path.Combine(root, "ProjectSettings"));
+            Assert.AreEqual(Path.GetFullPath(root), UnityProjectValidator.Validate(root));
+            Assert.Throws<ArgumentException>(() => UnityProjectValidator.Validate("\\\\server\\project"));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    private sealed class Handler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => respond(request, cancellationToken);
+    }
+}
+
