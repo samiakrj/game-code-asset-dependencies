@@ -8,7 +8,7 @@ public class AssetGraphEngine
 
     public AssetGraph GetGraph() => _graph;
 
-    /// <summary>Loads an asset scan with an items array, preserving the current graph on invalid input.</summary>
+    /// <summary>Loads an asset scan that contains an items array. Keeps the current graph if the input is invalid.</summary>
     public bool Build(string json)
     {
         var list = JsonSerializer.Deserialize<AssetListDto>(json) ?? throw new ArgumentException("Invalid JSON");

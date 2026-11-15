@@ -10,7 +10,7 @@ using Debug = UnityEngine.Debug;
 
 namespace GameCodeAssetDependencies.Editor
 {
-    /// <summary>Fixed exports processed on the Editor thread and preserved across compilation reloads.</summary>
+    /// <summary>Processes exports on the Editor thread. Preserves command ownership through compilation reloads.</summary>
     [InitializeOnLoad]
     public static class UnityAnalysisBridge
     {

@@ -1,6 +1,6 @@
 namespace CodeGraphExtractor;
 
-/// <summary>Cross-graph edges only; endpoint IDs belong to the existing code and asset graphs.</summary>
+/// <summary>Contains code-to-asset edges that reuse endpoint IDs from the asset and code graphs.</summary>
 public sealed record CodeAssetEdgeDocument(
     int SchemaVersion, IReadOnlyList<CodeAssetEdge> Edges, IReadOnlyList<CodeAssetDiagnostic> Diagnostics);
 
@@ -24,7 +24,7 @@ public static class CodeAssetRelationships
     public const string LoadsAsset = "LoadsAsset";
 }
 
-/// <summary>Site kinds naming the recognized Unity asset-loading APIs.</summary>
+/// <summary>Defines site kinds for supported Unity asset-loading APIs.</summary>
 internal static class CodeAssetLoadApis
 {
     internal const string ResourcesLoad = "Resources.Load";

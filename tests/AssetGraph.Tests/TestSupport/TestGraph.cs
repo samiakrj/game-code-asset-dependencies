@@ -2,11 +2,7 @@ namespace GraphEngine.Tests.TestSupport;
 
 using GraphEngine.Asset;
 
-/// <summary>
-/// Reusable graph fixtures. Prefer extending this class over re-building the
-/// same graph in several test classes: one definition keeps the expectations
-/// (and the ASCII diagrams below) honest.
-/// </summary>
+/// <summary>Provides shared graph fixtures and their ASCII diagrams. Use these fixtures across test classes.</summary>
 internal static class TestGraphs
 {
     /// <summary>

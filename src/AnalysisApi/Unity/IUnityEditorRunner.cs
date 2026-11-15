@@ -2,7 +2,7 @@ using CodeGraphExtractor;
 
 namespace AnalysisApi.Unity;
 
-/// <summary>Runs fixed exports through an open or batch Editor; tests substitute a fake.</summary>
+/// <summary>Runs selected exports through an open or batch Editor. Tests can use a fake runner.</summary>
 public interface IUnityEditorRunner
 {
     Task RunBatchExportAsync(string unityProjectPath, string unityEditorPath, UnityBatchExports exports,

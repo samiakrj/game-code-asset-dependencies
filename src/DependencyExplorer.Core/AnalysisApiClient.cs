@@ -5,7 +5,7 @@ using AnalysisApi.Unity;
 
 namespace DependencyExplorer.Core;
 
-/// <summary>HTTP only: Unity launching and extraction remain owned by AnalysisApi.</summary>
+/// <summary>Sends HTTP analysis requests. AnalysisApi starts Unity and runs extraction.</summary>
 public sealed class AnalysisApiClient(HttpClient http)
 {
     public async Task<ExtractionResult> AnalyzeAsync(string projectPath, CancellationToken cancellationToken)

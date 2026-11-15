@@ -5,10 +5,10 @@ using UnityEngine;
 namespace GameCodeAssetDependencies.Editor
 {
     /// <summary>
-    /// Command-line entry point used by the .NET CLI and Analysis API to export project data without the Editor UI:
+    /// Runs Unity data exports for the .NET CLI and Analysis API:
     /// <c>Unity -batchmode -quit -projectPath PROJECT -executeMethod GameCodeAssetDependencies.Editor.UnityBatchExporter.Export</c>
-    /// followed by any of <c>-assetGraphOutput PATH</c>, <c>-codeGraphManifestOutput PATH</c>, and <c>-codeAssetGraphInput PATH</c>.
-    /// The asset graph is written first, so one Editor launch can export a scan and the reference data linked to it.
+    /// Accepts <c>-assetGraphOutput PATH</c>, <c>-codeGraphManifestOutput PATH</c>, and <c>-codeAssetGraphInput PATH</c>.
+    /// Writes the asset graph first. One Editor launch can export the scan and its reference data.
     /// </summary>
     public static class UnityBatchExporter
     {

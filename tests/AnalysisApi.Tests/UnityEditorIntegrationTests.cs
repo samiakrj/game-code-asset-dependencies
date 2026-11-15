@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace AnalysisApi.Tests;
 
-/// <summary>Opt-in real Editor tests; use the disposable fixture described in the integration guide.</summary>
+/// <summary>Checks a real Unity Editor with the disposable fixture from the integration guide.</summary>
 [TestClass]
 [DoNotParallelize]
 public sealed class UnityEditorIntegrationTests

@@ -5,7 +5,7 @@ using CodeGraphExtractor;
 
 namespace AnalysisApi.Unity;
 
-/// <summary>Installs a missing Unity exporter, runs Unity and Roslyn extraction, and publishes the completed graphs.</summary>
+/// <summary>Installs a missing exporter, runs Unity and Roslyn extraction, and publishes the completed graphs.</summary>
 public sealed class UnityProjectAnalyzer(
     UnityEditorLocator editorLocator, IUnityEditorRunner unityEditorRunner, ProjectAnalysisLocks analysisLocks,
     ILogger<UnityProjectAnalyzer> logger)

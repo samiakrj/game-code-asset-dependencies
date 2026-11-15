@@ -1,13 +1,15 @@
 ## Summary
 
-What changed and why?
+Describe the problem and the resulting behavior.
+Link the issue that this PR addresses.
 
 ## Testing
 
-How was this tested?
+List the checks that passed.
+Name any skipped checks and explain the limits.
 
 ## Checklist
 
-- [ ] Build and tests pass
-- [ ] No generated or local files are committed
-- [ ] Relevant docs are updated if needed
+- [ ] The build and applicable tests pass.
+- [ ] The commit contains the source, tests, and documentation for this change.
+- [ ] The applicable documentation is current.

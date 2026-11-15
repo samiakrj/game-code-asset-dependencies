@@ -27,7 +27,7 @@ namespace GameCodeAssetDependencies.Editor
             }
         }
 
-        /// <summary>Writes the active Editor compilation inputs; batch callers use <see cref="UnityBatchExporter"/>.</summary>
+        /// <summary>Writes the active Editor compilation inputs. Batch callers use <see cref="UnityBatchExporter"/>.</summary>
         public static void WriteCompilationManifest(string manifestOutputPath)
         {
             var unityProjectRootPath = Directory.GetParent(Application.dataPath).FullName;

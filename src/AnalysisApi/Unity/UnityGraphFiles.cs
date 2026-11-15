@@ -3,7 +3,7 @@ using CodeGraphExtractor;
 
 namespace AnalysisApi.Unity;
 
-/// <summary>Stages a graph set and publishes it by atomically replacing its current-directory pointer.</summary>
+/// <summary>Prepares a graph set. Publishes the set through an atomic update of the current-directory pointer.</summary>
 internal sealed class UnityGraphFiles(string projectPath, string graphDirectoryPath, ILogger logger) : IDisposable
 {
     private bool published;

@@ -1,6 +1,6 @@
 namespace GraphEngine;
 
-/// <summary>Breadth-first traversal shared by the asset and code graphs.</summary>
+/// <summary>Provides breadth-first dependency traversal for asset and code graphs.</summary>
 public static class GraphTraversal
 {
     public static IEnumerable<TNode> Traverse<TNode>(string rootId, IEnumerable<TNode> startingNodes,

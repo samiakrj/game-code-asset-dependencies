@@ -3,11 +3,11 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace CodeGraphExtractor;
 
-/// <summary>Extracts static dependencies using Unity's exported Editor compilation context.</summary>
-/// <remarks>Reads the saved manifest; use the batch exporter or Analysis API to refresh Unity data first.</remarks>
+/// <summary>Extracts static dependencies from the Editor compilation inputs that Unity exported.</summary>
+/// <remarks>Reads the saved manifest. Use the batch exporter or Analysis API to refresh Unity data first.</remarks>
 public sealed class UnityEditorCodeGraphExtractor
 {
-    /// <summary>Builds the C# type and file dependency graph without running gameplay.</summary>
+    /// <summary>Builds C# type and file dependency graphs from the exported Editor compilation inputs.</summary>
     /// <param name="unityProjectPath">The Unity project folder containing the exported compilation manifest.</param>
     /// <param name="cancellationToken">Cancels compilation and extraction.</param>
     /// <returns>Source types and their statically bound type/file relationships.</returns>
