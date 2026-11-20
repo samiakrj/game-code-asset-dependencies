@@ -3,10 +3,7 @@ using AssetEngine = GraphEngine.Asset.AssetGraphEngine;
 
 namespace GraphEngine.Tests.Unit.Asset;
 
-/// <summary>
-/// Tests for <c>GraphEngine.Build</c>: turning a Unity asset scan
-/// (<c>{ "items": [ ... ] }</c>) into a validated in-memory graph.
-/// </summary>
+/// <summary>Checks asset-scan loading, validation, and preservation of the previous graph.</summary>
 [TestClass]
 public class GraphBuildTests
 {

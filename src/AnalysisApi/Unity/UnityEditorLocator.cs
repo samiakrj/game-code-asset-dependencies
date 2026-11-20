@@ -5,14 +5,14 @@ namespace AnalysisApi.Unity;
 
 public sealed class UnityAnalysisOptions
 {
-    /// <summary>Search Unity Hub's default and secondary install folders.</summary>
+    /// <summary>Search the default and secondary Unity Hub installation folders.</summary>
     public bool UseUnityHubLocations { get; set; } = true;
 
-    /// <summary>Additional folders laid out like Unity Hub's: one subfolder per Editor version.</summary>
+    /// <summary>Additional search folders. Each folder contains one subfolder for each Editor version.</summary>
     public string[] EditorSearchDirectories { get; set; } = [];
 }
 
-/// <summary>Finds installed Unity Editors so users never have to locate the executable themselves.</summary>
+/// <summary>Finds installed Unity Editor versions and executable paths.</summary>
 public sealed class UnityEditorLocator(IOptions<UnityAnalysisOptions> options)
 {
     public IReadOnlyList<UnityEditorInstallation> FindInstalledEditors() => GetSearchDirectories()

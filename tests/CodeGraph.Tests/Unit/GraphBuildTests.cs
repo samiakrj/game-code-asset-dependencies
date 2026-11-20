@@ -3,10 +3,7 @@ using CodeEngine = GraphEngine.Code.CodeGraphEngine;
 
 namespace GraphEngine.Tests.Unit.Code;
 
-/// <summary>
-/// Tests for <c>GraphEngine.Build</c>: turning a Unity asset scan
-/// (<c>{ "items": [ ... ] }</c>) into a validated in-memory graph.
-/// </summary>
+/// <summary>Checks code-graph loading, validation, and preservation of the previous graph.</summary>
 [TestClass]
 public class GraphBuildTests
 {

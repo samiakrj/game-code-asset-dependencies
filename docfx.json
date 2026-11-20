@@ -4,7 +4,7 @@
       "src": [
         {
           "files": [
-            "src/CodeGraphExtractor/CodeGraphExtractor.csproj",
+            "src/GraphExtraction/CodeGraphExtractor.csproj",
             "src/GraphEngine/Shared/Shared.csproj",
             "src/GraphEngine/AssetGraphEngine/AssetGraphEngine.csproj",
             "src/GraphEngine/CodeGraphEngine/CodeGraphEngine.csproj",

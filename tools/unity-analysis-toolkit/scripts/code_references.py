@@ -1,33 +1,22 @@
 #!/usr/bin/env python3
-"""
-Unity Code Reference Analysis Module
+"""Find asset-reference patterns in C# source files.
 
-Scans C# scripts for asset reference patterns to understand how code
-connects to assets at runtime. Detects:
+The report covers these groups:
+- Saved asset fields with SerializeField or public access.
+- Resources, SceneManager, Addressables, and AssetBundle load calls.
+- Instantiate calls from MonoBehaviour and ECS code.
+- EditorBuildSettings scenes and AssetDatabase.LoadAssetAtPath calls.
+- Audio, animation, material, shader, and component-access patterns.
+- Direct asset paths and scripts or assets with the most connections.
 
-- [SerializeField] and public asset fields (Inspector bindings)
-- Resources.Load / Resources.LoadAll calls (with path extraction)
-- Instantiate calls (MonoBehaviour and ECS, separated)
-- SceneManager.LoadScene / LoadSceneAsync calls
-- EditorBuildSettings scene list
-- AssetDatabase.LoadAssetAtPath (Editor-only references)
-- Addressables.LoadAssetAsync / AssetBundle references
-- Audio references (.clip=, PlayOneShot, AudioClip fields)
-- Animation references (Animator.Play/SetTrigger, AnimationClip fields)
-- Material/Shader manipulation (.material=, .SetTexture, Material fields)
-- Component lookup (GetComponent, FindObjectOfType)
-- Direct asset path strings resolved against actual project files
-- Boundary node analysis (scripts/assets with most connections)
+The module writes Markdown and JSON from text-pattern matches.
 
-Outputs both markdown and JSON.
-
-Usage as standalone:
+Run:
     python code_references.py <path-to-unity-project> [output-dir]
 
-Usage as module:
+Import:
     from scripts.code_references import run_analysis
-    report = run_analysis("/path/to/unity/project")
-"""
+    report = run_analysis("/path/to/unity/project")"""
 
 import json
 import os
@@ -87,7 +76,7 @@ FIELD_RE = re.compile(
 
 
 def _deterministic_walk(root, skip_dirs=None):
-    """Walk directory tree in sorted order for reproducible output."""
+    """Read folders and files in sorted order for repeatable output."""
     skip = set(skip_dirs or [])
     for current_root, dirs, files in os.walk(root):
         dirs[:] = sorted(d for d in dirs if d not in skip)
@@ -114,7 +103,7 @@ def _type_tokens(type_name):
 
 
 def _build_asset_lookup(assets_path, project_path):
-    """Build lookup tables mapping normalized paths to actual asset files."""
+    """Map normalized asset paths to project files."""
     path_lookup = defaultdict(set)
     resources_lookup = defaultdict(set)
     scene_lookup = defaultdict(set)
@@ -171,7 +160,7 @@ def _parse_editor_build_settings(project_path):
 
 
 def detect_loading_systems(assets_path, project_path, resources=None):
-    """Detect which asset loading systems the project uses."""
+    """Find the asset-loading systems used by the project."""
     systems = {}
 
     # Resources/
@@ -216,10 +205,7 @@ def detect_loading_systems(assets_path, project_path, resources=None):
 
 
 def analyze_scripts(project_path):
-    """Scan all C# scripts and collect reference data.
-
-    Returns a dict with all analysis results.
-    """
+    """Scan C# scripts and return the reference data in a dictionary."""
     assets_path = os.path.join(project_path, "Assets")
     path_lookup, resources_lookup, scene_lookup, resources = _build_asset_lookup(assets_path, project_path)
 
@@ -466,11 +452,11 @@ def analyze_scripts(project_path):
 
 
 def generate_report(project_path):
-    """Generate markdown report and structured data.
+    """Create the Markdown code-reference report and its data.
 
     Returns:
-        Tuple of (markdown_string, data_dict), or (None, None) if Assets/ not found.
-    """
+        A pair of Markdown text and report data.
+        Returns (None, None) when Assets/ is absent."""
     assets_path = os.path.join(project_path, "Assets")
     if not os.path.isdir(assets_path):
         return None, None
@@ -742,15 +728,14 @@ def generate_report(project_path):
 
 
 def run_analysis(project_path, output_dir=None):
-    """Run code reference analysis and optionally write to files.
+    """Create the code-reference report and write files when output_dir is set.
 
     Args:
-        project_path: Path to the Unity project root.
-        output_dir: If provided, write reports to this directory.
+        project_path: Unity project root.
+        output_dir: Folder for the Markdown and JSON files.
 
     Returns:
-        The report string.
-    """
+        The report text, or an error message when Assets/ is absent."""
     report, data = generate_report(project_path)
     if report is None:
         msg = f"Error: Assets directory not found at {os.path.join(project_path, 'Assets')}"

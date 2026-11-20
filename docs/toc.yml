@@ -2,18 +2,18 @@
   href: index.md
 - name: Getting started
   href: getting-started.md
-- name: Architecture
-  href: architecture.md
+- name: Unity Dependency Explorer
+  href: guides/dependency-explorer.md
+- name: Graph viewer
+  href: guides/viewer.md
+- name: Analysis API
+  href: guides/analysis-api.md
 - name: Code extraction
   href: guides/code-extraction.md
 - name: Asset linking
   href: guides/asset-linking.md
-- name: Analysis API
-  href: guides/analysis-api.md
-- name: Graph viewer
-  href: guides/viewer.md
-- name: Unity Dependency Explorer
-  href: guides/dependency-explorer.md
+- name: Architecture
+  href: architecture.md
 - name: Python toolkit
   href: guides/python-toolkit.md
 - name: Testing

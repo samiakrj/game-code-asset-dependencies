@@ -3,19 +3,15 @@ namespace GraphEngine.Tests.TestSupport;
 using GraphEngine.Asset;
 
 /// <summary>
-/// Builds the JSON payload written by the Unity editor exporter
-/// (see <c>unity/com.gamedev.asset-dependency-visualizer</c>) and consumed by
-/// <c>GraphEngine.Build</c>.
+/// Creates Unity asset-scan JSON for <c>AssetGraphEngine.Build</c>.
 /// </summary>
 /// <remarks>
-/// The leading underscores on the property names are part of the wire format,
-/// not a mistake - Unity's serializer emits them. Keeping them here means this
-/// helper doubles as executable documentation of the contract between the
-/// Unity plugin and the engine.
+/// Unity serializes asset field names with leading underscores.
+/// This helper uses the same field names.
 /// </remarks>
 internal static class AssetJsonBuilder
 {
-    /// <summary>A scan that found no assets at all.</summary>
+    /// <summary>An empty asset scan.</summary>
     internal const string EmptyScan = """{ "items": [] }""";
 
     /// <summary>
@@ -23,8 +19,7 @@ internal static class AssetJsonBuilder
     /// <c>(guid, name, path, type, dependencyGuids)</c>.
     /// </summary>
     /// <remarks>
-    /// A dependency GUID that is not itself declared as an asset produces a
-    /// dangling edge, which is exactly what the validation tests rely on.
+    /// A missing target GUID creates a dangling edge for the validation tests.
     /// </remarks>
     internal static string Build(
         params (string guid, string name, string path, string type, string[] deps)[] assets)
@@ -46,7 +41,7 @@ internal static class AssetJsonBuilder
     }
 
     /// <summary>
-    /// Builds a scan containing a single asset with no dependencies.
+    /// Creates a scan with one isolated asset.
     /// </summary>
     internal static string SingleAsset(string guid = "guid-a", string name = "A") =>
         Build((guid, name, $"Assets/{name}", "Texture", []));

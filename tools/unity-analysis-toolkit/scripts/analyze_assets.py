@@ -1,23 +1,16 @@
 #!/usr/bin/env python3
-"""
-Unity Asset Analysis Module
+"""Create file and asset reports from the Unity Assets/ folder.
 
-Walks a Unity project's Assets directory and produces a comprehensive report:
-- Project version detection
-- File counts by extension with category classification
-- Category summary with percentages
-- Special folder detection (Resources, StreamingAssets, Addressables, AssetBundles)
-- Top-level subdirectory breakdown
+The report includes the Unity version, file extensions, asset categories,
+special folders, and file counts for each top-level folder.
+The module writes Markdown and JSON.
 
-Outputs both markdown and JSON.
-
-Usage as standalone:
+Run:
     python analyze_assets.py <path-to-unity-project> [output-dir]
 
-Usage as module:
+Import:
     from scripts.analyze_assets import run_analysis
-    report = run_analysis("/path/to/unity/project")
-"""
+    report = run_analysis("/path/to/unity/project")"""
 
 import json
 import os
@@ -62,7 +55,7 @@ EXTENSION_CATEGORIES = {
 
 
 def _deterministic_walk(root):
-    """Walk directory tree in sorted order for reproducible output."""
+    """Read folders and files in sorted order for repeatable output."""
     for current_root, dirs, files in os.walk(root):
         dirs[:] = sorted(dirs)
         files = sorted(files)
@@ -75,7 +68,7 @@ def get_category(ext):
 
 
 def read_project_version(project_path):
-    """Read Unity editor version from ProjectSettings/ProjectVersion.txt."""
+    """Read the Unity Editor version from ProjectSettings/ProjectVersion.txt."""
     version_file = os.path.join(project_path, "ProjectSettings", "ProjectVersion.txt")
     if not os.path.isfile(version_file):
         return {"exists": False, "editor_version": ""}
@@ -92,12 +85,11 @@ def read_project_version(project_path):
 
 
 def analyze_assets(assets_path):
-    """Walk the Assets directory and collect file statistics.
+    """Read Assets/ and count files by extension and category.
 
     Returns:
-        dict with keys: extension_counts, category_counts, addressable_folders,
-                        assetbundle_folders, resources_folders, total_files
-    """
+        A dictionary with extension_counts, category_counts, addressable_folders,
+        assetbundle_folders, resources_folders, and total_files."""
     extension_counts = defaultdict(int)
     category_counts = defaultdict(int)
     addressable_folders = []
@@ -137,7 +129,7 @@ def analyze_assets(assets_path):
 
 
 def check_special_folders(assets_path):
-    """Check for Unity special folders and return info about them."""
+    """Find Unity special folders and return their details."""
     specials = {}
 
     for name in ("Resources", "StreamingAssets"):
@@ -153,7 +145,7 @@ def check_special_folders(assets_path):
 
 
 def get_top_level_subdirs(assets_path):
-    """Get top-level subdirectories with file counts."""
+    """Return file counts for the top-level folders."""
     subdirs = []
     try:
         for name in sorted(os.listdir(assets_path)):
@@ -167,11 +159,10 @@ def get_top_level_subdirs(assets_path):
 
 
 def collect_data(project_path):
-    """Collect all analysis data as a structured dict (for JSON output).
+    """Collect the asset report data.
 
     Returns:
-        dict with all analysis data, or None if Assets/ not found.
-    """
+        A dictionary of report data, or None when the Assets/ folder is absent."""
     assets_path = os.path.join(project_path, "Assets")
     if not os.path.isdir(assets_path):
         return None
@@ -205,14 +196,14 @@ def collect_data(project_path):
 
 
 def generate_report(project_path):
-    """Generate a full markdown report string for the given Unity project.
+    """Create the Markdown asset report and its data.
 
     Args:
-        project_path: Path to the Unity project root (containing an Assets/ folder).
+        project_path: Unity project root that contains Assets/.
 
     Returns:
-        Tuple of (markdown_string, data_dict), or (None, None) if Assets/ not found.
-    """
+        A pair of Markdown text and report data.
+        Returns (None, None) when Assets/ is absent."""
     data = collect_data(project_path)
     if data is None:
         return None, None
@@ -287,15 +278,14 @@ def generate_report(project_path):
 
 
 def run_analysis(project_path, output_dir=None):
-    """Run asset analysis and optionally write to files.
+    """Create the asset report and write files when output_dir is set.
 
     Args:
-        project_path: Path to the Unity project root.
-        output_dir: If provided, write reports to this directory.
+        project_path: Unity project root.
+        output_dir: Folder for the Markdown and JSON files.
 
     Returns:
-        The report string.
-    """
+        The report text, or an error message when Assets/ is absent."""
     report, data = generate_report(project_path)
     if report is None:
         msg = f"Error: Assets directory not found at {os.path.join(project_path, 'Assets')}"
