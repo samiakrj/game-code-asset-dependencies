@@ -1,9 +1,6 @@
-"""Builders for throwaway Unity projects used by the toolkit's tests.
+"""Create disposable Unity projects for toolkit tests.
 
-The toolkit is stdlib-only, and so are its tests: everything here uses
-``tempfile`` and ``unittest`` so the suite runs anywhere Python 3 runs, with
-nothing to install.
-"""
+The helpers use tempfile and unittest from the Python standard library."""
 
 import os
 import tempfile
@@ -46,7 +43,7 @@ FIXTURE_GUIDS = {
 
 
 def write_text(path, content):
-    """Write ``content`` to ``path``, creating parent directories as needed."""
+    """Write content to path. Create parent folders as needed."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(content)

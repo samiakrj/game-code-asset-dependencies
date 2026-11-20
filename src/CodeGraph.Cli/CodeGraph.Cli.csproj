@@ -6,6 +6,6 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../CodeGraphExtractor/CodeGraphExtractor.csproj" />
+    <ProjectReference Include="../GraphExtraction/CodeGraphExtractor.csproj" />
   </ItemGroup>
 </Project>

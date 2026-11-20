@@ -1,6 +1,6 @@
 namespace CodeGraphExtractor;
 
-/// <summary>File conventions of a Unity project and of the data this tool keeps in its Library folder.</summary>
+/// <summary>Defines Unity project paths and generated-data paths under Library/.</summary>
 public static class UnityProjectPaths
 {
     public static string GetProjectVersionPath(string unityProjectRootPath) =>
@@ -8,7 +8,7 @@ public static class UnityProjectPaths
 
     public static bool IsUnityProject(string unityProjectRootPath) => File.Exists(GetProjectVersionPath(unityProjectRootPath));
 
-    /// <summary>Generated data stays in Library/, which Unity projects do not commit.</summary>
+    /// <summary>Returns the generated-data directory under Library/.</summary>
     public static string GetDataDirectory(string unityProjectRootPath) =>
         Path.Combine(unityProjectRootPath, "Library", "CodeGraphExtractor");
 

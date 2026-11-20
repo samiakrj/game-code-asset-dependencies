@@ -3,10 +3,7 @@ using GraphEngine.Asset;
 
 namespace GraphEngine.Tests.Unit.Asset;
 
-/// <summary>
-/// Tests for the read-only graph queries used by the viewer and the impact
-/// analysis: direct/transitive dependencies, dependents and impact sets.
-/// </summary>
+/// <summary>Checks direct dependencies, transitive dependencies, dependents, and impact sets used by the viewer.</summary>
 [TestClass]
 public class GraphQueryTests
 {

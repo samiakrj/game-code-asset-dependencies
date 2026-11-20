@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace AnalysisApi.Tests;
 
-/// <summary>Invalid requests fail with an explanation before Unity starts, because an Editor launch is slow.</summary>
+/// <summary>Checks that invalid requests fail with an explanation before Unity starts.</summary>
 [TestClass]
 public sealed class UnityRequestValidationTests
 {

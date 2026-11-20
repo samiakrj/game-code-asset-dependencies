@@ -14,7 +14,7 @@ using Object = UnityEngine.Object;
 
 namespace GameCodeAssetDependencies.Editor
 {
-    /// <summary>Reads saved assets without saving scenes, prefabs, or serialized changes.</summary>
+    /// <summary>Reads saved asset data for script and serialized-field references.</summary>
     public static class UnityCodeAssetReferenceExporter
     {
         public static void ExportReferenceData(string assetGraphPath)
@@ -315,10 +315,7 @@ namespace GameCodeAssetDependencies.Editor
             });
         }
 
-        /// <summary>
-        /// Walks a property path such as "slots.Array.data[2].prefab" to the C# field declaring the referenced value.
-        /// Returns null for unsupported shapes; isEngineProperty is true when the root property has no C# field.
-        /// </summary>
+        /// <summary>Finds the C# field for a property path such as "slots.Array.data[2].prefab". Returns the matched field or null. The isEngineProperty flag identifies root properties outside the C# field model.</summary>
         private static FieldInfo ResolveSerializedField(Object unityObject, string propertyPath, out bool isEngineProperty, out object fieldValue)
         {
             var pathSegments = propertyPath.Split('.');

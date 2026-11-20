@@ -1,1 +1,1 @@
-"""Unity Analysis Toolkit - Script modules for analyzing Unity project assets."""
+"""Contains the Unity project report modules."""

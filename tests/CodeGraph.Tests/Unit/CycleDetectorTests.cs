@@ -3,11 +3,7 @@ using GraphEngine.Code;
 
 namespace GraphEngine.Tests.Unit.Code;
 
-/// <summary>
-/// Tests for cycle detection, which guards against circular asset
-/// dependencies (for example a prefab that references a script that loads the
-/// prefab back).
-/// </summary>
+/// <summary>Checks cycle detection. A cycle is a dependency path that returns to its starting node.</summary>
 [TestClass]
 public class CycleDetectorTests
 {

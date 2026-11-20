@@ -1,49 +1,62 @@
 # Game Code Asset Dependencies
 
-Generate Unity asset dependencies, C# type/file dependencies, and the links
-between them. Analysis reads saved project data and source code without entering
-Play Mode. Known references resolve to assets; uncertain targets remain potential
-or produce diagnostics.
+Find dependencies in a Unity project. The tool reads saved assets and C# source code.
+It creates an asset graph, a code graph, and edges that connect code to assets.
+
+## Analyze a project
+
+Use Windows, the .NET 10 SDK, and the Unity Editor version required by your project.
+See [Getting started](docs/getting-started.md) for the full requirements.
+
+1. Save all changes in the Unity project.
+2. If the exporter package is absent, close Unity. The API installs the package on the first analysis request.
+3. From this repository, start the API:
+
+   ```sh
+   dotnet run --project src/AnalysisApi
+   ```
+
+4. In a second terminal, start the desktop application:
+
+   ```sh
+   dotnet run --project src/DependencyExplorer.Desktop
+   ```
+
+5. Select the Unity project folder.
+6. Click **Analyze**.
+7. Select a graph mode.
+8. Select a node to see its dependencies.
+
+The API also provides a request form at `http://127.0.0.1:5288/swagger`.
+See the [Analysis API guide](docs/guides/analysis-api.md) for direct HTTP requests.
+
+## How it works
+
+![Unity exports project data. The .NET extractor creates graphs. The API provides the graphs to the viewers.](docs/images/analysis-flow.svg)
+
+Unity exports saved project data. The library in `src/GraphExtraction` creates the code graph and code-to-asset edges.
+The graph engines load and query the results.
+See [Architecture](docs/architecture.md) for the component and folder descriptions.
 
 ## Documentation
 
-The [documentation](docs/index.md) explains setup, architecture, reference
-resolution, JSON outputs, the HTTP API, viewer, Python toolkit, and testing.
-DocFX generates a searchable HTML site and .NET API reference from these sources.
+Start with the [documentation overview](docs/index.md). It explains the graph terms and links to each guide.
 
-From the repository root:
+To view the documentation on your computer, run:
 
 ```sh
 dotnet tool restore
 dotnet docfx docfx.json --serve
 ```
 
-Open `http://localhost:8080`. To build without serving:
+Then open `http://localhost:8080`.
+To build the documentation files, run:
 
 ```sh
 dotnet docfx docfx.json --warningsAsErrors
 ```
 
-Generated HTML is in `docs/_site/`; it is not committed. CI also builds the site
-and uploads it as the `documentation` artifact. This does not publish a public site.
+DocFX writes the site to `docs/_site/`.
+CI creates a `documentation` artifact for download.
 
-## Analyze a project
-
-The new [Unity Dependency Explorer](docs/guides/dependency-explorer.md) provides
-an Avalonia desktop shell with focused Asset and Code graph exploration through
-NativeWebView. It reuses the existing API and graph engines; it never displays
-the full project graph by default.
-
-Install the matching Unity Editor and add the local package from
-`unity/com.gamedev.asset-dependency-visualizer` to the project. Then start the API:
-
-```sh
-dotnet run --project src/AnalysisApi
-```
-
-Open `http://127.0.0.1:5288/swagger`, or send
-`POST /api/unity/analysis` with `{ "projectPath": "C:/Games/MyGame" }`.
-The API generates the asset graph, code graph, and cross-graph edges together.
-See [getting started](docs/getting-started.md) for the CLI and viewer workflows.
-
-For contributions, see [CONTRIBUTING.md](CONTRIBUTING.md).
+For contribution instructions, read [CONTRIBUTING.md](CONTRIBUTING.md).

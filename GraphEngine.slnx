@@ -4,7 +4,7 @@
     <Project Path="src/DependencyExplorer.Desktop/DependencyExplorer.Desktop.csproj" />
     <Project Path="src/AnalysisApi/AnalysisApi.csproj" />
     <Project Path="src/CodeGraph.Cli/CodeGraph.Cli.csproj" />
-    <Project Path="src/CodeGraphExtractor/CodeGraphExtractor.csproj" />
+    <Project Path="src/GraphExtraction/CodeGraphExtractor.csproj" />
     <Project Path="src/GraphEngine/AssetGraphEngine/AssetGraphEngine.csproj" />
     <Project Path="src/GraphEngine/CodeGraphEngine/CodeGraphEngine.csproj" />
     <Project Path="src/GraphEngine/CodeAssetGraphEngine/CodeAssetGraphEngine.csproj" />

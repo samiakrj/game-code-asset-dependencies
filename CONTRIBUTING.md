@@ -1,9 +1,10 @@
 # Contributing
 
-Use a short-lived branch created from `main`. Keep the change focused and
-follow the style of the surrounding code.
+Keep each change focused. Use the patterns that already exist in the project.
 
 ## Start a branch
+
+Create a branch from current `main`:
 
 ```sh
 git switch main
@@ -11,32 +12,50 @@ git pull
 git switch -c short-description
 ```
 
-Use short, descriptive names. Prefixes such as `fix/` are optional when useful.
+Use a short, clear branch name. Use a prefix such as `fix/` only when it helps describe the work.
 
-## Before opening a Pull Request
+## Check the change
 
-- Add or update tests where relevant.
-- Run the build and test commands in [root build and test guide](docs/getting-started.md#build-and-test).
-- For Unity package changes, also run the relevant [Unity fixtures](docs/guides/testing.md).
-  Normal CI does not compile the Unity package. Record the tested revision,
-  Editor/package versions, results, and any skipped checks in the PR.
-- Explain the resulting behavior and validation. Keep unrelated changes out of
-  the PR and separate large features into coherent commits reviewers can follow.
-- Do not commit generated files, local scan or report output, credentials,
-  personal IDE settings, or machine-specific configuration.
+1. Add or update tests for changed behavior.
+2. Run the commands in the [build and test guide](docs/getting-started.md#build-and-test).
+3. For Unity package changes, run the applicable [Unity fixtures](docs/guides/testing.md).
+4. Record the tested commit, Editor version, package versions, results, and skipped checks in the PR.
+5. Update the applicable guides and public API comments.
+
+CI runs the solution build, .NET tests, Python tests, and DocFX.
+Run the Unity fixtures for Unity package changes.
+
+Commit source files, tests, and documentation for the change.
+Use separate PRs for separate tasks.
+
+## Write documentation
+
+Use [ASD-STE100 Issue 9](https://asd-ste100.org/assets/files/ASD-STE100_ISSUE9.pdf) as a practical writing guide.
+
+- Use short sentences. Aim for 20 words in instructions and 25 words in descriptions.
+- Give one action in each procedure step. Start the step with a command verb.
+- Use active voice and common words.
+- Use one technical term for each concept. Explain the term before you use it in detail.
+- Keep API names, commands, paths, JSON fields, and UI labels exact.
+- Use a diagram or a current screenshot when it explains the task more clearly than prose.
+
+Keep guides in `docs/`. DocFX creates the API reference from XML comments in the source files.
+DocFX generates `docs/api/` and `docs/_site/` during the documentation build.
+
+Before you push documentation changes, run:
+
+```sh
+dotnet tool restore
+dotnet docfx docfx.json --warningsAsErrors
+```
 
 ## Open a Pull Request
 
-Before pushing documentation changes, run `dotnet tool restore` and
-`dotnet docfx docfx.json --warningsAsErrors`. Keep guides in `docs/` and update XML
-comments when public .NET behavior changes. Do not commit generated `docs/api/`
-or `docs/_site/` files.
-
-Push the branch to your fork or project branch:
+Push the branch to your fork or the project repository:
 
 ```sh
 git push -u origin short-description
 ```
 
-Open a GitHub Pull Request targeting `main` and get a review before
-merging.
+Open a PR against `main`. Describe the resulting behavior and the checks that you completed.
+Get a review before you merge the PR.

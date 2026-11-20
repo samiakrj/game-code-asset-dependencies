@@ -1,6 +1,6 @@
 namespace AnalysisApi.Shared;
 
-/// <summary>A request the API rejects with a specific HTTP status and an explanation a GUI can show.</summary>
+/// <summary>Identifies a rejected request, its HTTP status, and the explanation for the client.</summary>
 public sealed class ApiProblemException(int statusCode, string title, string detail) : Exception(detail)
 {
     public int StatusCode { get; } = statusCode;

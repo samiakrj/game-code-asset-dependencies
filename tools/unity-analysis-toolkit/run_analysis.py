@@ -1,18 +1,13 @@
 #!/usr/bin/env python3
-"""
-Unity Analysis Toolkit - Main Entry Point
+"""Create Markdown and JSON reports for a Unity project.
 
-Runs all analysis scripts against a Unity project and outputs structured
-markdown reports to the output/ directory.
-
-Usage:
+Run:
     python run_analysis.py <path-to-unity-project>
-    python run_analysis.py .                          # current directory
+    python run_analysis.py .
     python run_analysis.py ../my-game --output ./reports
 
-If no project path is given, the script looks for an Assets/ folder in the
-current working directory.
-"""
+The default project path is the current directory.
+The default report directory is output/ beside this script."""
 
 import argparse
 import os
@@ -29,7 +24,7 @@ from scripts.code_references import run_analysis as run_code_analysis
 
 
 def find_unity_project(path):
-    """Validate that the given path contains an Assets/ folder."""
+    """Return the absolute project path when it contains an Assets/ folder."""
     path = os.path.abspath(path)
     assets = os.path.join(path, "Assets")
     if os.path.isdir(assets):
@@ -65,7 +60,7 @@ Examples:
         nargs="*",
         choices=["assets", "guid", "code"],
         default=[],
-        help="Skip specific analyses (e.g., --skip guid)",
+        help="Reports to skip (for example, --skip guid)",
     )
 
     args = parser.parse_args()
