@@ -5,7 +5,7 @@ using CodeGraphExtractor;
 
 namespace AnalysisApi.Unity;
 
-/// <summary>Runs Unity and Roslyn extraction, then publishes the completed graph files with their project.</summary>
+/// <summary>Installs a missing Unity exporter, runs Unity and Roslyn extraction, and publishes the completed graphs.</summary>
 public sealed class UnityProjectAnalyzer(
     UnityEditorLocator editorLocator, IUnityEditorRunner unityEditorRunner, ProjectAnalysisLocks analysisLocks,
     ILogger<UnityProjectAnalyzer> logger)
@@ -51,7 +51,8 @@ public sealed class UnityProjectAnalyzer(
     private async Task<ExtractionResult> ExtractProjectAsync(UnityProjectRequest request, UnityBatchExports exports,
         CancellationToken cancellationToken)
     {
-        var (project, editorPath) = PrepareExtraction(request);
+        var project = OpenProject(request.ProjectPath);
+        var editorPath = ResolveEditorPath(project, request.UnityEditorPath);
         using var projectLock = AcquireProjectLock(project);
         if (unityEditorRunner.ReadEditorStatus(project.RootPath).IsPlaying)
             throw new ApiProblemException(409, "The Editor is playing.", "Stop Play Mode before starting analysis.");
@@ -64,6 +65,7 @@ public sealed class UnityProjectAnalyzer(
             throw new ApiProblemException(StatusCodes.Status409Conflict, "The asset graph has not been generated.",
                 "Run POST /api/unity/asset-graph or POST /api/unity/analysis before generating edges.");
         var stopwatch = Stopwatch.StartNew();
+        EnsureExporterPackageInstalled(project.RootPath, cancellationToken);
         await unityEditorRunner.RunBatchExportAsync(project.RootPath, editorPath, exports,
             exportsAssets || exportsEdges ? assetGraphPath : null, cancellationToken);
         AssetGraphSummary? assetGraphSummary = exportsAssets ? SummarizeAssetGraph(assetGraphPath) : null;
@@ -91,13 +93,40 @@ public sealed class UnityProjectAnalyzer(
         return (codeGraphSummary, new CodeAssetEdgesSummary(edgePath, edgeDocument.Edges.Count, edgeDocument.Diagnostics.Count));
     }
 
-    private (UnityProject Project, string EditorPath) PrepareExtraction(UnityProjectRequest request)
+    private void EnsureExporterPackageInstalled(string projectPath, CancellationToken cancellationToken)
     {
-        var project = OpenProject(request.ProjectPath);
-        if (!IsExporterPackageInstalled(project.RootPath))
-            throw new ApiProblemException(StatusCodes.Status400BadRequest, "The exporter package is not installed.",
-                $"Add the {ExporterPackageName} package from this repository's unity/ folder to the project with Unity Package Manager.");
-        return (project, ResolveEditorPath(project, request.UnityEditorPath));
+        if (IsExporterPackageInstalled(projectPath)) return;
+        cancellationToken.ThrowIfCancellationRequested();
+        try { UnityEditorCommandClient.ThrowIfProjectIsOpen(projectPath); }
+        catch (ApiProblemException exception) when (exception.StatusCode == StatusCodes.Status409Conflict)
+        {
+            throw new ApiProblemException(409, "Close Unity for initial exporter setup.",
+                "Close this project's Editor and retry. The API will install its exporter automatically before launching Unity.");
+        }
+        var sourcePath = Path.Combine(AppContext.BaseDirectory, "UnityExporter");
+        if (!File.Exists(Path.Combine(sourcePath, "package.json")))
+            throw new ApiProblemException(500, "The bundled Unity exporter is missing.",
+                "Rebuild or republish the Analysis API with its UnityExporter folder.");
+        var packagePath = Path.Combine(projectPath, "Packages", ExporterPackageName);
+        var stagingPath = Path.Combine(UnityProjectPaths.GetDataDirectory(projectPath), "exporter-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            foreach (var sourceFile in Directory.EnumerateFiles(sourcePath, "*", SearchOption.AllDirectories))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var destinationFile = Path.Combine(stagingPath, Path.GetRelativePath(sourcePath, sourceFile));
+                Directory.CreateDirectory(Path.GetDirectoryName(destinationFile)!);
+                File.Copy(sourceFile, destinationFile);
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            Directory.CreateDirectory(Path.GetDirectoryName(packagePath)!);
+            Directory.Move(stagingPath, packagePath);
+            logger.LogInformation("Installed the Unity exporter in {PackagePath}.", packagePath);
+        }
+        finally
+        {
+            if (Directory.Exists(stagingPath)) Directory.Delete(stagingPath, recursive: true);
+        }
     }
 
     private static UnityProject OpenProject(string projectPath)

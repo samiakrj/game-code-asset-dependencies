@@ -49,7 +49,7 @@ For code extraction and the optional third edge file, follow the
 
 ## Analyze through the API
 
-With the package installed in the Unity project, start the Analysis API:
+Start the Analysis API:
 
 ```sh
 dotnet run --project src/AnalysisApi
@@ -57,8 +57,10 @@ dotnet run --project src/AnalysisApi
 
 Open `http://127.0.0.1:5288/swagger` to browse and test the endpoints, or
 `POST {"projectPath": "..."}` to `http://127.0.0.1:5288/api/unity/analysis`.
-The API reuses an open Editor or launches Unity in the background. Graphs are
-stored in `Library/CodeGraphExtractor/` and returned by `GET` endpoints. See the
+For a project without the exporter, close Unity once and let the first extraction
+request install the bundled package automatically. Existing installations are
+preserved. The API reuses a connected Editor or launches Unity in the background.
+Graphs are stored in `Library/CodeGraphExtractor/` and returned by `GET` endpoints. See the
 [Analysis API guide](guides/analysis-api.md) for requests and downloads.
 
 ## View a graph

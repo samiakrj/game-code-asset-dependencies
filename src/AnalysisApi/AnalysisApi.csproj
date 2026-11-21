@@ -12,4 +12,9 @@
   <ItemGroup>
     <ProjectReference Include="../CodeGraphExtractor/CodeGraphExtractor.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="../../unity/com.gamedev.asset-dependency-visualizer/**/*"
+             Link="UnityExporter/%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
