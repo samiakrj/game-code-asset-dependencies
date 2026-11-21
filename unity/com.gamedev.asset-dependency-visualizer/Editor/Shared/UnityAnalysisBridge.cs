@@ -10,7 +10,7 @@ using Debug = UnityEngine.Debug;
 
 namespace GameCodeAssetDependencies.Editor
 {
-    /// <summary>Fixed exports processed on the Editor thread and preserved across compilation reloads.</summary>
+    /// <summary>Processes exports on the Editor thread. Preserves command ownership through compilation reloads.</summary>
     [InitializeOnLoad]
     public static class UnityAnalysisBridge
     {
@@ -58,29 +58,58 @@ namespace GameCodeAssetDependencies.Editor
                 activePath = Path.ChangeExtension(requestPath, ".active");
                 File.Move(requestPath, activePath);
                 SessionState.SetString(StatePrefix + "Command", activePath);
-                commandReadyAt = EditorApplication.timeSinceStartup + 1;
-                var action = JsonUtility.FromJson<Command>(File.ReadAllText(activePath))?.action;
-                if (action == "export") AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+                SessionState.EraseString(StatePrefix + "Accepted");
+                try
+                {
+                    var command = JsonUtility.FromJson<Command>(File.ReadAllText(activePath));
+                    ValidateQueuedCommand(command, activePath);
+                    SessionState.SetString(StatePrefix + "Accepted", activePath);
+                    commandReadyAt = EditorApplication.timeSinceStartup + 1;
+                    AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+                }
+                catch (Exception exception)
+                {
+                    SessionState.EraseString(StatePrefix + "Accepted");
+                    CompleteCommand(activePath, new Response { statusCode = exception is CommandException error ? error.StatusCode : 422,
+                        error = exception.Message });
+                }
                 return;
             }
             if (EditorApplication.timeSinceStartup < commandReadyAt) return;
-            var responsePath = activePath.Substring(0, activePath.Length - ".request.active".Length) + ".response.json";
             var response = new Response();
-            try { ExportProject(JsonUtility.FromJson<Command>(File.ReadAllText(activePath))); }
+            try
+            {
+                if (SessionState.GetString(StatePrefix + "Accepted", "") != activePath)
+                    throw new CommandException(409, "The Editor command was not accepted in this session.");
+                ExportProject(JsonUtility.FromJson<Command>(File.ReadAllText(activePath)));
+            }
             catch (CommandException exception) { response.statusCode = exception.StatusCode; response.error = exception.Message; }
             catch (Exception exception) { response.statusCode = 422; response.error = exception.Message; Debug.LogException(exception); }
+            CompleteCommand(activePath, response);
+        }
+
+        private static void CompleteCommand(string activePath, Response response)
+        {
+            var responsePath = activePath.Substring(0, activePath.Length - ".request.active".Length) + ".response.json";
             response.status = CreateStatus();
             WriteJsonAtomically(responsePath, response);
             File.Delete(activePath);
             SessionState.EraseString(StatePrefix + "Command");
+            SessionState.EraseString(StatePrefix + "Accepted");
             PublishStatus(true);
+        }
+
+        private static void ValidateQueuedCommand(Command command, string activePath)
+        {
+            if (command == null || command.sessionId != SessionState.GetString(StatePrefix + "Session", "")
+                || command.expiresAtUnixMilliseconds <= Now()) throw new CommandException(409, "The Editor command expired or belongs to an earlier Editor session.");
+            if (Path.GetFileName(activePath) != command.requestId + ".request.active")
+                throw new CommandException(400, "The Editor command ID does not match its envelope.");
+            if (command.action != "export") throw new CommandException(400, "Unknown Unity analysis command.");
         }
 
         private static void ExportProject(Command command)
         {
-            if (command == null || command.sessionId != SessionState.GetString(StatePrefix + "Session", "")
-                || command.expiresAtUnixMilliseconds < Now()) throw new CommandException(409, "The Editor command expired or belongs to an earlier Editor session.");
-            if (command.action != "export") throw new CommandException(400, "Unknown Unity analysis command.");
             EnsureSavedEditMode();
             if (command.exports < 1 || command.exports > 7) throw new CommandException(400, "Choose valid exports.");
             var scanPath = (command.exports & 5) != 0 ? ValidateOutputPath(command.assetGraphPath) : null;

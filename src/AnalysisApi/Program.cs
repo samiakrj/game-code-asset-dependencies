@@ -7,8 +7,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi(options => options.AddDocumentTransformer((document, _, _) =>
 {
     document.Info.Title = "Game Code Asset Dependencies Analysis API";
-    document.Info.Description = "Runs the asset-graph, code-graph, and code-to-asset edge extractors for local game projects. "
-        + "Each engine has its own route group, such as /api/unity.";
+    document.Info.Description = "Creates asset graphs, code graphs, and code-to-asset edges for local Unity projects. "
+        + "Unity operations use the /api/unity routes.";
     return Task.CompletedTask;
 }));
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
@@ -71,5 +71,5 @@ app.MapGet("/api/health", () => new HealthStatus("ok"))
 app.MapUnityEndpoints();
 app.Run();
 
-/// <summary>Entry point; public so integration tests can host the API in memory.</summary>
+/// <summary>Provides the public entry point for in-memory API tests.</summary>
 public partial class Program;

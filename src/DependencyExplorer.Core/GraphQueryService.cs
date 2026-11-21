@@ -52,7 +52,7 @@ public static class GraphQueryService
         string.Join("; ", node.Declarations.Select(d => $"{d.FilePath}:{d.Line}")), node.Kind, node.QualifiedName);
 }
 
-/// <summary>Projects engine results into a bounded view. All traversal belongs to IGraph.</summary>
+/// <summary>Converts engine results to a limited graph view. Uses IGraph for dependency traversal.</summary>
 public sealed class EngineGraphAdapter<TNode> : IGraphQueryService where TNode : IGraphNode
 {
     public const int NodeLimit = 60;

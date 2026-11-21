@@ -1,14 +1,16 @@
 # .NET API reference
 
-The navigation lists generated documentation for the extractor, graph engines,
-shared graph operations, and Analysis API types. Signatures and available XML
-comments come from the corresponding source projects during each DocFX build.
+DocFX creates the API reference from the source projects and their XML comments.
+The navigation lists public types and methods for extraction, graph queries, and the Analysis API.
 
-For the execution flow and design, read [Architecture](architecture.md).
-For HTTP requests and response behavior, read the [Analysis API guide](guides/analysis-api.md).
-The running API's `/swagger` page provides interactive HTTP documentation.
+| Information | Guide |
+| --- | --- |
+| Component responsibilities and data flow | [Architecture](architecture.md) |
+| HTTP requests and errors | [Analysis API](guides/analysis-api.md) |
+| .NET extraction examples | [Code extraction](guides/code-extraction.md#net-api) |
+| Code-to-asset matching | [Asset linking](guides/asset-linking.md) |
 
-Unity Editor code and the Python toolkit have their own guides because they run
-outside these .NET projects. Internal implementation details are explained in
-the architecture and asset-linking guides rather than duplicated as hand-maintained
-member lists.
+The running API also provides request forms at `/swagger`.
+
+The Unity Editor package and the Python toolkit have their own guides.
+The architecture and linking guides explain internal behavior.

@@ -1,33 +1,22 @@
 #!/usr/bin/env python3
-"""
-Unity Code Reference Analysis Module
+"""Find asset-reference patterns in C# source files.
 
-Scans C# scripts for asset reference patterns to understand how code
-connects to assets at runtime. Detects:
+The report covers these groups:
+- Saved asset fields with SerializeField or public access.
+- Resources, SceneManager, Addressables, and AssetBundle load calls.
+- Instantiate calls from MonoBehaviour and ECS code.
+- EditorBuildSettings scenes and AssetDatabase.LoadAssetAtPath calls.
+- Audio, animation, material, shader, and component-access patterns.
+- Direct asset paths and scripts or assets with the most connections.
 
-- [SerializeField] and public asset fields (Inspector bindings)
-- Resources.Load / Resources.LoadAll calls (with path extraction)
-- Instantiate calls (MonoBehaviour and ECS, separated)
-- SceneManager.LoadScene / LoadSceneAsync calls
-- EditorBuildSettings scene list
-- AssetDatabase.LoadAssetAtPath (Editor-only references)
-- Addressables.LoadAssetAsync / AssetBundle references
-- Audio references (.clip=, PlayOneShot, AudioClip fields)
-- Animation references (Animator.Play/SetTrigger, AnimationClip fields)
-- Material/Shader manipulation (.material=, .SetTexture, Material fields)
-- Component lookup (GetComponent, FindObjectOfType)
-- Direct asset path strings resolved against actual project files
-- Boundary node analysis (scripts/assets with most connections)
+The module writes Markdown and JSON from text-pattern matches.
 
-Outputs both markdown and JSON.
-
-Usage as standalone:
+Run:
     python code_references.py <path-to-unity-project> [output-dir]
 
-Usage as module:
+Import:
     from scripts.code_references import run_analysis
-    report = run_analysis("/path/to/unity/project")
-"""
+    report = run_analysis("/path/to/unity/project")"""
 
 import json
 import os
@@ -77,7 +66,7 @@ ADDRESSABLES_RE = re.compile(r"\bAddressables\s*\.\s*(LoadAssetAsync|Instantiate
 ASSETBUNDLE_RE = re.compile(r"\bAssetBundle\s*\.\s*(Load(?:FromFile|FromMemory|FromStream))\b")
 ASSETDB_RE = re.compile(r"\bAssetDatabase\s*\.\s*LoadAssetAtPath\s*<\s*(\w+)\s*>\s*\(")
 STRING_LITERAL_RE = re.compile(r'"((?:\\.|[^"\\])*)"')
-EDITOR_BUILD_SCENE_RE = re.compile(r"path:\s*(Assets/[^\n\r]+?\.unity)\s*$")
+EDITOR_BUILD_SCENE_RE = re.compile(r"^[ \t]*path:[ \t]*(Assets/[^\n\r]+?\.unity)[ \t]*\r?$", re.MULTILINE)
 FIELD_RE = re.compile(
     r"^\s*(public|private|protected|internal)\s+"
     r"(?:static\s+|readonly\s+|const\s+|virtual\s+|override\s+|new\s+|sealed\s+|volatile\s+)*"
@@ -87,7 +76,7 @@ FIELD_RE = re.compile(
 
 
 def _deterministic_walk(root, skip_dirs=None):
-    """Walk directory tree in sorted order for reproducible output."""
+    """Read folders and files in sorted order for repeatable output."""
     skip = set(skip_dirs or [])
     for current_root, dirs, files in os.walk(root):
         dirs[:] = sorted(d for d in dirs if d not in skip)
@@ -114,12 +103,15 @@ def _type_tokens(type_name):
 
 
 def _build_asset_lookup(assets_path, project_path):
-    """Build lookup tables mapping normalized paths to actual asset files."""
+    """Map normalized asset paths to project files."""
     path_lookup = defaultdict(set)
     resources_lookup = defaultdict(set)
     scene_lookup = defaultdict(set)
+    resources_found = False
 
     for root, _dirs, files in _deterministic_walk(assets_path):
+        if "resources" in os.path.relpath(root, assets_path).replace("\\", "/").lower().split("/"):
+            resources_found = True
         for filename in files:
             ext = os.path.splitext(filename)[1].lower()
             if ext in (".meta", ".cs"):
@@ -149,11 +141,14 @@ def _build_asset_lookup(assets_path, project_path):
                 scene_name = os.path.splitext(os.path.basename(filename))[0].lower()
                 scene_lookup[scene_name].add(rel)
 
-    return path_lookup, resources_lookup, scene_lookup
+    resource_assets = set().union(*resources_lookup.values()) if resources_lookup else set()
+    resources = {"status": "Used" if resources_found else "Not used",
+                 "details": f"{len(resource_assets)} assets" if resources_found else "Directory not present"}
+    return path_lookup, resources_lookup, scene_lookup, resources
 
 
 def _parse_editor_build_settings(project_path):
-    """Parse EditorBuildSettings.asset for scene list."""
+    """Read saved scene paths in configuration order, including disabled scenes."""
     path = os.path.join(project_path, "ProjectSettings", "EditorBuildSettings.asset")
     scenes = []
     if not os.path.isfile(path):
@@ -161,21 +156,15 @@ def _parse_editor_build_settings(project_path):
     content = _read_file(path)
     for m in EDITOR_BUILD_SCENE_RE.finditer(content):
         scenes.append(m.group(1).replace("\\", "/"))
-    return sorted(set(scenes))
+    return list(dict.fromkeys(scenes))
 
 
-def detect_loading_systems(assets_path, project_path):
-    """Detect which asset loading systems the project uses."""
+def detect_loading_systems(assets_path, project_path, resources=None):
+    """Find the asset-loading systems used by the project."""
     systems = {}
 
     # Resources/
-    resources_path = os.path.join(assets_path, "Resources")
-    if os.path.isdir(resources_path):
-        count = sum(1 for _, _, files in os.walk(resources_path)
-                    for f in files if not f.endswith(".meta"))
-        systems["Resources/"] = {"status": "Used", "details": f"{count} assets"}
-    else:
-        systems["Resources/"] = {"status": "Not used", "details": "Directory not present"}
+    systems["Resources/"] = resources if resources is not None else _build_asset_lookup(assets_path, project_path)[3]
 
     # StreamingAssets/
     streaming_path = os.path.join(assets_path, "StreamingAssets")
@@ -216,12 +205,9 @@ def detect_loading_systems(assets_path, project_path):
 
 
 def analyze_scripts(project_path):
-    """Scan all C# scripts and collect reference data.
-
-    Returns a dict with all analysis results.
-    """
+    """Scan C# scripts and return the reference data in a dictionary."""
     assets_path = os.path.join(project_path, "Assets")
-    path_lookup, resources_lookup, scene_lookup = _build_asset_lookup(assets_path, project_path)
+    path_lookup, resources_lookup, scene_lookup, resources = _build_asset_lookup(assets_path, project_path)
 
     build_scenes = _parse_editor_build_settings(project_path)
     for scene_path in build_scenes:
@@ -390,8 +376,6 @@ def analyze_scripts(project_path):
 
                 # --- Field declarations ---
                 has_serialize_attr = "[SerializeField]" in line
-                parsed = FIELD_RE.match(line.lstrip().lstrip("[SerializeField] ") if has_serialize_attr else line)
-                # Try proper field parsing
                 stripped = line
                 if has_serialize_attr:
                     idx = line.find("]")
@@ -439,6 +423,7 @@ def analyze_scripts(project_path):
         asset_degrees[asset] += 1
 
     return {
+        "loading_systems": detect_loading_systems(assets_path, project_path, resources),
         "total_scripts": total_scripts,
         "scripts_with_refs": len(scripts_with_refs),
         "serialize_fields": serialize_fields,
@@ -457,28 +442,28 @@ def analyze_scripts(project_path):
         "code_asset_edges": sorted((s, a) for s, a in code_asset_edges),
         "boundary_scripts": [
             {"script": s, "connections": c}
-            for s, c in script_degrees.most_common(10)
+            for s, c in sorted(script_degrees.items(), key=lambda item: (-item[1], item[0]))[:10]
         ],
         "boundary_assets": [
             {"asset": a, "connections": c}
-            for a, c in asset_degrees.most_common(10)
+            for a, c in sorted(asset_degrees.items(), key=lambda item: (-item[1], item[0]))[:10]
         ],
     }
 
 
 def generate_report(project_path):
-    """Generate markdown report and structured data.
+    """Create the Markdown code-reference report and its data.
 
     Returns:
-        Tuple of (markdown_string, data_dict), or (None, None) if Assets/ not found.
-    """
+        A pair of Markdown text and report data.
+        Returns (None, None) when Assets/ is absent."""
     assets_path = os.path.join(project_path, "Assets")
     if not os.path.isdir(assets_path):
         return None, None
 
     project_name = os.path.basename(os.path.abspath(project_path))
-    loading_systems = detect_loading_systems(assets_path, project_path)
     analysis = analyze_scripts(project_path)
+    loading_systems = analysis["loading_systems"]
 
     all_inspector = analysis["serialize_fields"] + analysis["public_fields"]
 
@@ -608,9 +593,9 @@ def generate_report(project_path):
                 lines.append(f"| {script} | {ref['method']} | `{ref['scene_name']}` |")
 
         if analysis["build_scenes"]:
-            lines.append("\n### EditorBuildSettings Scenes\n")
-            for i, scene in enumerate(analysis["build_scenes"]):
-                lines.append(f"{i}. `{scene}`")
+            lines.append("\n### EditorBuildSettings Scenes (including disabled entries)\n")
+            for scene in analysis["build_scenes"]:
+                lines.append(f"- `{scene}`")
 
     # --- Instantiate ---
     all_instantiates = (
@@ -743,15 +728,14 @@ def generate_report(project_path):
 
 
 def run_analysis(project_path, output_dir=None):
-    """Run code reference analysis and optionally write to files.
+    """Create the code-reference report and write files when output_dir is set.
 
     Args:
-        project_path: Path to the Unity project root.
-        output_dir: If provided, write reports to this directory.
+        project_path: Unity project root.
+        output_dir: Folder for the Markdown and JSON files.
 
     Returns:
-        The report string.
-    """
+        The report text, or an error message when Assets/ is absent."""
     report, data = generate_report(project_path)
     if report is None:
         msg = f"Error: Assets directory not found at {os.path.join(project_path, 'Assets')}"
@@ -785,3 +769,4 @@ if __name__ == "__main__":
     project = sys.argv[1]
     output = sys.argv[2] if len(sys.argv) > 2 else None
     run_analysis(project, output)
+    sys.exit(0 if os.path.isdir(os.path.join(project, "Assets")) else 1)

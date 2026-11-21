@@ -29,6 +29,7 @@ public static class CodeAssetLinkFixtureSetup
         VerifyDirtySceneRemainsUnsaved(assetGraphPath);
         UnityCodeAssetReferenceExporter.ExportReferenceData(assetGraphPath);
         UnityCompilationManifestExporter.ExportCompilationManifest();
+        VerifyScanWindowState();
         Debug.Log("CODE_ASSET_EDGE_FIXTURE_PASSED: " + assetGraphPath);
     }
 
@@ -61,6 +62,11 @@ public static class CodeAssetLinkFixtureSetup
             var config = ScriptableObject.CreateInstance<CodeAssetLinkConfig>();
             config.spawnPrefab = bulletPrefab;
             AssetDatabase.CreateAsset(config, FixtureDataPath + "/Config.asset");
+            var sameFileTexture = new Texture2D(1, 1) { name = "SameFileTexture" };
+            AssetDatabase.AddObjectToAsset(sameFileTexture, config);
+            config.sameFileTexture = sameFileTexture;
+            config.self = config;
+            EditorUtility.SetDirty(config);
             AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<GUISkin>(), FixtureDataPath + "/BuiltinSkin.guiskin");
             var playerPrefab = PrefabUtility.SaveAsPrefabAsset(playerObject, FixtureDataPath + "/Player.prefab");
             CreateNestedPrefab(playerPrefab);
@@ -154,6 +160,44 @@ public static class CodeAssetLinkFixtureSetup
             EditorSceneManager.CloseScene(fixtureScene, true);
             if (activeScene.IsValid() && activeScene.isLoaded) SceneManager.SetActiveScene(activeScene);
         }
+    }
+
+    private static void VerifyScanWindowState()
+    {
+        var window = ScriptableObject.CreateInstance<ScanDependenciesMenu>();
+        var directory = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Library/CodeGraphExtractor/scan-window-check");
+        Directory.CreateDirectory(directory);
+        var output = Path.Combine(directory, "scan_output.json");
+        File.WriteAllText(output, "previous scan");
+        var fields = typeof(ScanDependenciesMenu).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        void Set(string name, object value) => fields.Single(field => field.Name == name).SetValue(window, value);
+        void RejectSave()
+        {
+            var previous = File.ReadAllText(output);
+            try { window.SaveScan(); throw new Exception("An incomplete scan was saved."); }
+            catch (InvalidOperationException) { }
+            if (File.ReadAllText(output) != previous) throw new Exception("Rejected save changed the previous scan.");
+        }
+        try
+        {
+            Set("_savePath", directory);
+            window.CountAssets();
+            RejectSave();
+            Set("_filteredGuids", Array.Empty<string>());
+            window.ScanAssets();
+            window.SaveScan();
+            if (JsonUtility.FromJson<AssetInfoList>(File.ReadAllText(output)).items.Length != 0)
+                throw new Exception("An empty completed scan was not saved.");
+            window.CountAssets();
+            RejectSave();
+            window.ScanAssets();
+            window.SaveScan();
+            Set("_filteredGuids", null);
+            try { window.ScanAssets(); throw new Exception("Invalid scan input was accepted."); }
+            catch (InvalidOperationException) { }
+            RejectSave();
+        }
+        finally { Object.DestroyImmediate(window); }
     }
 
     private static string SerializeSceneSetup() => string.Join("|", EditorSceneManager.GetSceneManagerSetup()

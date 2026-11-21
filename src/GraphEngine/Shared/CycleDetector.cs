@@ -1,60 +1,30 @@
 namespace GraphEngine;
 
-public class CycleDetector<TNode> where TNode : IGraphNode
+public class CycleDetector<TNode>(IGraph<TNode> graph) where TNode : IGraphNode
 {
-    private readonly IGraph<TNode> _graph;
-    private readonly HashSet<TNode> _visited = []; //Nodes already explored
-    private readonly HashSet<TNode> _visiting = []; //Nodes currently exploring
-
-    public CycleDetector(IGraph<TNode> graph)
-    {
-        _graph = graph;
-    }
-
-    //Checks if there are any cycles. Returns false if no cylce is found.
     public bool DetectCycles()
     {
-        _visited.Clear();
-        _visiting.Clear();
-
-        foreach (var node in _graph.GetNodes())
+        var visited = new HashSet<TNode>();
+        var visiting = new HashSet<TNode>();
+        var pending = new Stack<(TNode Node, bool Exit)>();
+        foreach (var root in graph.GetNodes())
         {
-            if (!_visited.Contains(node))
-            {   
-                //DFS Recursive search 
-                if (DetectCyclesHelper(node))
+            pending.Push((root, false));
+            while (pending.TryPop(out var step))
+            {
+                if (step.Exit)
                 {
-                    return true;
+                    visiting.Remove(step.Node);
+                    visited.Add(step.Node);
+                    continue;
                 }
+                if (visited.Contains(step.Node)) continue;
+                if (!visiting.Add(step.Node)) return true;
+                pending.Push((step.Node, true));
+                foreach (var dependency in step.Node.Dependencies)
+                    pending.Push((graph.GetNode(dependency), false));
             }
         }
         return false;
     }
-
-    //DFS recursive search. Returns false if no cycle is detected.
-    //If visiting detects a node that is already in the path it is following it will give cycle.
-    private bool DetectCyclesHelper(TNode  node)
-    {
-        _visiting.Add(node);
-        foreach (var dep in node.Dependencies)
-        {
-            var depNode = _graph.GetNode(dep);
-            if (_visiting.Contains(depNode))
-            {
-                Console.WriteLine($"Cycle detected: {node.Id} -> {depNode.Id}"); //COME BACK give error at frontend
-                return true;
-            }
-            if (!_visited.Contains(depNode))
-            {
-                if (DetectCyclesHelper(depNode))
-                {
-                    return true;
-                }
-            }
-        }
-        _visiting.Remove(node);
-        _visited.Add(node);
-        return false;
-    }
-
 }

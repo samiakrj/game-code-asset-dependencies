@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace AnalysisApi.Tests;
 
-/// <summary>Opt-in real Editor tests; use the disposable fixture described in the integration guide.</summary>
+/// <summary>Checks a real Unity Editor with the disposable fixture from the integration guide.</summary>
 [TestClass]
 [DoNotParallelize]
 public sealed class UnityEditorIntegrationTests
@@ -30,7 +30,7 @@ public sealed class UnityEditorIntegrationTests
         var response = await client.PostAsJsonAsync("/api/unity/analysis", new UnityProjectRequest(project.ProjectPath, editorPath));
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
         var result = (await response.Content.ReadFromJsonAsync<AnalysisApi.Shared.ExtractionResult>())!;
-        Assert.IsTrue(File.Exists(Path.Combine(project.ProjectPath, "Packages", UnityProjectAnalyzer.ExporterPackageName, "Editor", "UnityBatchExporter.cs")));
+        Assert.IsTrue(File.Exists(Path.Combine(project.ProjectPath, "Packages", UnityProjectAnalyzer.ExporterPackageName, "Editor", "Shared", "UnityBatchExporter.cs")));
         CollectionAssert.AreEqual(manifest, await File.ReadAllBytesAsync(manifestPath));
         foreach (var source in sources) CollectionAssert.AreEqual(source.Value, await File.ReadAllBytesAsync(source.Key));
         var code = JsonSerializer.Deserialize<CodeGraph>(await File.ReadAllTextAsync(result.CodeGraph!.FilePath),

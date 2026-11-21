@@ -3,10 +3,7 @@ using GraphEngine.Code;
 
 namespace GraphEngine.Tests.Unit.Code;
 
-/// <summary>
-/// Tests for the read-only graph queries used by the viewer and the impact
-/// analysis: direct/transitive dependencies, dependents and impact sets.
-/// </summary>
+/// <summary>Checks direct dependencies, transitive dependencies, dependents, and impact sets used by the viewer.</summary>
 [TestClass]
 public class GraphQueryTests
 {
@@ -18,10 +15,7 @@ public class GraphQueryTests
     {
         var graph = TestGraphs.BuildQueryGraph();
 
-        var ids = graph.GetDependencies("a").Select(n => n.Id).ToHashSet();
-
-        Assert.HasCount(2, ids);
-        Assert.IsTrue(ids.SetEquals(["b", "c"]));
+        CollectionAssert.AreEqual(new[] { "b", "c" }, graph.GetDependencies("a").Select(n => n.Id).ToArray());
     }
 
     [TestMethod]
@@ -37,9 +31,7 @@ public class GraphQueryTests
     {
         var graph = TestGraphs.BuildQueryGraph();
 
-        var ids = graph.GetDependents("c").Select(n => n.Id).ToHashSet();
-
-        Assert.IsTrue(ids.SetEquals(["a", "b"]));
+        CollectionAssert.AreEqual(new[] { "b", "a" }, graph.GetDependents("c").Select(n => n.Id).ToArray());
     }
 
     [TestMethod]

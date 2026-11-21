@@ -3,13 +3,34 @@ using CodeEngine = GraphEngine.Code.CodeGraphEngine;
 
 namespace GraphEngine.Tests.Unit.Code;
 
-/// <summary>
-/// Tests for <c>GraphEngine.Build</c>: turning a Unity asset scan
-/// (<c>{ "items": [ ... ] }</c>) into a validated in-memory graph.
-/// </summary>
+/// <summary>Checks code-graph loading, validation, and preservation of the previous graph.</summary>
 [TestClass]
 public class GraphBuildTests
 {
+    [TestMethod]
+    [DataRow("{}")]
+    [DataRow("{\"items\":[]}")]
+    [DataRow("{\"schemaVersion\":2,\"nodes\":[],\"edges\":[],\"fileEdges\":[]}")]
+    [DataRow("{\"schemaVersion\":1,\"nodes\":null,\"edges\":[],\"fileEdges\":[]}")]
+    [DataRow("{\"schemaVersion\":1,\"nodes\":[],\"edges\":null,\"fileEdges\":[]}")]
+    [DataRow("{\"schemaVersion\":1,\"nodes\":[],\"edges\":[],\"fileEdges\":null}")]
+    [DataRow("{\"schemaVersion\":1,\"nodes\":[null],\"edges\":[],\"fileEdges\":[]}")]
+    [DataRow("{\"schemaVersion\":1,\"nodes\":[{\"declarations\":[]}],\"edges\":[],\"fileEdges\":[]}")]
+    [DataRow("{\"schemaVersion\":1,\"nodes\":[{\"id\":\" \",\"declarations\":[]}],\"edges\":[],\"fileEdges\":[]}")]
+    [DataRow("{\"schemaVersion\":1,\"nodes\":[{\"id\":\"a\",\"declarations\":null}],\"edges\":[],\"fileEdges\":[]}")]
+    [DataRow("{\"schemaVersion\":1,\"nodes\":[{\"id\":\"a\",\"declarations\":[null]}],\"edges\":[],\"fileEdges\":[]}")]
+    [DataRow("{\"schemaVersion\":1,\"nodes\":[],\"edges\":[{\"sourceNodeId\":\"a\",\"targetNodeId\":null,\"relationship\":\"Calls\"}],\"fileEdges\":[]}")]
+    public void Build_RejectsMalformedContractAndPreservesCurrentGraph(string json)
+    {
+        var engine = new CodeEngine();
+        Assert.IsTrue(engine.Build(CodeJsonBuilder.EmptyScan));
+        var original = engine.GetGraph();
+        try { engine.Build(json); Assert.Fail("Malformed graph was accepted."); }
+        catch (System.Text.Json.JsonException) { }
+        catch (InvalidDataException) { }
+        Assert.AreSame(original, engine.GetGraph());
+    }
+
     [TestMethod]
     public void Build_ValidJson_ReturnsTrue()
     {
@@ -74,7 +95,9 @@ public class GraphBuildTests
             ]
         );
 
+        var original = engine.GetGraph();
         Assert.IsFalse(engine.Build(json));
+        Assert.AreSame(original, engine.GetGraph());
     }
 
     [TestMethod]

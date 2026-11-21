@@ -1,32 +1,46 @@
 # Game Code Asset Dependencies
 
-Analyze the dependencies developers manage in a Unity project: assets, C# code,
-Inspector references, and recognized asset-loading calls. Extraction reads saved
-project data and source code without entering Play Mode or modifying game scripts.
+This tool helps you find which files and code types depend on other parts of a Unity project.
+It reads saved data and source code.
 
 ## Start here
 
-- [Getting started](getting-started.md): prerequisites, package installation, and running the tools.
-- [Architecture](architecture.md): how Unity, Roslyn, the resolver, and graph consumers fit together.
-- [Code extraction](guides/code-extraction.md): CLI and .NET usage, JSON formats, and supported source analysis.
-- [Asset linking](guides/asset-linking.md): how each code-to-asset relationship is resolved.
-- [Analysis API](guides/analysis-api.md): generate and download graphs using a project path.
-- [Graph viewer](guides/viewer.md): explore asset and code dependencies on Windows.
-- [Python toolkit](guides/python-toolkit.md): independent project reports without Unity.
-- [Testing](guides/testing.md): controlled fixtures and real Unity checks.
-- [.NET API reference](reference.md): generated types and members from the source projects.
+| Task | Guide |
+| --- | --- |
+| Install the tools and analyze a project | [Getting started](getting-started.md) |
+| Explore asset and code dependencies in the desktop application | [Unity Dependency Explorer](guides/dependency-explorer.md) |
+| View asset, code, and code-to-asset graphs in the Windows viewer | [Graph viewer](guides/viewer.md) |
+| Send analysis requests through HTTP | [Analysis API](guides/analysis-api.md) |
+| Create graphs through the CLI or .NET library | [Code extraction](guides/code-extraction.md) |
+| Understand how the tool finds code-to-asset edges | [Asset linking](guides/asset-linking.md) |
+| Read the component and folder descriptions | [Architecture](architecture.md) |
+| Create independent Python reports | [Python toolkit](guides/python-toolkit.md) |
+| Run tests and Unity fixtures | [Testing](guides/testing.md) |
+| Look up public .NET types and methods | [.NET API reference](reference.md) |
 
-## Scope
+## Graph terms
 
-The graph records saved references and statically discoverable load targets.
-Known targets become resolved edges. Ambiguous or execution-dependent choices
-remain potential edges. A key supplied only by a server, gameplay input, or an
-unsupported custom loader produces a diagnostic instead of a guessed dependency.
+| Term | Meaning in this project |
+| --- | --- |
+| Asset | An imported Unity file, such as a prefab, material, texture, or script. |
+| Node | An asset or C# source type in a graph. |
+| Edge | A directed connection between two nodes. |
+| Dependency | A node that the selected node uses. |
+| Dependent | A node that uses the selected node. |
+| GUID | The identifier that Unity stores in the `.meta` file for an asset. |
+| Roslyn | The C# compiler tools that the extractor uses to understand source code. |
+| Compilation manifest | A file that records Unity source files, references, and compiler settings. |
+| Diagnostic | A message that explains an input error, missing target, or uncertain result. |
+| Test fixture | A controlled project or data set used to check behavior. |
 
-Only persistent project assets are target nodes. Temporary scene objects,
-Addressables handles, resource providers, and engine implementation details are
-not additional graph nodes. Assets and source packages used by the project remain
-available to the analysis.
+## Read the results
 
-The current viewer opens the asset and code graphs separately. Displaying their
-cross-graph links together is still separate work.
+![An asset can use a script. Code can reference an asset or load an asset.](images/graph-relationships.svg)
+
+A **resolved** edge identifies a target from saved data or a known value in the source code.
+A **potential** edge identifies a possible target from the available source information.
+Diagnostics explain incomplete or uncertain results.
+
+The asset graph contains imported project files and package files.
+The code graph contains C# source types.
+See [diagnostics](guides/code-extraction.md#boundaries-and-diagnostics) for messages that the extractor records.

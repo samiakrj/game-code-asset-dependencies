@@ -1,56 +1,78 @@
 # Extractor integration testing
 
-Use the [root build/test commands](../getting-started.md#build-and-test) for normal
-CI. Unity-dependent tests are opt-in and reported as skipped when their project
-variables are absent.
+Run the [normal build and test commands](../getting-started.md#build-and-test) before the optional Unity checks.
+Normal CI uses portable compilation inputs.
+Unity tests report a skip when their fixture environment variables are absent.
+
+A **fixture** is a controlled project or data set used to check known results.
+Use disposable Unity projects for these tests.
+Fixture preparation saves assets and scenes and changes Build Settings or importer assignments.
 
 ## Controlled code-graph fixture
 
-Without external-project variables, the suite copies
-`ControlledUnityProject` to a
-temporary directory and creates a portable compilation manifest. Unity is not required.
+The normal suite copies `ControlledUnityProject` to a temporary folder.
+It creates a portable compilation manifest for the test.
 
-The [hand-written expected graph](../../tests/CodeGraphFixtures/ControlledUnityProject/expected-code-graph.json)
-checks nodes, type edges, and file edges. Duplicate records always fail. `strict`
-defaults to `true`; use `false` for a manually verified subset of a larger project.
+The [expected graph](../../tests/CodeGraphFixtures/ControlledUnityProject/expected-code-graph.json) lists the expected nodes, type edges, and file edges.
+Duplicate records always fail.
+The default `strict: true` setting rejects additional records.
+Use `strict: false` only for a manually checked subset of a larger graph.
+
+When two assemblies declare the same qualified type name, give each expected node its stable `id`.
+For example, use `UnityAssembly:Game.Runtime::T:Game.Player`.
+Use the same ID in the corresponding edge `source` and `target` fields.
+Other expectations can continue to use qualified type names.
 
 ## Validate a real Unity project
 
-Keep game checkouts outside this repository. Ensure the project compiles and
-[refresh its compilation manifest](code-extraction.md#export-a-code-graph).
-Create a hand-written expected graph, then run from the repository root:
+1. Keep the game checkout outside this repository.
+2. Check that the project compiles.
+3. [Refresh the compilation manifest](code-extraction.md#export-a-code-graph).
+4. Create an expected graph file by hand.
+5. Run this command from the repository root:
 
-```powershell
-.\tests\CodeGraphExtractor.Tests\Integration\run-code-graph-validation.ps1 `
-  -ProjectPath "C:\path\to\UnityProject" `
-  -ExpectedPath "C:\path\to\Game.expected.json"
-```
+   ```powershell
+   .\tests\CodeGraphExtractor.Tests\Integration\run-code-graph-validation.ps1 `
+     -ProjectPath "C:\path\to\UnityProject" `
+     -ExpectedPath "C:\path\to\Game.expected.json"
+   ```
 
-The script sets `CODE_GRAPH_PROJECT_PATH` and `CODE_GRAPH_EXPECTED_PATH`, runs
-`CodeGraphIntegration_MatchesExpectedGraph`, and restores both variables. Supply
-both together when invoking the test directly. Failures name missing, unexpected,
-duplicate, or invalid records; actual JSON is saved under `TestResults/CodeGraph/`.
+The script sets `CODE_GRAPH_PROJECT_PATH` and `CODE_GRAPH_EXPECTED_PATH`.
+It runs `CodeGraphIntegration_MatchesExpectedGraph`, then restores both variables.
+When you run the test directly, supply both variables together.
+
+Failures identify missing, unexpected, duplicate, or invalid records.
+The test writes actual JSON under `TestResults/CodeGraph/`.
 
 ## Unity code-to-asset fixture
 
-Use a fresh disposable project meeting the [prerequisites](../getting-started.md#prerequisites),
-with the local exporter package installed. The fixtures save assets/scenes and
-change Build Settings/importer assignments; creation refuses existing fixture data.
+1. Create a new disposable project that meets the [requirements](../getting-started.md#prerequisites).
+2. Install the local exporter package.
+3. Copy `tests/CodeGraphFixtures/CodeAssetLinks` to `Assets/CodeAssetLinks` in that project.
+4. Close the Unity project.
+5. Run:
 
-Copy `CodeAssetLinks` to `Assets/CodeAssetLinks`.
-With the project closed, run:
+   ```sh
+   /path/to/Unity -batchmode -nographics -quit -projectPath /path/to/scratch-project \
+     -executeMethod CodeAssetLinkFixtureSetup.CreateAndVerify -logFile /path/to/fixture.log
+   ```
 
-```sh
-/path/to/Unity -batchmode -nographics -quit -projectPath /path/to/scratch-project \
-  -executeMethod CodeAssetLinkFixtureSetup.CreateAndVerify -logFile /path/to/fixture.log
-```
+6. Check the log for `CODE_ASSET_EDGE_FIXTURE_PASSED`.
 
-The setup checks serialized-field shapes, nested prefabs, Resources load semantics,
-and preservation of asset bytes, scene setup, and the original scan. Dirty scenes
-must remain unsaved. It exports `Library/CodeGraphExtractor/fixture-assets.json`,
-the manifest, and reference cache. The log must contain `CODE_ASSET_EDGE_FIXTURE_PASSED`.
+Fixture creation rejects a project that already contains its fixture data.
+The setup checks serialized fields, nested prefabs, and Resources load behavior.
+It checks that exports preserve asset bytes, scene state, and the original asset scan.
+Dirty scenes must stay unsaved.
 
-Compare with the [expected edges](../../tests/CodeGraphFixtures/CodeAssetLinks.expected-edges.json):
+The setup exports these inputs under `Library/CodeGraphExtractor/`:
+
+| File | Purpose |
+| --- | --- |
+| `fixture-assets.json` | Asset scan for the comparison. |
+| Compilation manifest | C# source files, references, and compiler settings. |
+| Reference cache | Saved Unity references paired with the scan. |
+
+To compare the result with the [expected edges](../../tests/CodeGraphFixtures/CodeAssetLinks.expected-edges.json), run:
 
 ```powershell
 $previousFixturePath = $env:CODE_ASSET_FIXTURE_PROJECT_PATH
@@ -62,51 +84,55 @@ try {
 }
 ```
 
-The comparison normalizes GUIDs to paths and covers fixture-owned configured/load
-evidence. Package versions do not change this golden file.
-It also checks identical code-only/edge-enabled graphs
-and compatibility with both graph engines. Review normalized output under
-`TestResults/CodeAssetEdges/` before updating an expectation.
+The comparison maps GUIDs to paths for portable expected results.
+It checks fixture-owned saved references and load calls.
+
+The test also compares code-only and code-with-edges results.
+It checks both graph loaders.
+Before you change an expectation, inspect the output under `TestResults/CodeAssetEdges/`.
 
 ## Static Addressables fixture
 
-Use a separate disposable project with Addressables and the exporter package
-installed. Copy `ExtendedCodeAssetLinks`
-to `Assets/ExtendedCodeAssetLinks`. These fixtures have been checked with Unity
-2022.3 and Addressables 1.21.21/2.0.8.
+1. Create a separate disposable project.
+2. Install Addressables and the local exporter package.
+3. Copy `tests/CodeGraphFixtures/ExtendedCodeAssetLinks` to `Assets/ExtendedCodeAssetLinks`.
+4. Close the Unity project.
+5. Run the batch command above with `ExtendedAssetLinkFixtureSetup.CreateAndVerify` as the `-executeMethod` value.
+6. Run it again with `ProjectCoverageFixtureSetup.ConfigureAndVerify`.
 
-Prepare all static data in order, using the same batch command above with these
-`-executeMethod` values:
+The first method creates saved fields and Addressables entries.
+The second adds build scenes, bundle assignments, package references, and a built-in sprite.
+The fixtures have been checked with Unity 2022.3 and Addressables 1.21.21 / 2.0.8.
 
-1. `ExtendedAssetLinkFixtureSetup.CreateAndVerify` creates saved fields and Addressables entries.
-2. `ProjectCoverageFixtureSetup.ConfigureAndVerify` adds scene indices, bundle assignments,
-   package asset references, and a built-in sprite.
+Check the logs for both markers:
 
+- `EXTENDED_CODE_ASSET_FIXTURE_PASSED`
+- `PROJECT_COVERAGE_FIXTURE_PASSED`
 
-
-Require `EXTENDED_CODE_ASSET_FIXTURE_PASSED` and `PROJECT_COVERAGE_FIXTURE_PASSED`
-in the corresponding logs. Set
-`CODE_ASSET_EXTENDED_FIXTURE_PROJECT_PATH` and run:
+Set `CODE_ASSET_EXTENDED_FIXTURE_PROJECT_PATH` to the prepared project.
+Then run:
 
 ```sh
 dotnet test --project tests/CodeGraphExtractor.Tests -- --filter "FullyQualifiedName~ExtendedUnityFixture_"
 ```
 
-The static checks cover labels/key sets, managed aliases/cycles, generics, lazy
-references, package code/assets, attached scripts, scenes, bundles, and built-ins.
-All extended fixture tests run without Play Mode.
+The checks cover labels, key sets, aliases, managed-reference cycles, generics, lazy references, packages, scripts, scenes, bundles, and built-in resources.
+After the tests, restore or remove the fixture environment variable.
 
-To refresh an older fixture, update the C# sources while preserving its `.meta`
-files and GUIDs, then run
-`ExtendedAssetLinkFixtureSetup.RefreshConfiguredReferences`, then
-`ProjectCoverageFixtureSetup.ConfigureAndVerify`. Recreate the disposable fixture if script GUIDs
-changed. Restore or remove the environment variable when done.
+To refresh an older fixture:
+
+1. Update the fixture C# sources and retain their `.meta` files.
+2. Run `ExtendedAssetLinkFixtureSetup.RefreshConfiguredReferences`.
+3. Run `ProjectCoverageFixtureSetup.ConfigureAndVerify`.
+
+If script GUIDs changed, create a new disposable fixture.
 
 ### API and open-Editor checks
 
-The prepared extended fixture also checks background launch, reuse of an open
-Editor, static analysis, preservation of scene/start-scene settings, and protection
-of unsaved objects:
+The prepared extended fixture also supports live API tests.
+These tests check batch launch, an open Editor, static analysis, saved scene settings, and protection of unsaved objects.
+
+Run:
 
 ```powershell
 $env:UNITY_API_FIXTURE_PROJECT_PATH = "C:\path\to\scratch-project"
@@ -114,11 +140,44 @@ dotnet test --project tests/AnalysisApi.Tests -- --filter "FullyQualifiedName~Un
 Remove-Item Env:UNITY_API_FIXTURE_PROJECT_PATH
 ```
 
-The matching Editor is found through Unity Hub; `UNITY_API_FIXTURE_EDITOR_PATH`
-can override it. Tests launch disposable Editors and modify fixture scenes. Run
-separately from extractor tests reading the same project. Normal CI uses fakes
-for HTTP contracts, cancellation, and publication; no Unity installation is needed.
-`UnityApiFixture_InstallsExporterAndAnalyzesAnUnconfiguredProject` creates its own
-disposable project without the exporter and verifies automatic installation and
-all three graph outputs. It also checks that source files and the project package
-manifest stay unchanged.
+The tests find the matching Editor through Unity Hub.
+Set `UNITY_API_FIXTURE_EDITOR_PATH` to use a specific Editor executable.
+
+The tests start disposable Editor processes and change fixture scenes.
+Run API and extractor tests against a shared fixture in separate test runs.
+Normal CI uses fake runners for HTTP contracts, cancellation, and publication checks.
+
+API exports replace the shared reference cache under `Library/CodeGraphExtractor/`.
+Before another extended extractor run, execute `ExtendedAssetLinkFixtureSetup.ExportAndVerify`.
+This pairs the cache with `extended-fixture-assets.json` again.
+
+`UnityApiFixture_InstallsExporterAndAnalyzesAnUnconfiguredProject` creates a disposable project and installs the exporter through the API.
+It checks automatic installation and all three graph outputs.
+It compares source files and the package manifest before and after analysis.
+
+The open-Editor fixture rejects expired requests and requests from another Editor session.
+It also finishes an accepted request after the queue deadline.
+This checks saved acceptance state.
+Before release, also test an accepted command through actual compilation and domain reload.
+
+## Release qualification
+
+For each tested Editor and Addressables combination, record:
+
+| Record | Required information |
+| --- | --- |
+| Environment | Git commit, Windows version, .NET SDK, exact Editor version, and resolved Addressables version. |
+| Normal checks | Restore, build, .NET tests, Python tests, and DocFX with warnings treated as errors. |
+| Unity checks | All three fixture markers and non-skipped extractor and API test results. |
+| Saved files | Hash comparisons for `Assets/`, `Packages/`, and `ProjectSettings/` after fixture setup. |
+| Failure paths | Saved-file and dirty-state checks after rejected, canceled, and failed exports. |
+| Scan window | Count-only, recount, interrupted scan, and rejected-save checks. |
+| Script reload | An accepted bridge command finishes after compilation and domain reload, even after its queue deadline. |
+| Viewer | Valid load, rejected load preserving state, replacement load, and dependency queries in all three modes. |
+
+Attach logs and TRX results.
+List skipped checks separately from passed checks.
+Run API and extractor tests separately when they share a fixture.
+
+Record the cause of failed and skipped checks.
+Use the Unity fixture results for Editor behavior and saved-file checks.

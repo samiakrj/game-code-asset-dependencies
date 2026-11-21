@@ -3,14 +3,14 @@ using AnalysisApi.Shared;
 
 namespace AnalysisApi.Unity;
 
-/// <summary>Identifies a Unity project. The matching Editor is found in Unity Hub's folders when the path is omitted.</summary>
+/// <summary>Identifies a Unity project. Unity Hub supplies the matching Editor when UnityEditorPath is absent.</summary>
 public sealed record UnityProjectRequest(string ProjectPath, string? UnityEditorPath = null);
 
 public sealed record UnityEditorStatus(bool IsConnected, bool IsPlaying);
 
 public sealed record UnityEditorInstallation(string Version, string ExecutablePath);
 
-/// <summary>Reports the required Editor, exporter installation state, and existing results. Extraction installs a missing exporter.</summary>
+/// <summary>Reports the required Editor, exporter installation, and existing results. An extraction request installs a missing exporter.</summary>
 public sealed record UnityProjectInfo(
     string ProjectPath,
     string UnityVersion,
@@ -20,7 +20,7 @@ public sealed record UnityProjectInfo(
     GeneratedFileInfo? CodeGraph,
     GeneratedFileInfo? CodeAssetEdges);
 
-/// <summary>Schema of the original Unity asset scan returned unchanged by GET /api/unity/asset-graph.</summary>
+/// <summary>Describes the Unity asset-scan JSON returned by GET /api/unity/asset-graph.</summary>
 public sealed record UnityAssetGraph(IReadOnlyList<UnityAsset> Items);
 
 public sealed record UnityAsset(

@@ -18,7 +18,7 @@ public sealed record NodeSelection(NodeInfo Node, IReadOnlyList<NodeInfo> Depend
     IReadOnlyList<NodeInfo> Dependents, IReadOnlyList<NodeInfo> TransitiveDependencies,
     IReadOnlyList<NodeInfo> ImpactSet, GraphViewModel View);
 
-/// <summary>Application boundary; future graph modes can supply the same rendering contract.</summary>
+/// <summary>Provides node details, dependency queries, and graph views for the desktop application.</summary>
 public interface IGraphQueryService
 {
     IReadOnlyList<NodeInfo> Nodes { get; }

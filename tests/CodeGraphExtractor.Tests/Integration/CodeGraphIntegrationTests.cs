@@ -1,5 +1,7 @@
 using System.Text.Json;
 using CodeGraphExtractor;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace CodeGraphExtractor.Tests.Integration;
@@ -7,6 +9,37 @@ namespace CodeGraphExtractor.Tests.Integration;
 [TestClass]
 public sealed class CodeGraphIntegrationTests
 {
+    [TestMethod]
+    public void CodeGraphIntegration_DistinguishesEqualTypeNamesAcrossAssemblies()
+    {
+        var projectPath = Path.GetTempPath();
+        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+            .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
+        var compilations = new[] { "First", "Second" }.Select(name => CSharpCompilation.Create(name,
+            [CSharpSyntaxTree.ParseText("namespace Game { public class Same { } public class Consumer { private Same value; } }",
+                path: Path.Combine(projectPath, "Assets", name + ".cs"))], references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))).ToArray();
+        var actual = RoslynCodeGraphBuilder.BuildCodeGraph(compilations, projectPath, CancellationToken.None);
+        var expected = new ExpectedCodeGraph
+        {
+            Nodes =
+            [
+                new() { Id = "UnityAssembly:First::T:Game.Same", QualifiedName = "global::Game.Same", Kind = "Class" },
+                new() { Id = "UnityAssembly:Second::T:Game.Same", QualifiedName = "global::Game.Same", Kind = "Class" },
+                new() { Id = "UnityAssembly:First::T:Game.Consumer", QualifiedName = "global::Game.Consumer", Kind = "Class" },
+                new() { Id = "UnityAssembly:Second::T:Game.Consumer", QualifiedName = "global::Game.Consumer", Kind = "Class" }
+            ],
+            Edges =
+            [
+                new() { Source = "UnityAssembly:First::T:Game.Consumer", Target = "UnityAssembly:First::T:Game.Same", Relationship = "ReferencesType" },
+                new() { Source = "UnityAssembly:Second::T:Game.Consumer", Target = "UnityAssembly:Second::T:Game.Same", Relationship = "ReferencesType" }
+            ]
+        };
+        var errors = ExpectedGraphComparer.Compare(actual, expected);
+        Assert.IsEmpty(errors, string.Join(Environment.NewLine, errors));
+        Assert.IsNotEmpty(ExpectedGraphComparer.Compare(actual with { Nodes = actual.Nodes.Skip(1).ToArray() }, expected));
+    }
+
     [TestMethod]
     public void CodeGraphIntegration_MatchesExpectedGraph()
     {
