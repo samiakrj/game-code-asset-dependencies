@@ -19,6 +19,7 @@ public sealed class AnalysisApiClient(HttpClient http)
 
     public Task<string> GetAssetGraphAsync(string path, CancellationToken token) => GetGraphAsync("asset-graph", path, token);
     public Task<string> GetCodeGraphAsync(string path, CancellationToken token) => GetGraphAsync("code-graph", path, token);
+    public Task<string> GetCodeAssetEdgesAsync(string path, CancellationToken token) => GetGraphAsync("code-asset-edges", path, token);
 
     private async Task<string> GetGraphAsync(string kind, string path, CancellationToken token)
     {

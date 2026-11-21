@@ -51,6 +51,7 @@ internal sealed class SmokeApp : Application
         await AssertCountAsync(renderer, 0);
         await RendererSmokeTests.RunAsync(renderer);
         await CheckSelectionAsync(window, renderer);
+        await CheckCodeAssetSelectionAsync(window, renderer);
         if (Program.RendererOnly) return;
         if (OperatingSystem.IsWindows())
         {
@@ -70,12 +71,12 @@ internal sealed class SmokeApp : Application
         Console.WriteLine(status);
         if (!status.StartsWith("Analysis completed.")) throw new Exception(status);
         await AssertCountAsync(renderer, 0);
-        for (var mode = 0; mode < 2; mode++)
+        foreach (var mode in Enum.GetValues<GraphMode>())
         {
-            Field<ComboBox>(window, "_mode").SelectedIndex = mode;
+            Field<ComboBox>(window, "_mode").SelectedIndex = (int)mode;
             await UntilAsync(async () => await renderer.InvokeScript("cy.nodes().length") == "0", 10);
             var graphs = Field<Dictionary<GraphMode, IGraphQueryService>>(window, "_graphs");
-            var graph = graphs[(GraphMode)mode];
+            var graph = graphs[mode];
             var root = graph.Nodes.First(n => graph.Select(n.Id).View.Nodes.Count > 1);
             Field<TextBox>(window, "_search").Text = root.Name;
             var list = Field<ListBox>(window, "_nodes");
@@ -89,8 +90,32 @@ internal sealed class SmokeApp : Application
             await UntilAsync(() => Task.FromResult((Field<TextBlock>(window, "_metadata").Text ?? "").Contains("ID: " + next)), 15);
             await UntilAsync(async () => await renderer.InvokeScript("cy.nodes('[category=\"selected\"]').id()") == JsonSerializer.Serialize(next), 15);
             await renderer.FitAsync();
-            Console.WriteLine($"PASS: {(GraphMode)mode}: initial empty canvas, search, {expected} focused nodes, graph click, details, fit");
+            Console.WriteLine($"PASS: {mode}: initial empty canvas, search, {expected} focused nodes, graph click, details, fit");
         }
+    }
+
+    private static async Task CheckCodeAssetSelectionAsync(MainWindow window, GraphRenderer renderer)
+    {
+        var graphs = Field<Dictionary<GraphMode, IGraphQueryService>>(window, "_graphs");
+        graphs[GraphMode.CodeAsset] = GraphQueryService.BuildAll(
+            """{"items":[{"_guid":"prefab","_name":"Demo Prefab","_type":"Prefab","_dependencies":[]}]}""",
+            """{"schemaVersion":1,"nodes":[{"id":"T:Controller","name":"Controller","kind":"Class","declarations":[]}],"edges":[],"fileEdges":[]}""",
+            """{"schemaVersion":1,"edges":[{"sourceNodeId":"prefab","targetNodeId":"T:Controller","relationship":"UsesScript"}],"diagnostics":[]}""").CodeAsset;
+        var mode = Field<ComboBox>(window, "_mode");
+        mode.SelectedIndex = (int)GraphMode.CodeAsset;
+        var list = Field<ListBox>(window, "_nodes");
+        await UntilAsync(() => Task.FromResult(list.Items.Count == 2), 10);
+        list.SelectedItem = list.Items.Cast<NodeInfo>().Single(node => node.Id == "prefab");
+        await UntilAsync(async () => await renderer.InvokeScript("cy.edges().filter('[relationship = \"UsesScript\"]').length") == "1", 15);
+        await renderer.InvokeScript("cy.getElementById('T:Controller').emit('tap')");
+        await UntilAsync(async () => await renderer.InvokeScript("cy.nodes('[category=\"selected\"]').id()") == "\"T:Controller\"", 15);
+        var metadata = Field<TextBlock>(window, "_metadata").Text ?? "";
+        if (!metadata.Contains("Code · Class") || (list.SelectedItem as NodeInfo)?.Id != "T:Controller")
+            throw new Exception("Code-Asset tap did not update metadata and search selection.");
+        graphs.Remove(GraphMode.CodeAsset);
+        mode.SelectedIndex = (int)GraphMode.Asset;
+        await UntilAsync(async () => await renderer.InvokeScript("cy.nodes().length") == "0", 10);
+        Console.WriteLine("PASS: Code-Asset relationship rendering and mixed-node selection round trip");
     }
 
     private static async Task CheckSelectionAsync(MainWindow window, GraphRenderer renderer)

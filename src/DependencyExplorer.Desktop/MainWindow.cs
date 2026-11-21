@@ -15,7 +15,7 @@ public sealed class MainWindow : Window
     private readonly Button _analyze = new() { Content = "Analyze" };
     private readonly Button _cancel = new() { Content = "Cancel", IsEnabled = false };
     private readonly TextBlock _status = new() { Text = "Ready. Select a Unity project.", TextWrapping = TextWrapping.Wrap };
-    private readonly ComboBox _mode = new() { ItemsSource = new[] { "Asset Graph", "Code Graph" }, SelectedIndex = 0, MinWidth = 160 };
+    private readonly ComboBox _mode = new() { ItemsSource = new[] { "Asset Graph", "Code Graph", "Code-Asset Graph" }, SelectedIndex = 0, MinWidth = 160 };
     private readonly TextBox _search = new() { PlaceholderText = "Search name, path, type or ID" };
     private readonly TextBlock _matches = new();
     private readonly ListBox _nodes = new();
@@ -43,7 +43,6 @@ public sealed class MainWindow : Window
         Add(projectRow, _analyze, 0, 2); Add(projectRow, _cancel, 0, 3);
         var modeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         modeRow.Children.Add(_mode);
-        modeRow.Children.Add(new Button { Content = "Code ↔ Asset — future", IsEnabled = false });
         var header = new StackPanel { Spacing = 8 };
         header.Children.Add(new TextBlock { Text = Title, FontSize = 24, FontWeight = FontWeight.SemiBold });
         header.Children.Add(new TextBlock { Text = "Unity Project" });
@@ -106,20 +105,24 @@ public sealed class MainWindow : Window
             var path = UnityProjectValidator.Validate(_path.Text);
             _analysis = new CancellationTokenSource();
             SetBusy(true);
-            _graphs.Clear(); await ResetSelectionAsync(); RefreshNodes();
             _status.Text = "Analyzing… Unity import and extraction may take several minutes.";
             var api = new AnalysisApiClient(_http);
             await api.AnalyzeAsync(path, _analysis.Token);
             _status.Text = "Extraction completed. Loading graph engines…";
             var assets = await api.GetAssetGraphAsync(path, _analysis.Token);
             var code = await api.GetCodeGraphAsync(path, _analysis.Token);
+            var codeAsset = await api.GetCodeAssetEdgesAsync(path, _analysis.Token);
             var token = _analysis.Token;
-            var loaded = await Task.Run(() => (Asset: GraphQueryService.BuildAssets(assets), Code: GraphQueryService.BuildCode(code)), token);
+            var loaded = await Task.Run(() => GraphQueryService.BuildAll(assets, code, codeAsset), token);
             token.ThrowIfCancellationRequested();
             if (_closed) return;
-            _graphs[GraphMode.Asset] = loaded.Asset; _graphs[GraphMode.Code] = loaded.Code;
+            _graphs[GraphMode.Asset] = loaded.Asset;
+            _graphs[GraphMode.Code] = loaded.Code;
+            _graphs[GraphMode.CodeAsset] = loaded.CodeAsset;
+            var reset = ResetSelectionAsync();
             RefreshNodes();
-            _status.Text = $"Analysis completed. {loaded.Asset.Nodes.Count:N0} assets, {loaded.Code.Nodes.Count:N0} code nodes. Select or search for a node to explore.";
+            await reset;
+            _status.Text = $"Analysis completed. {loaded.Asset.Nodes.Count:N0} assets, {loaded.Code.Nodes.Count:N0} code nodes, {loaded.CodeAsset.Relationships.Count:N0} Code-Asset relationships.";
         }
         catch (OperationCanceledException) { _status.Text = "Analysis cancelled or timed out. No new graph is displayed."; }
         catch (HttpRequestException error) { _status.Text = $"Analysis failed: {error.Message} Ensure AnalysisApi is running at http://127.0.0.1:5288."; }
@@ -137,7 +140,7 @@ public sealed class MainWindow : Window
     {
         var term = _search.Text?.Trim() ?? "";
         var matches = (ActiveGraph?.Nodes ?? []).Where(n =>
-            $"{n.Name} {n.Path} {n.Kind} {n.Id} {n.QualifiedName}".Contains(term, StringComparison.OrdinalIgnoreCase)).ToArray();
+            $"{n.Name} {n.Path} {n.TypeLabel} {n.Id} {n.QualifiedName}".Contains(term, StringComparison.OrdinalIgnoreCase)).ToArray();
         _nodes.ItemsSource = matches.Take(500).ToArray();
         _matches.Text = $"{matches.Length:N0} matches · showing {Math.Min(matches.Length, 500):N0}";
     }
@@ -164,7 +167,7 @@ public sealed class MainWindow : Window
             var selection = await Task.Run(() => graph.Select(id, transitive, impact));
             if (_closed || version != _selectionVersion) return;
             var node = selection.Node;
-            _metadata.Text = $"{node.Name}\nType: {node.Kind}\nPath: {node.Path}\nID: {node.Id}\n{node.QualifiedName}";
+            _metadata.Text = $"{node.Name}\nType: {node.TypeLabel}\nPath: {node.Path}\nID: {node.Id}\n{node.QualifiedName}";
             _queries.ItemsSource = new[] {
                 QueryTab("Dependencies", selection.Dependencies), QueryTab("Dependents", selection.Dependents),
                 QueryTab("Transitive", selection.TransitiveDependencies), QueryTab("Impact", selection.ImpactSet) };

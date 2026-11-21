@@ -10,7 +10,9 @@ const cy = cytoscape({
     { selector: 'node[category="dependency"]', style: { 'background-color': '#26704c' } },
     { selector: 'node[category="dependent"]', style: { 'background-color': '#a75027' } },
     { selector: 'edge', style: { 'curve-style': 'bezier', 'target-arrow-shape': 'triangle',
-      'line-color': '#9aa9be', 'target-arrow-color': '#9aa9be', 'width': 1.5 } }
+      'line-color': '#9aa9be', 'target-arrow-color': '#9aa9be', 'width': 1.5 } },
+    { selector: 'edge[relationship]', style: { 'label': 'data(relationship)', 'font-size': 9,
+      'text-background-color': '#fff', 'text-background-opacity': 0.85, 'text-background-padding': 2 } }
   ]
 });
 let displayedDataset;
@@ -20,12 +22,14 @@ window.renderGraph = function (data) {
   const dataset = JSON.stringify([
     data.selectedNodeId,
     data.nodes.map(n => JSON.stringify([n.id, n.label, n.category])).sort(),
-    data.edges.map(e => JSON.stringify([e.source, e.target])).sort()
+    data.edges.map(e => JSON.stringify([e.source, e.target, e.relationship])).sort()
   ]);
   if (dataset === displayedDataset) return true;
   cy.elements().remove();
   cy.add(data.nodes.map(n => ({ data: { id: n.id, label: n.label, category: n.category } })));
-  cy.add(data.edges.map(e => ({ data: { source: e.source, target: e.target } })));
+  cy.add(data.edges.map(e => ({ data: e.relationship
+    ? { source: e.source, target: e.target, relationship: e.relationship }
+    : { source: e.source, target: e.target } })));
   document.getElementById('hint').hidden = data.nodes.length !== 0;
   if (data.nodes.length) cy.layout({ name: 'breadthfirst', directed: true, spacingFactor: 1.25,
     // The default cy.extent() depends on the previous zoom and makes small graphs stay spread out.

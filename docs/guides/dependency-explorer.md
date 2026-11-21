@@ -13,7 +13,9 @@ Local Unity project
 Existing Analysis API → Unity exporter + C# extraction
     ↓ generated JSON documents (GET endpoints)
 AssetGraphEngine / CodeGraphEngine
-    ↓ IGraph queries through IGraphQueryService
+    ↓ both built graphs + code-asset-edges.json
+CodeAssetGraphEngine
+    ↓ graph adapters through IGraphQueryService
 Focused GraphViewModel
     ↓ Avalonia shell + NativeWebView bridge
 Local Cytoscape.js renderer
@@ -21,15 +23,16 @@ Local Cytoscape.js renderer
 Application selects and queries the new root
 ```
 
-The extractor produces three outputs: asset graph, code graph, and code-to-asset
-edges. Only the first two are loaded by this prototype, separately. The third
-preserves asset GUIDs/code IDs for future cross-graph work; it is not merged here.
+The explorer downloads all three outputs after one analysis. It builds the Asset
+and Code graphs first, then passes both to `CodeAssetGraphEngine` to validate and
+load the relationships in `code-asset-edges.json`.
 
 | Component | Responsibility |
 | --- | --- |
 | `AnalysisApi` | Validate extraction prerequisites, find/reuse/launch Unity, run extraction, publish outputs, return graph JSON and problem details |
-| `DependencyExplorer.Core/AnalysisApiClient` | Send the existing request contract and download the two graph documents; no process launching |
+| `DependencyExplorer.Core/AnalysisApiClient` | Send the analysis request and download the three output documents |
 | `AssetGraphEngine` / `CodeGraphEngine` | Build/validate logical graphs and implement dependencies, dependents, transitive dependencies and impact queries |
+| `CodeAssetGraphEngine` / `CodeAssetGraphAdapter` | Validate cross-graph relationships, reuse Asset and Code nodes, and query cross-graph paths using shared traversal |
 | `EngineGraphAdapter<TNode>` | Call the existing `IGraph<TNode>` methods and project their results into metadata and a bounded rendering view |
 | `DependencyExplorer.Desktop/MainWindow` | Native folder selection, validation, analysis/loading/error state, mode switching, search, selection and query lists |
 | `Renderer/GraphRenderer` | NativeWebView lifecycle, JSON serialization, `renderGraph(data)` and `nodeSelected(id)` bridge |
@@ -74,7 +77,8 @@ does not launch Unity directly or start a replacement extraction pipeline.
 4. Click **Analyze**. Duplicate actions and project changes are disabled while
    extraction runs. **Cancel** cancels the HTTP operation; backend cancellation
    semantics are documented in the API guide. The client timeout is 30 minutes.
-5. Wait for **Analysis completed**, then choose **Asset Graph** or **Code Graph**.
+5. Wait for **Analysis completed**, then choose **Asset Graph**, **Code Graph**,
+   or **Code-Asset Graph**.
    The canvas is empty until a node is selected.
 6. Search by name, path, type, qualified name or ID and select a result. The
    list shows the first 500 matches; refine the search for others.
@@ -83,9 +87,10 @@ does not launch Unity directly or start a replacement extraction pipeline.
 8. Enable **Include transitive** or **Include impact** to request those nodes
    from the engine. Mode changes clear selection and the canvas.
 
-Analysis failures clear the old session rather than mislabeling it as fresh
-results. API problem details are shown in the status area. Graph construction
-and queries run off the UI thread; outdated selection results are discarded.
+All three graph modes update together after successful validation. A failed
+analysis keeps the previous results for the same project. Changing the project
+path clears its graphs. The status area shows API problems and validation errors.
+Graph construction and queries run off the UI thread.
 
 ## Focus and readability
 
@@ -99,18 +104,28 @@ remain available, including nodes omitted from the canvas.
 Colors identify selected (blue), dependency (green), dependent (orange), and
 secondary (grey) nodes. Arrows point from source to dependency. If a node has
 multiple roles, the first assigned category wins; the root always stays selected.
-Parallel code relationships are collapsed into a single visual dependency edge;
-the prototype does not show per-edge relationship labels. Cytoscape's directed
+Parallel relationships in Code mode are collapsed into a single visual
+dependency edge. Code-Asset mode labels edges by relationship type. Cytoscape's directed
 breadth-first layout arranges the supplied subset; cycles may be less tidy than
 a dedicated layered-layout extension. It does not calculate application queries.
 
-## Future modes
+## Code-Asset Graph
 
-**Code ↔ Asset** is disabled. There is no new unified graph engine and no
-cross-graph traversal in the frontend. A future backend/application adapter can
-implement `IGraphQueryService` and supply `NodeSelection`/`GraphViewModel`, then
-be registered as a third mode. Alternative renderers/layouts can consume the same
-view contract without changing analysis or traversal.
+| Relationship | Direction |
+| --- | --- |
+| `UsesScript` | Asset → code |
+| `ReferencesAsset` | Code → asset |
+| `LoadsAsset` | Code → asset |
+
+Search results and selected-node metadata identify each node as Asset or Code.
+As in GraphViewer, dependencies and transitive dependencies follow outgoing
+cross-graph edges, and dependents and impact follow incoming cross-graph edges.
+Asset-only and code-only edges are available in their respective modes.
+
+The application adapter retains diagnostics and complete relationship records,
+including source paths, line and column numbers, and potential and editor-only
+flags when supplied. Potential links participate in traversal. Diagnostics and
+source sites are available through the adapter for a future desktop details view.
 
 ## Tests
 
