@@ -1,7 +1,7 @@
 /* Rendering only. Membership and dependency queries are supplied by the C# adapter. */
 'use strict';
 const cy = cytoscape({
-  container: document.getElementById('graph'), elements: [], minZoom: 0.12, maxZoom: 3,
+  container: document.getElementById('graph'), elements: [], maxZoom: 3,
   style: [
     { selector: 'node', style: { 'label': 'data(label)', 'shape': 'roundrectangle', 'width': 145,
       'height': 48, 'background-color': '#718096', 'color': '#fff', 'font-size': 11,
