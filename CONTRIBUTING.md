@@ -22,7 +22,15 @@ Use a short, clear branch name. Use a prefix such as `fix/` only when it helps d
 4. Record the tested commit, Editor version, package versions, results, and skipped checks in the PR.
 5. Update the applicable guides and public API comments.
 
-CI runs the solution build, .NET tests, Python tests, and DocFX.
+CI has three jobs that run at the same time:
+
+- **.NET build and test** builds the solution and runs the .NET tests.
+- **Python tests** runs the Unity analysis toolkit tests.
+- **Documentation** runs DocFX.
+
+If one job fails, open the run and select **Re-run failed jobs**.
+To run one job manually, open **Actions** > **CI** > **Run workflow** and select the job.
+
 Run the Unity fixtures for Unity package changes.
 
 Commit source files, tests, and documentation for the change.
