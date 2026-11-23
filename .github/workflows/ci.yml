@@ -5,29 +5,35 @@ on:
     branches: [main, develop]
   pull_request:
     branches: [main, develop, feat/code-asset-graph]
+  workflow_dispatch:
+    inputs:
+      job:
+        description: Job to run
+        type: choice
+        options: [all, dotnet, python, docs]
+        default: all
+
+permissions:
+  contents: read
+
+# PR runs replace older runs of the same PR. Pushes and manual runs never cancel each other.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
-  build-and-test:
+  dotnet:
+    name: .NET build and test
+    if: ${{ !inputs.job || inputs.job == 'all' || inputs.job == 'dotnet' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
       - run: dotnet restore GraphEngine.slnx
       - run: dotnet build GraphEngine.slnx --no-restore
       - run: dotnet test --solution GraphEngine.slnx --no-build --report-trx --results-directory TestResults
-      - run: python -m unittest discover -s tools/unity-analysis-toolkit/tests
-      - run: dotnet tool restore
-      - run: dotnet docfx docfx.json --warningsAsErrors
-      - name: Upload documentation
-        uses: actions/upload-artifact@v7
-        with:
-          name: documentation
-          path: docs/_site
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v7
@@ -35,3 +41,32 @@ jobs:
           name: test-results
           path: '**/TestResults/*.trx'
           if-no-files-found: ignore
+
+  python:
+    name: Python tests
+    if: ${{ !inputs.job || inputs.job == 'all' || inputs.job == 'python' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m unittest discover -s tools/unity-analysis-toolkit/tests
+
+  docs:
+    name: Documentation
+    if: ${{ !inputs.job || inputs.job == 'all' || inputs.job == 'docs' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore GraphEngine.slnx
+      - run: dotnet tool restore
+      - run: dotnet docfx docfx.json --warningsAsErrors
+      - name: Upload documentation
+        uses: actions/upload-artifact@v7
+        with:
+          name: documentation
+          path: docs/_site
