@@ -79,7 +79,7 @@ dotnet run --project src/DependencyExplorer.Desktop
 
 1. Click **Browse…** to select the Unity project folder.
 2. Click **Analyze**.
-3. Select **Asset Graph** or **Code Graph**.
+3. Select **Asset Graph**, **Code Graph**, or **Code-Asset Graph**.
 4. Select a node to display its dependencies.
 
 See the [Dependency Explorer guide](guides/dependency-explorer.md) for controls and screenshots.

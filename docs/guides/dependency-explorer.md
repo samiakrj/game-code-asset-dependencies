@@ -4,8 +4,7 @@ Unity Dependency Explorer is the Avalonia desktop application.
 It displays related nodes after you select an asset or code type.
 It uses the existing Analysis API and graph engines.
 
-The application supports **Asset Graph** and **Code Graph** as separate modes.
-Use [GraphViewer](viewer.md) to view code-to-asset edges.
+The application supports **Asset Graph**, **Code Graph**, and **Code-Asset Graph**.
 
 ## Build and run
 
@@ -42,7 +41,7 @@ The renderer loads its JavaScript files from the application directory.
 5. Select the project root folder.
 6. Click **Analyze**.
 7. Wait for **Analysis completed**.
-8. Select **Asset Graph** or **Code Graph**.
+8. Select **Asset Graph**, **Code Graph**, or **Code-Asset Graph**.
 9. Enter a name, path, type, qualified name, or ID in the search field.
 10. Select a result.
 
@@ -87,7 +86,8 @@ Arrows point from a node to its dependency.
 A node can have several roles. The first assigned role controls its color.
 The selected node always stays blue.
 
-The canvas combines parallel code relationships into one visible dependency edge.
+The Code Graph canvas combines parallel relationships into one visible dependency edge.
+The Code-Asset Graph canvas labels edges by relationship type.
 The graph engines calculate queries. Cytoscape arranges the supplied nodes.
 Cycles can make the layout less clear.
 
@@ -97,7 +97,9 @@ Analysis disables duplicate requests and project changes until the request ends.
 The client timeout is 30 minutes.
 Cancellation follows the [API rules](analysis-api.md#publication-and-cancellation).
 
-An analysis failure clears the displayed graphs.
+The application updates all three modes after all outputs pass validation.
+An analysis failure preserves the previous results for the same project.
+Changing the project path clears the displayed graphs.
 The status area displays the API error details.
 Graph creation and queries run outside the UI thread.
 The application ignores results from an outdated selection.
@@ -110,15 +112,35 @@ A graph-mode change clears the selection and canvas.
 | Component | Responsibility |
 | --- | --- |
 | `AnalysisApi` | Validate the project, run Unity and extraction, and publish graph files. |
-| `AnalysisApiClient` | Send HTTP requests and download the asset and code graphs. |
+| `AnalysisApiClient` | Send HTTP requests and download the asset graph, code graph, and code-to-asset edges. |
 | `AssetGraphEngine`, `CodeGraphEngine` | Load graphs and answer dependency queries. |
+| `CodeAssetGraphEngine`, `CodeAssetGraphAdapter` | Validate cross-graph relationships and query them using nodes from both base graphs. |
 | `EngineGraphAdapter<TNode>` | Convert engine results to node details and a limited graph view. |
 | `MainWindow` | Manage project selection, analysis, search, modes, and query lists. |
 | `GraphRenderer` | Manage NativeWebView and the `renderGraph(data)` / `nodeSelected(id)` messages. |
 | `Renderer/Web` | Draw the supplied nodes and edges. Handle layout, pan, zoom, and clicks. |
 
 The core project includes the existing API contract source files in its build.
-The desktop application downloads the asset and code graphs separately.
+
+## Code-Asset Graph
+
+The desktop application builds the Asset and Code graphs first.
+`CodeAssetGraphEngine` uses both to validate and load `code-asset-edges.json`.
+
+| Relationship | Direction |
+| --- | --- |
+| `UsesScript` | Asset → code |
+| `ReferencesAsset` | Code → asset |
+| `LoadsAsset` | Code → asset |
+
+Search results and node details identify each node as Asset or Code.
+Dependency queries follow outgoing cross-graph edges. Dependents and impact queries
+follow incoming cross-graph edges. Asset-only and code-only edges are available
+in their respective modes.
+
+Potential links participate in traversal. The adapter retains diagnostics and
+source sites, including paths, line and column numbers, and potential and
+editor-only flags. A desktop details panel for those records is future work.
 
 ## Tests
 
@@ -146,7 +168,7 @@ The script prints the project path.
 You can also supply another disposable project with a dependency in each graph mode.
 
 The test opens the real application and runs analysis.
-It checks the empty canvas, selection, JavaScript node clicks, details, and **Fit graph** in both modes.
+It checks the empty canvas, selection, JavaScript node clicks, details, and **Fit graph** in all three modes.
 On Windows, it also opens and cancels the folder picker.
 
 The test can import files and change the disposable project `Library` directory.
