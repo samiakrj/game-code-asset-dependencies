@@ -27,9 +27,8 @@ internal static class GraphSnapshots
         File.WriteAllBytes(Path.Combine(graphDirectory, FileName), JsonSerializer.SerializeToUtf8Bytes(snapshot, Options));
 
     /// <summary>Returns the snapshot only if this build created it for the project's current Editor version.</summary>
-    public static GraphSnapshot? ReadReusable(string graphDirectory, string unityVersion) =>
-        Read(graphDirectory) is { } snapshot && snapshot.ToolVersion == ToolVersion
-            && snapshot.UnityVersion == unityVersion ? snapshot : null;
+    public static GraphSnapshot? Reusable(GraphSnapshot? snapshot, string unityVersion) =>
+        snapshot is not null && snapshot.ToolVersion == ToolVersion && snapshot.UnityVersion == unityVersion ? snapshot : null;
 
     public static string? HashFile(string path) =>
         File.Exists(path) ? Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path))) : null;

@@ -66,6 +66,6 @@ internal sealed class AssemblyResults(string key)
     public string Key { get; } = key;
     public bool CompilesWithoutErrors { get; set; }
     public IReadOnlyList<CodeNode>? Nodes { get; set; }
-    public IReadOnlyList<(CodeEdge? Edge, CodeFileEdge? FileEdge)>? Dependencies { get; set; }
-    public IReadOnlyList<(SerializedCodeField? Field, CodeAssetLoadReference? Reference)>? AssetReferences { get; set; }
+    public IReadOnlyList<(CodeEdge[] Edges, CodeFileEdge[] FileEdges)>? Dependencies { get; set; }
+    public IReadOnlyList<(SerializedCodeField[] Fields, CodeAssetLoadReference[] References)>? AssetReferences { get; set; }
 }

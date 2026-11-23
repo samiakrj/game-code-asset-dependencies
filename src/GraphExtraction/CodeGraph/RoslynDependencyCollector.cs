@@ -32,18 +32,16 @@ internal static class RoslynDependencyCollector
                     getProjectTypeNodeId, getProjectTypeDeclarationFilePaths,
                     methodDeclarationFilePaths, treeTypeEdges, treeFileEdges,
                     cancellationToken);
-                return treeTypeEdges.Values.Select(edge => ((CodeEdge?)edge, (CodeFileEdge?)null))
-                    .Concat(treeFileEdges.Values.Select(edge => ((CodeEdge?)null, (CodeFileEdge?)edge)));
+                return [(treeTypeEdges.Values.ToArray(), treeFileEdges.Values.ToArray())];
             },
             cancellationToken);
         var typeEdgesByKey = new Dictionary<(string Source, string Target, string Relationship), CodeEdge>();
         var fileEdgesByKey = new Dictionary<(string Source, string Target, string Relationship), CodeFileEdge>(
             FileEdgeKeyComparer.Instance);
-        foreach (var (edge, fileEdge) in assemblyEdges.SelectMany(edges => edges))
+        foreach (var (edges, fileEdges) in assemblyEdges.SelectMany(trees => trees))
         {
-            if (edge is not null) typeEdgesByKey.TryAdd((edge.SourceNodeId, edge.TargetNodeId, edge.Relationship), edge);
-            if (fileEdge is not null)
-                fileEdgesByKey.TryAdd((fileEdge.SourceFilePath, fileEdge.TargetFilePath, fileEdge.Relationship), fileEdge);
+            foreach (var edge in edges) typeEdgesByKey.TryAdd((edge.SourceNodeId, edge.TargetNodeId, edge.Relationship), edge);
+            foreach (var edge in fileEdges) fileEdgesByKey.TryAdd((edge.SourceFilePath, edge.TargetFilePath, edge.Relationship), edge);
         }
         return (typeEdgesByKey.Values.ToArray(), fileEdgesByKey.Values.ToArray());
     }

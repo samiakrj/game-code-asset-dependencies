@@ -37,16 +37,15 @@ internal static class RoslynCodeAssetReferenceCollector
                 CollectSyntaxTreeReferences(compilation.GetSemanticModel(syntaxTree), syntaxTree, unityProjectRootPath,
                     getProjectTypeNodeId, unityApiTypesByCompilation[compilation], forwardingMethodNames, treeFields, treeReferences,
                     cancellationToken);
-                return treeFields.Values.Select(field => ((SerializedCodeField?)field, (CodeAssetLoadReference?)null))
-                    .Concat(treeReferences.Select(reference => ((SerializedCodeField?)null, (CodeAssetLoadReference?)reference)));
+                return [(treeFields.Values.ToArray(), treeReferences.ToArray())];
             },
             cancellationToken);
         var fieldsByTypeAndName = new Dictionary<(string Type, string Name), SerializedCodeField>();
         var assetReferences = new HashSet<CodeAssetLoadReference>();
-        foreach (var (field, reference) in assemblyResults.SelectMany(items => items))
+        foreach (var (fields, references) in assemblyResults.SelectMany(trees => trees))
         {
-            if (field is not null) fieldsByTypeAndName.TryAdd((field.CodeNodeId, field.FieldName), field);
-            if (reference is not null) assetReferences.Add(reference);
+            foreach (var field in fields) fieldsByTypeAndName.TryAdd((field.CodeNodeId, field.FieldName), field);
+            assetReferences.UnionWith(references);
         }
         return (fieldsByTypeAndName.Values.OrderBy(field => field.CodeNodeId, StringComparer.Ordinal)
                 .ThenBy(field => field.FieldName, StringComparer.Ordinal).ToArray(),

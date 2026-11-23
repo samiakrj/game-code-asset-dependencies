@@ -17,10 +17,11 @@ public sealed class UnityProjectAnalyzer(
         var project = OpenProject(projectPath);
         using var projectLock = AcquireProjectLock(project);
         var graphDirectory = UnityGraphFiles.GetPublishedDirectory(project.RootPath);
+        var snapshot = GraphSnapshots.Read(graphDirectory);
         // The same plan as a full analysis decides the reported changes, so the report matches what Analyze does.
         var publishedDirectory = UnityGraphFiles.TryGetPublishedDirectory(project.RootPath);
         var plan = AnalysisPlan.Create(UnityBatchExports.All,
-            publishedDirectory is null ? null : GraphSnapshots.ReadReusable(publishedDirectory, project.UnityVersion),
+            publishedDirectory is null ? null : GraphSnapshots.Reusable(snapshot, project.UnityVersion),
             publishedDirectory, ProjectFingerprint.Compute(project.RootPath), project.RootPath);
         var changes = plan.IsCurrent ? ProjectChanges.None
             : plan.UnityExports == UnityBatchExports.None ? ProjectChanges.Code : ProjectChanges.Full;
@@ -29,7 +30,7 @@ public sealed class UnityProjectAnalyzer(
             DescribeGeneratedFile(UnityGraphFiles.GetGraphFilePath(graphDirectory, GraphFileKind.AssetGraph)),
             DescribeGeneratedFile(UnityGraphFiles.GetGraphFilePath(graphDirectory, GraphFileKind.CodeGraph)),
             DescribeGeneratedFile(UnityGraphFiles.GetGraphFilePath(graphDirectory, GraphFileKind.CodeAssetEdges)),
-            GraphSnapshots.Read(graphDirectory), changes);
+            snapshot, changes);
     }
 
     /// <summary>Compares one published graph with the same graph in the set that it replaced.</summary>
@@ -85,7 +86,7 @@ public sealed class UnityProjectAnalyzer(
         var fingerprint = stageTimer.Measure("fingerprint", () => ProjectFingerprint.Compute(project.RootPath, cancellationToken));
         var publishedDirectory = UnityGraphFiles.TryGetPublishedDirectory(project.RootPath);
         // A rebuild still copies forward compatible graphs that it does not create again. Only a normal request skips work.
-        var compatible = publishedDirectory is null ? null : GraphSnapshots.ReadReusable(publishedDirectory, project.UnityVersion);
+        var compatible = publishedDirectory is null ? null : GraphSnapshots.Reusable(GraphSnapshots.Read(publishedDirectory), project.UnityVersion);
         var plan = AnalysisPlan.Create(exports, request.Rebuild ? null : compatible,
             publishedDirectory, fingerprint, project.RootPath);
         if (plan.IsCurrent) return CreateResult(project, editorPath, compatible!, plan, stopwatch, stageTimer);
