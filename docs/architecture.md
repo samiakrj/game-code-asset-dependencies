@@ -88,6 +88,14 @@ It makes the new set current only after success.
 A failed or canceled request keeps the previous published set.
 Project locks prevent competing requests within one API process.
 
+Each set contains `snapshot.json`, which records a fingerprint of the project inputs.
+The API uses the fingerprint to skip work. See [Reuse of current graphs](guides/analysis-api.md#reuse-of-current-graphs).
+
+Roslyn builds assemblies, parses files, and reads syntax trees in parallel.
+The results merge in file order, so the output is always the same.
+The API keeps the Roslyn results of each assembly in memory until it stops.
+It reads an assembly again only when its sources, settings, or references change.
+
 For an open Editor, a command first waits in a queue.
 Cancellation can remove a queued command.
 After Unity accepts the command, the API waits for completion before it removes unpublished files.

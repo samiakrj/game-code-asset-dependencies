@@ -4,6 +4,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using AnalysisApi.Unity;
 using DependencyExplorer.Core;
 using DependencyExplorer.Desktop.Renderer;
 using Microsoft.VisualBasic;
@@ -15,6 +16,7 @@ public sealed class MainWindow : Window
     private readonly TextBox _path = new() { PlaceholderText = "Select the Unity project root" };
     private readonly Button _browse = new() { Content = "Browse…" };
     private readonly Button _analyze = new() { Content = "Analyze" };
+    private readonly Button _rebuild = new() { Content = "Rebuild" };
     private readonly Button _cancel = new() { Content = "Cancel", IsEnabled = false };
     private readonly TextBlock _status = new() { Text = "Ready. Select a Unity project.", TextWrapping = TextWrapping.Wrap };
     private readonly ComboBox _mode = new() { ItemsSource = new[] { "Asset Graph", "Code Graph", "Code-Asset Graph" }, SelectedIndex = 0, MinWidth = 160 };
@@ -42,6 +44,7 @@ public sealed class MainWindow : Window
     private readonly Dictionary<GraphMode, IGraphQueryService> _graphs = [];
     private CancellationTokenSource? _analysis;
     private string? _selected;
+    private string? _loadedSnapshotId;
     private int _selectionVersion;
     private bool _closed;
     private IGraphQueryService? ActiveGraph => _graphs.GetValueOrDefault((GraphMode)_mode.SelectedIndex);
@@ -51,9 +54,11 @@ public sealed class MainWindow : Window
         Title = "Unity Dependency Explorer";
         Width = 1280; Height = 760; MinWidth = 1100; MinHeight = 650;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        var projectRow = new Grid { ColumnDefinitions = new("*,Auto,Auto,Auto"), ColumnSpacing = 8 };
+        var projectRow = new Grid { ColumnDefinitions = new("*,Auto,Auto,Auto,Auto"), ColumnSpacing = 8 };
         Add(projectRow, _path, 0, 0); Add(projectRow, _browse, 0, 1);
-        Add(projectRow, _analyze, 0, 2); Add(projectRow, _cancel, 0, 3);
+        Add(projectRow, _analyze, 0, 2); Add(projectRow, _rebuild, 0, 3); Add(projectRow, _cancel, 0, 4);
+        ToolTip.SetTip(_analyze, "Update the graphs. Reuses saved graphs when the project did not change.");
+        ToolTip.SetTip(_rebuild, "Run Unity and Roslyn again for every graph.");
         var modeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         modeRow.Children.Add(_mode);
         modeRow.Children.Add(_showConnected);
@@ -90,13 +95,14 @@ public sealed class MainWindow : Window
     _packagesScrollViewer.Content = _packagesList;
 
         _browse.Click += async (_, _) => await BrowseAsync();
-        _analyze.Click += async (_, _) => await AnalyzeAsync();
+        _analyze.Click += async (_, _) => await AnalyzeAsync(rebuild: false);
+        _rebuild.Click += async (_, _) => await AnalyzeAsync(rebuild: true);
         _cancel.Click += (_, _) => _analysis?.Cancel();
         _path.TextChanged += async (_, _) =>
         {
             if (_analysis is null)
             {
-                _graphs.Clear();
+                _graphs.Clear(); _loadedSnapshotId = null;
                 _status.Text = "Project changed. Analyze to load its graphs.";
                 await ResetSelectionAsync(); RefreshNodes();
             }
@@ -126,58 +132,69 @@ public sealed class MainWindow : Window
         {
             var folders = await StorageProvider.OpenFolderPickerAsync(new() { Title = "Choose Unity project root", AllowMultiple = false });
             if (folders.Count == 0) return;
-            var projectPath = UnityProjectValidator.Validate(folders[0].TryGetLocalPath());
-            _path.Text = projectPath;
-
-            var graphsDirectory = Path.Combine(projectPath,"Library","CodeGraphExtractor","graphs");
-            if (!Directory.Exists(graphsDirectory))
-            {
-               _status.Text = "No existing graphs found. Ready to analyze.";
-               return; 
-            }
-
-            var graphDirectories = Directory.GetDirectories(graphsDirectory);
-
-            if (graphDirectories.Length == 0)
-            {
-                _status.Text = "No existing graphs found. Ready to analyze.";
-                return;
-            }
-
-            //use most recently modified dir
-            var latestDirectory = graphDirectories
-            .OrderByDescending(Directory.GetLastWriteTime)
-            .First();
-
-            var assetPath = Path.Combine(latestDirectory, "asset-graph.json");
-            var codePath = Path.Combine(latestDirectory, "code-graph.json");
-            var codeAssetPath = Path.Combine(latestDirectory, "code-asset-edges.json");
-
-            if (!File.Exists(assetPath) || !File.Exists(codePath) || !File.Exists(codeAssetPath))
-            {
-                _status.Text = "Existing graph files are incomplete. Ready to analyze.";
-                return;
-            }
-
-            _status.Text = "Loading existing graphs...";
-
-            var graphs = GraphQueryService.BuildAll(
-                await File.ReadAllTextAsync(assetPath),
-                await File.ReadAllTextAsync(codePath),
-                await File.ReadAllTextAsync(codeAssetPath));
-
-            _graphs[GraphMode.Asset] = graphs.Asset;
-            _graphs[GraphMode.Code] = graphs.Code;
-            _graphs[GraphMode.CodeAsset] = graphs.CodeAsset;
-
-            RefreshNodes();
-
-            _status.Text = "Existing graphs loaded successfully.";
+            _path.Text = UnityProjectValidator.Validate(folders[0].TryGetLocalPath());
+            await LoadSavedGraphsAsync(_path.Text);
         }
         catch (Exception error) { _status.Text = error.Message; }
     }
 
-    private async Task AnalyzeAsync()
+    // Shows the published graphs at once, so the user does not wait for an analysis to explore them.
+    private async Task LoadSavedGraphsAsync(string path)
+    {
+        if (_analysis is not null) return;
+        try
+        {
+            _analysis = new CancellationTokenSource();
+            SetBusy(true);
+            _status.Text = "Reading saved graphs…";
+            var api = new AnalysisApiClient(_http);
+            var info = await api.GetProjectInfoAsync(path, _analysis.Token);
+            if (info.Snapshot is not { } snapshot || info.AssetGraph is null || info.CodeGraph is null || info.CodeAssetEdges is null)
+            {
+                _status.Text = "No saved graphs. Analyze to create them. Save Unity changes before continuing.";
+                return;
+            }
+            var counts = await LoadGraphsAsync(api, path, snapshot.Id, _analysis.Token);
+            if (_closed) return;
+            _status.Text = $"Loaded saved graphs{DescribeSnapshot(snapshot)}: {counts}. " + info.Changes switch
+            {
+                ProjectChanges.None => "They are current.",
+                ProjectChanges.Code => "C# files changed. Analyze updates the code graph without Unity.",
+                _ => "The project changed. Analyze to update the graphs."
+            };
+        }
+        catch (OperationCanceledException) { _status.Text = "Loading cancelled."; }
+        catch (HttpRequestException error) { _status.Text = $"Could not read saved graphs: {error.Message} Ensure AnalysisApi is running at http://127.0.0.1:5288."; }
+        catch (Exception error) { _status.Text = "Could not read saved graphs: " + error.Message; }
+        finally { _analysis?.Dispose(); _analysis = null; if (!_closed) SetBusy(false); }
+    }
+
+    private static string DescribeSnapshot(GraphSnapshot snapshot)
+    {
+        var git = snapshot.Git is { } state
+            ? $", commit {state.Commit[..8]}{(state.IsDirty ? " with uncommitted changes" : "")}" : "";
+        return $" ({snapshot.CreatedUtc.ToLocalTime():g}{git})";
+    }
+
+    private async Task<string> LoadGraphsAsync(AnalysisApiClient api, string path, string snapshotId, CancellationToken token)
+    {
+        var assets = await api.GetAssetGraphAsync(path, token);
+        var code = await api.GetCodeGraphAsync(path, token);
+        var codeAsset = await api.GetCodeAssetEdgesAsync(path, token);
+        var loaded = await Task.Run(() => GraphQueryService.BuildAll(assets, code, codeAsset), token);
+        token.ThrowIfCancellationRequested();
+        if (_closed) return "";
+        await ResetSelectionAsync();
+        _graphs[GraphMode.Asset] = loaded.Asset;
+        _graphs[GraphMode.Code] = loaded.Code;
+        _graphs[GraphMode.CodeAsset] = loaded.CodeAsset;
+        _loadedSnapshotId = snapshotId;
+        RefreshNodes();
+        return $"{loaded.Asset.Nodes.Count:N0} assets, {loaded.Code.Nodes.Count:N0} code nodes, " +
+            $"{loaded.CodeAsset.Relationships.Count:N0} Code-Asset relationships";
+    }
+
+    private async Task AnalyzeAsync(bool rebuild)
     {
         if (_analysis is not null) return;
         try
@@ -185,24 +202,22 @@ public sealed class MainWindow : Window
             var path = UnityProjectValidator.Validate(_path.Text);
             _analysis = new CancellationTokenSource();
             SetBusy(true);
-            _status.Text = "Analyzing… Unity import and extraction may take several minutes.";
+            _status.Text = rebuild
+                ? "Rebuilding… Unity import and extraction may take several minutes."
+                : "Analyzing… Unchanged graphs are reused. Unity runs only when assets, settings, or the C# file list changed.";
             var api = new AnalysisApiClient(_http);
-            await api.AnalyzeAsync(path, _analysis.Token);
+            var result = await api.AnalyzeAsync(path, _analysis.Token, rebuild);
+            // Keep the loaded graphs and the selection when the API reused the published set.
+            if (result.SnapshotId == _loadedSnapshotId)
+            {
+                _status.Text = $"The graphs are current. Checked in {result.DurationSeconds:N1} s.";
+                return;
+            }
             _status.Text = "Extraction completed. Loading graph engines…";
-            var assets = await api.GetAssetGraphAsync(path, _analysis.Token);
-            var code = await api.GetCodeGraphAsync(path, _analysis.Token);
-            var codeAsset = await api.GetCodeAssetEdgesAsync(path, _analysis.Token);
-            var token = _analysis.Token;
-            var loaded = await Task.Run(() => GraphQueryService.BuildAll(assets, code, codeAsset), token);
-            token.ThrowIfCancellationRequested();
+            var counts = await LoadGraphsAsync(api, path, result.SnapshotId, _analysis.Token);
             if (_closed) return;
-            _graphs[GraphMode.Asset] = loaded.Asset;
-            _graphs[GraphMode.Code] = loaded.Code;
-            _graphs[GraphMode.CodeAsset] = loaded.CodeAsset;
-            var reset = ResetSelectionAsync();
-            RefreshNodes();
-            await reset;
-            _status.Text = $"Analysis completed. {loaded.Asset.Nodes.Count:N0} assets, {loaded.Code.Nodes.Count:N0} code nodes, {loaded.CodeAsset.Relationships.Count:N0} Code-Asset relationships.";
+            var reused = result.ReusedGraphs.Count > 0 ? $" Reused: {string.Join(", ", result.ReusedGraphs)}." : "";
+            _status.Text = $"Analysis completed in {result.DurationSeconds:N1} s: {counts}.{reused} Select or search for a node to explore.";
         }
         catch (OperationCanceledException) { _status.Text = "Analysis cancelled or timed out. No new graph is displayed."; }
         catch (HttpRequestException error) { _status.Text = $"Analysis failed: {error.Message} Ensure AnalysisApi is running at http://127.0.0.1:5288."; }
@@ -212,7 +227,7 @@ public sealed class MainWindow : Window
 
     private void SetBusy(bool busy)
     {
-        _analyze.IsEnabled = _browse.IsEnabled = _path.IsEnabled = _mode.IsEnabled = !busy;
+        _analyze.IsEnabled = _rebuild.IsEnabled = _browse.IsEnabled = _path.IsEnabled = _mode.IsEnabled = !busy;
         _cancel.IsEnabled = busy;
     }
 

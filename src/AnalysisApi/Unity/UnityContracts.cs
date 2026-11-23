@@ -1,16 +1,35 @@
 using System.Text.Json.Serialization;
 using AnalysisApi.Shared;
+using CodeGraphExtractor;
 
 namespace AnalysisApi.Unity;
 
-/// <summary>Identifies a Unity project. Unity Hub supplies the matching Editor when UnityEditorPath is absent.</summary>
-public sealed record UnityProjectRequest(string ProjectPath, string? UnityEditorPath = null);
+/// <summary>
+/// Identifies a Unity project. Unity Hub supplies the matching Editor when UnityEditorPath is absent.
+/// By default the API reuses current graphs. <paramref name="Rebuild"/> generates every requested graph again.
+/// </summary>
+public sealed record UnityProjectRequest(string ProjectPath, string? UnityEditorPath = null, bool Rebuild = false);
+
+/// <summary>Describes the saved project changes since the published graphs were created.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ProjectChanges>))]
+public enum ProjectChanges
+{
+    /// <summary>The published graphs are current.</summary>
+    None,
+    /// <summary>Only the contents of existing C# files changed. An analysis runs Roslyn without Unity.</summary>
+    Code,
+    /// <summary>Assets, settings, packages, or the C# file list changed, or no usable graphs exist. An analysis runs Unity.</summary>
+    Full
+}
 
 public sealed record UnityEditorStatus(bool IsConnected, bool IsPlaying);
 
 public sealed record UnityEditorInstallation(string Version, string ExecutablePath);
 
-/// <summary>Reports the required Editor, exporter installation, and existing results. An extraction request installs a missing exporter.</summary>
+/// <summary>
+/// Reports the required Editor, exporter installation, and existing results. An extraction request installs a missing exporter.
+/// <see cref="Snapshot"/> describes the published graphs. <see cref="Changes"/> compares them with the saved project files.
+/// </summary>
 public sealed record UnityProjectInfo(
     string ProjectPath,
     string UnityVersion,
@@ -18,7 +37,9 @@ public sealed record UnityProjectInfo(
     bool IsExporterPackageInstalled,
     GeneratedFileInfo? AssetGraph,
     GeneratedFileInfo? CodeGraph,
-    GeneratedFileInfo? CodeAssetEdges);
+    GeneratedFileInfo? CodeAssetEdges,
+    GraphSnapshot? Snapshot,
+    ProjectChanges Changes);
 
 /// <summary>Describes the Unity asset-scan JSON returned by GET /api/unity/asset-graph.</summary>
 public sealed record UnityAssetGraph(IReadOnlyList<UnityAsset> Items);
@@ -29,3 +50,46 @@ public sealed record UnityAsset(
     [property: JsonPropertyName("_path")] string Path,
     [property: JsonPropertyName("_type")] string Type,
     [property: JsonPropertyName("_dependencies")] IReadOnlyList<string> Dependencies);
+
+/// <summary>
+/// Describes one published graph set. The API writes it as <c>snapshot.json</c> in the graph-set directory,
+/// so the set and its description are published together.
+/// </summary>
+/// <param name="Id">The graph-set directory name.</param>
+/// <param name="PreviousId">The graph set that this set replaced. <c>GET /api/unity/diff</c> compares the two sets.</param>
+/// <param name="ToolVersion">Identifies the extractor build. A different build ignores this snapshot for reuse.</param>
+/// <param name="Git">The commit and uncommitted-change state when the analysis started. Null when the project is not in a git work tree.</param>
+/// <param name="CompilationManifestSha256">The hash of the compilation manifest that Roslyn read.</param>
+/// <param name="CodeAssetReferencesSha256">The hash of the Unity reference data that the edges used.</param>
+public sealed record GraphSnapshot(
+    string Id,
+    string? PreviousId,
+    DateTimeOffset CreatedUtc,
+    string ToolVersion,
+    string UnityVersion,
+    GitState? Git,
+    SnapshotGraph<AssetGraphSummary>? AssetGraph,
+    SnapshotGraph<CodeGraphSummary>? CodeGraph,
+    SnapshotGraph<CodeAssetEdgesSummary>? CodeAssetEdges,
+    string? CompilationManifestSha256,
+    string? CodeAssetReferencesSha256);
+
+/// <summary>Gives the saved project inputs that one published graph was created from.</summary>
+public sealed record SnapshotGraph<TSummary>(ProjectFingerprint Fingerprint, TSummary Summary);
+
+/// <summary>Records the git commit and whether <c>Assets/</c>, <c>Packages/</c>, or <c>ProjectSettings/</c> had uncommitted changes.</summary>
+public sealed record GitState(string Commit, bool IsDirty);
+
+/// <summary>Lists the nodes and edges that one published graph added or removed compared with the graph set it replaced.</summary>
+/// <remarks>Code-to-asset edge files have no nodes of their own, so their node lists are empty.</remarks>
+public sealed record GraphDiff(
+    GraphFileKind Kind,
+    string FromSnapshotId,
+    string ToSnapshotId,
+    IReadOnlyList<string> AddedNodes,
+    IReadOnlyList<string> RemovedNodes,
+    IReadOnlyList<GraphDiffEdge> AddedEdges,
+    IReadOnlyList<GraphDiffEdge> RemovedEdges);
+
+/// <summary>Identifies an edge by its endpoint IDs and relationship. Asset dependencies use the relationship <c>DependsOn</c>.</summary>
+public sealed record GraphDiffEdge(string Source, string Target, string Relationship);

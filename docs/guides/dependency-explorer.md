@@ -49,6 +49,17 @@ The project root must contain `Assets`, `Packages`, and `ProjectSettings`.
 You can also enter the folder path directly.
 The API installs a missing exporter, as described in the [API guide](analysis-api.md#project-prerequisites).
 
+## Saved graphs
+
+**Browse…** loads the saved graphs of the project.
+The status line shows when the API created them and if they are current:
+
+| Status | Next step |
+| --- | --- |
+| **They are current.** | No analysis is necessary. |
+| **C# files changed.** | Click **Analyze**. Unity does not run. |
+| **The project changed.** | Click **Analyze**. Unity runs. |
+
 ![Dependency Explorer with a selected prefab, its script dependency, and the dependency query list.](../images/dependency-explorer-assets.png)
 
 The canvas stays empty until you select a node.
@@ -71,6 +82,8 @@ The status line reports nodes and edges that the canvas omits.
 | **Fit graph** | Fit the visible graph inside the canvas. |
 | Mouse wheel | Zoom. |
 | Drag the canvas | Pan. |
+| **Analyze** | Update the changed graphs. |
+| **Rebuild** | Create all graphs again. Use after you rename a serialized field. |
 | **Cancel** | Cancel the HTTP operation. |
 
 ![The selected node uses its dependencies. Its dependents can be affected by a change.](../images/dependency-queries.svg)

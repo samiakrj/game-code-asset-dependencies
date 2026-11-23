@@ -56,6 +56,15 @@ public static class UnityEndpoints
             "Returns the stored code graph.");
         MapGeneratedFile<CodeAssetEdgeDocument>(unity, "/code-asset-edges", "GetUnityCodeAssetEdges", GraphFileKind.CodeAssetEdges,
             "Returns the stored code-to-asset edges and diagnostics.");
+
+        unity.MapGet("/diff", (string projectPath, GraphFileKind kind, UnityProjectAnalyzer analyzer) =>
+                Run(() => analyzer.GetGraphDiff(projectPath, kind)))
+            .WithName("GetUnityGraphDiff")
+            .WithSummary("Lists the nodes and edges that the current graph added or removed compared with the graph set it replaced.")
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
         return endpoints;
     }
 

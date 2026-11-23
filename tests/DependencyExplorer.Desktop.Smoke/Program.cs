@@ -69,8 +69,22 @@ internal sealed class SmokeApp : Application
         await UntilAsync(() => Task.FromResult(analyze.IsEnabled), 600);
         var status = Field<TextBlock>(window, "_status").Text ?? "";
         Console.WriteLine(status);
-        if (!status.StartsWith("Analysis completed.")) throw new Exception(status);
+        if (!status.StartsWith("Analysis completed") && !status.StartsWith("The graphs are current")) throw new Exception(status);
         await AssertCountAsync(renderer, 0);
+        // Opening a project loads its published graphs without an analysis.
+        Field<TextBox>(window, "_path").Text = "";
+        Field<TextBox>(window, "_path").Text = Program.ProjectPath;
+        var loadSaved = typeof(MainWindow).GetMethod("LoadSavedGraphsAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        await (Task)loadSaved.Invoke(window, [Program.ProjectPath])!;
+        status = Field<TextBlock>(window, "_status").Text ?? "";
+        if (!status.StartsWith("Loaded saved graphs") || Field<Dictionary<GraphMode, IGraphQueryService>>(window, "_graphs").Count != 3)
+            throw new Exception(status);
+        Console.WriteLine("PASS: " + status);
+        analyze.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await UntilAsync(() => Task.FromResult(analyze.IsEnabled), 600);
+        status = Field<TextBlock>(window, "_status").Text ?? "";
+        if (!status.StartsWith("The graphs are current")) throw new Exception("An unchanged project must reuse the loaded graphs: " + status);
+        Console.WriteLine("PASS: " + status);
         foreach (var mode in Enum.GetValues<GraphMode>())
         {
             Field<ComboBox>(window, "_mode").SelectedIndex = (int)mode;

@@ -11,19 +11,17 @@ internal static class RoslynCodeGraphBuilder
     internal static CodeGraph BuildCodeGraph(
         IReadOnlyList<CSharpCompilation> compilations,
         string unityProjectRootPath,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<CSharpCompilation, AssemblyResults>? storedResults = null)
     {
+        // Trees are read in parallel. Merging in tree order keeps the result identical to a sequential read.
         var nodesById = new Dictionary<string, CodeNode>(StringComparer.Ordinal);
-        foreach (var compilation in compilations)
-        {
-            foreach (var syntaxTree in compilation.SyntaxTrees)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!UnityProjectPaths.IsProjectSourceFile(syntaxTree.FilePath, unityProjectRootPath)) continue;
-                CollectNodesFromSyntaxTree(
-                    compilation, syntaxTree, unityProjectRootPath, nodesById, cancellationToken);
-            }
-        }
+        var assemblyNodes = CollectByCompilation(compilations, unityProjectRootPath,
+            compilation => storedResults?[compilation].Nodes,
+            (compilation, nodes) => { if (storedResults is not null) storedResults[compilation].Nodes = nodes; },
+            (compilation, syntaxTree) => CollectNodesFromSyntaxTree(compilation, syntaxTree, unityProjectRootPath, cancellationToken),
+            cancellationToken);
+        foreach (var node in assemblyNodes.SelectMany(nodes => nodes)) nodesById.TryAdd(node.Id, node);
 
         string? GetProjectTypeNodeId(ISymbol symbol)
         {
@@ -42,7 +40,7 @@ internal static class RoslynCodeGraphBuilder
 
         var dependencyEdges = RoslynDependencyCollector.CollectDependencyEdges(
             compilations, unityProjectRootPath, GetProjectTypeNodeId,
-            GetProjectTypeDeclarationFilePaths, cancellationToken);
+            GetProjectTypeDeclarationFilePaths, cancellationToken, storedResults);
         return new CodeGraph(1,
             nodesById.Values.OrderBy(node => node.Id, StringComparer.Ordinal).ToArray(),
             dependencyEdges.Edges.OrderBy(edge => edge.SourceNodeId, StringComparer.Ordinal)
@@ -53,10 +51,40 @@ internal static class RoslynCodeGraphBuilder
                 .ThenBy(edge => edge.Relationship, StringComparer.Ordinal).ToArray());
     }
 
-    private static void CollectNodesFromSyntaxTree(
-        CSharpCompilation compilation, SyntaxTree syntaxTree, string unityProjectRootPath,
-        IDictionary<string, CodeNode> nodesById, CancellationToken cancellationToken)
+    /// <summary>
+    /// Collects items from the project trees of each compilation, in compilation and tree order.
+    /// Trees of compilations without stored items run in parallel. Stored items replace the work for their compilation.
+    /// </summary>
+    internal static IReadOnlyList<T>[] CollectByCompilation<T>(
+        IReadOnlyList<CSharpCompilation> compilations, string unityProjectRootPath,
+        Func<CSharpCompilation, IReadOnlyList<T>?> getStoredItems, Action<CSharpCompilation, IReadOnlyList<T>> storeItems,
+        Func<CSharpCompilation, SyntaxTree, IEnumerable<T>> collectTree, CancellationToken cancellationToken)
     {
+        var stored = compilations.Select(getStoredItems).ToArray();
+        var pendingTrees = GetProjectSyntaxTrees(
+            compilations.Where((_, index) => stored[index] is null).ToArray(), unityProjectRootPath);
+        var treeItems = ParallelWork.Map(pendingTrees, cancellationToken,
+            pending => collectTree(pending.Compilation, pending.SyntaxTree).ToArray());
+        var collected = compilations.Where((_, index) => stored[index] is null).ToDictionary(c => c, _ => new List<T>());
+        for (var treeIndex = 0; treeIndex < pendingTrees.Length; treeIndex++)
+            collected[pendingTrees[treeIndex].Compilation].AddRange(treeItems[treeIndex]);
+        foreach (var (compilation, items) in collected) storeItems(compilation, items);
+        return compilations.Select((compilation, index) => stored[index] ?? collected[compilation]).ToArray();
+    }
+
+    /// <summary>Lists project syntax trees in compilation and tree order.</summary>
+    internal static (CSharpCompilation Compilation, SyntaxTree SyntaxTree)[] GetProjectSyntaxTrees(
+        IReadOnlyList<CSharpCompilation> compilations, string unityProjectRootPath) =>
+        compilations.SelectMany(compilation => compilation.SyntaxTrees
+                .Where(syntaxTree => UnityProjectPaths.IsProjectSourceFile(syntaxTree.FilePath, unityProjectRootPath))
+                .Select(syntaxTree => (compilation, syntaxTree)))
+            .ToArray();
+
+    private static List<CodeNode> CollectNodesFromSyntaxTree(
+        CSharpCompilation compilation, SyntaxTree syntaxTree, string unityProjectRootPath, CancellationToken cancellationToken)
+    {
+        var nodes = new List<CodeNode>();
+        var seenIds = new HashSet<string>(StringComparer.Ordinal);
         var semanticModel = compilation.GetSemanticModel(syntaxTree);
         foreach (var declaration in syntaxTree.GetRoot(cancellationToken).DescendantNodes())
         {
@@ -70,13 +98,14 @@ internal static class RoslynCodeGraphBuilder
             };
             if (namedType is null) continue;
             var codeNodeId = CreateTypeId(namedType.OriginalDefinition);
-            if (nodesById.ContainsKey(codeNodeId)) continue;
+            if (!seenIds.Add(codeNodeId)) continue;
             var declarationLocations = GetProjectDeclarationLocations(namedType, unityProjectRootPath);
             if (declarationLocations.Length == 0)
                 throw new InvalidOperationException($"Project type '{namedType}' has no included source declaration.");
-            nodesById.Add(codeNodeId, new CodeNode(codeNodeId, namedType.Name,
+            nodes.Add(new CodeNode(codeNodeId, namedType.Name,
                 namedType.ToDisplayString(FullyQualifiedFormat), GetNodeKind(namedType), declarationLocations));
         }
+        return nodes;
     }
 
     private static string GetNodeKind(INamedTypeSymbol namedType) => namedType.TypeKind switch

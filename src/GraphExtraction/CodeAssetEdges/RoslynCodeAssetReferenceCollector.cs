@@ -12,19 +12,42 @@ internal static class RoslynCodeAssetReferenceCollector
             "LoadAllAssets", "LoadAllAssetsAsync", "LoadAssetWithSubAssets", "LoadAssetWithSubAssetsAsync", "LoadFromFile", "LoadFromFileAsync" };
     internal static (IReadOnlyList<SerializedCodeField> Fields, IReadOnlyList<CodeAssetLoadReference> References) CollectAssetReferences(
         IReadOnlyList<CSharpCompilation> compilations, string unityProjectRootPath,
-        Func<ISymbol, string?> getProjectTypeNodeId, CancellationToken cancellationToken)
+        Func<ISymbol, string?> getProjectTypeNodeId, CancellationToken cancellationToken,
+        IReadOnlyDictionary<CSharpCompilation, AssemblyResults>? storedResults = null)
     {
+        // The names only skip calls early. A call produces a reference only through its target method, which belongs to
+        // the calling assembly or one that it references, so stored results stay valid when other assemblies change.
+        var projectTrees = RoslynCodeGraphBuilder.GetProjectSyntaxTrees(compilations, unityProjectRootPath);
+        var forwardingMethodNames = ParallelWork.Map(projectTrees, cancellationToken, source => source.SyntaxTree
+                .GetRoot(cancellationToken).DescendantNodes().OfType<MethodDeclarationSyntax>()
+                .Where(method => (method.ExpressionBody?.Expression ?? (method.Body?.Statements is [ReturnStatementSyntax statement] ? statement.Expression : null))
+                    is InvocationExpressionSyntax)
+                .Select(method => method.Identifier.ValueText).ToArray())
+            .SelectMany(names => names).ToHashSet(StringComparer.Ordinal);
+        var unityApiTypesByCompilation = compilations.ToDictionary(compilation => compilation,
+            compilation => FindUnityApiTypes(compilation, unityProjectRootPath));
+        // Each tree collects its own results in parallel. Merging in tree order keeps the first field that a sequential read keeps.
+        var assemblyResults = RoslynCodeGraphBuilder.CollectByCompilation(compilations, unityProjectRootPath,
+            compilation => storedResults?[compilation].AssetReferences,
+            (compilation, items) => { if (storedResults is not null) storedResults[compilation].AssetReferences = items; },
+            (compilation, syntaxTree) =>
+            {
+                var treeFields = new Dictionary<(string Type, string Name), SerializedCodeField>();
+                var treeReferences = new HashSet<CodeAssetLoadReference>();
+                CollectSyntaxTreeReferences(compilation.GetSemanticModel(syntaxTree), syntaxTree, unityProjectRootPath,
+                    getProjectTypeNodeId, unityApiTypesByCompilation[compilation], forwardingMethodNames, treeFields, treeReferences,
+                    cancellationToken);
+                return treeFields.Values.Select(field => ((SerializedCodeField?)field, (CodeAssetLoadReference?)null))
+                    .Concat(treeReferences.Select(reference => ((SerializedCodeField?)null, (CodeAssetLoadReference?)reference)));
+            },
+            cancellationToken);
         var fieldsByTypeAndName = new Dictionary<(string Type, string Name), SerializedCodeField>();
         var assetReferences = new HashSet<CodeAssetLoadReference>();
-        var forwardingMethodNames = compilations.SelectMany(compilation => compilation.SyntaxTrees)
-            .Where(tree => UnityProjectPaths.IsProjectSourceFile(tree.FilePath, unityProjectRootPath))
-            .SelectMany(tree => tree.GetRoot(cancellationToken).DescendantNodes().OfType<MethodDeclarationSyntax>())
-            .Where(method => (method.ExpressionBody?.Expression ?? (method.Body?.Statements is [ReturnStatementSyntax statement] ? statement.Expression : null))
-                is InvocationExpressionSyntax)
-            .Select(method => method.Identifier.ValueText).ToHashSet(StringComparer.Ordinal);
-        foreach (var compilation in compilations)
-            CollectCompilationReferences(compilation, unityProjectRootPath, getProjectTypeNodeId,
-                forwardingMethodNames, fieldsByTypeAndName, assetReferences, cancellationToken);
+        foreach (var (field, reference) in assemblyResults.SelectMany(items => items))
+        {
+            if (field is not null) fieldsByTypeAndName.TryAdd((field.CodeNodeId, field.FieldName), field);
+            if (reference is not null) assetReferences.Add(reference);
+        }
         return (fieldsByTypeAndName.Values.OrderBy(field => field.CodeNodeId, StringComparer.Ordinal)
                 .ThenBy(field => field.FieldName, StringComparer.Ordinal).ToArray(),
             assetReferences.OrderBy(reference => reference.CodeNodeId, StringComparer.Ordinal)
@@ -33,12 +56,9 @@ internal static class RoslynCodeAssetReferenceCollector
                 .ThenBy(reference => reference.Api, StringComparer.Ordinal).ToArray());
     }
 
-    private static void CollectCompilationReferences(CSharpCompilation compilation, string unityProjectRootPath,
-        Func<ISymbol, string?> getProjectTypeNodeId, IReadOnlySet<string> forwardingMethodNames,
-        Dictionary<(string Type, string Name), SerializedCodeField> fieldsByTypeAndName,
-        HashSet<CodeAssetLoadReference> assetReferences, CancellationToken cancellationToken)
-    {
-        var unityApiTypes = (
+    private static (INamedTypeSymbol? ObjectType, INamedTypeSymbol? ResourcesType, INamedTypeSymbol? AssetDatabaseType,
+        INamedTypeSymbol? AddressablesType, INamedTypeSymbol? AssetReferenceType, INamedTypeSymbol? SceneManagerType, INamedTypeSymbol? AssetBundleType)
+        FindUnityApiTypes(CSharpCompilation compilation, string unityProjectRootPath) => (
             ObjectType: FindUnityMetadataType(compilation, unityProjectRootPath, "UnityEngine.Object", "UnityEngine.CoreModule", "UnityEngine"),
             ResourcesType: FindUnityMetadataType(compilation, unityProjectRootPath, "UnityEngine.Resources", "UnityEngine.CoreModule", "UnityEngine"),
             AssetDatabaseType: FindUnityMetadataType(compilation, unityProjectRootPath, "UnityEditor.AssetDatabase", "UnityEditor.CoreModule", "UnityEditor"),
@@ -46,14 +66,6 @@ internal static class RoslynCodeAssetReferenceCollector
             AssetReferenceType: FindUnityMetadataType(compilation, unityProjectRootPath, "UnityEngine.AddressableAssets.AssetReference", "Unity.Addressables"),
             SceneManagerType: FindUnityMetadataType(compilation, unityProjectRootPath, "UnityEngine.SceneManagement.SceneManager", "UnityEngine.CoreModule", "UnityEngine"),
             AssetBundleType: FindUnityMetadataType(compilation, unityProjectRootPath, "UnityEngine.AssetBundle", "UnityEngine.AssetBundleModule", "UnityEngine"));
-        foreach (var syntaxTree in compilation.SyntaxTrees)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!UnityProjectPaths.IsProjectSourceFile(syntaxTree.FilePath, unityProjectRootPath)) continue;
-            CollectSyntaxTreeReferences(compilation.GetSemanticModel(syntaxTree), syntaxTree, unityProjectRootPath,
-                getProjectTypeNodeId, unityApiTypes, forwardingMethodNames, fieldsByTypeAndName, assetReferences, cancellationToken);
-        }
-    }
 
     private static void CollectSyntaxTreeReferences(SemanticModel semanticModel, SyntaxTree syntaxTree, string unityProjectRootPath,
         Func<ISymbol, string?> getProjectTypeNodeId,
