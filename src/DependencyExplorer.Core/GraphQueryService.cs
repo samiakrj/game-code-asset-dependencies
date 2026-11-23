@@ -23,7 +23,7 @@ public static class GraphQueryService
             if (!engine.Build(codeAssetJson))
                 throw new InvalidDataException("Code-Asset graph validation failed. Check the schema version, relationships and endpoints in code-asset-edges.json.");
         }
-        catch (Exception error) when (error is JsonException or ArgumentException or NullReferenceException)
+        catch (Exception error) when (error is JsonException or ArgumentException)
         {
             throw new InvalidDataException("Could not read code-asset-edges.json as a valid Code-Asset graph.", error);
         }

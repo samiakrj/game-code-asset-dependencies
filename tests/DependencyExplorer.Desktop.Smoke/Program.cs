@@ -64,12 +64,17 @@ internal sealed class SmokeApp : Application
         }
         Field<TextBox>(window, "_path").Text = Program.ProjectPath;
         var analyze = Field<Button>(window, "_analyze");
-        analyze.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        if (analyze.IsEnabled) throw new Exception("Analyze did not enter busy state.");
-        await UntilAsync(() => Task.FromResult(analyze.IsEnabled), 600);
-        var status = Field<TextBlock>(window, "_status").Text ?? "";
-        Console.WriteLine(status);
-        if (!status.StartsWith("Analysis completed") && !status.StartsWith("The graphs are current")) throw new Exception(status);
+        var status = "";
+        // The first import of a new project writes .meta files and settings, so analyze twice before the reuse checks.
+        for (var run = 0; run < 2; run++)
+        {
+            analyze.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (analyze.IsEnabled) throw new Exception("Analyze did not enter busy state.");
+            await UntilAsync(() => Task.FromResult(analyze.IsEnabled), 600);
+            status = Field<TextBlock>(window, "_status").Text ?? "";
+            Console.WriteLine(status);
+            if (!status.StartsWith("Analysis completed") && !status.StartsWith("The graphs are current")) throw new Exception(status);
+        }
         await AssertCountAsync(renderer, 0);
         // Opening a project loads its published graphs without an analysis.
         Field<TextBox>(window, "_path").Text = "";

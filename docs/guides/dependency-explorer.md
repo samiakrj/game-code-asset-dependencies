@@ -151,9 +151,7 @@ Dependency queries follow outgoing cross-graph edges. Dependents and impact quer
 follow incoming cross-graph edges. Asset-only and code-only edges are available
 in their respective modes.
 
-Potential links participate in traversal. The adapter retains diagnostics and
-source sites, including paths, line and column numbers, and potential and
-editor-only flags. A desktop details panel for those records is future work.
+Potential links participate in traversal.
 
 ## Tests
 

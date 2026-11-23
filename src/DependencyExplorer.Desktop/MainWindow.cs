@@ -238,7 +238,7 @@ public sealed class MainWindow : Window
 
         var matches = (ActiveGraph?.Nodes ?? [])
             .Where(n =>
-                $"{n.Name} {n.Path} {n.TypeLabel} {n.Id} {n.QualifiedName}".Contains(term, StringComparison.OrdinalIgnoreCase))
+                $"{n.Name} {n.Path} {n.Kind} {n.Id} {n.QualifiedName}".Contains(term, StringComparison.OrdinalIgnoreCase))
             .Where(n =>
                 _showConnected.IsChecked != true || graph!.NodesWithConnections.Contains(n.Id))
             .Where(IsPackageVisible).ToArray();
@@ -360,7 +360,7 @@ public sealed class MainWindow : Window
             var selection = await Task.Run(() => graph.Select(id, transitive, impact));
             if (_closed || version != _selectionVersion) return;
             var node = selection.Node;
-            _metadata.Text = $"{node.Name}\nType: {node.TypeLabel}\nPath: {node.Path}\nID: {node.Id}\n{node.QualifiedName}";
+            _metadata.Text = $"{node.Name}\nType: {node.Kind}\nPath: {node.Path}\nID: {node.Id}\n{node.QualifiedName}";
             _queries.ItemsSource = new[] {
                 QueryTab("Dependencies", selection.Dependencies), QueryTab("Dependents", selection.Dependents),
                 QueryTab("Transitive", selection.TransitiveDependencies), QueryTab("Impact", selection.ImpactSet) };

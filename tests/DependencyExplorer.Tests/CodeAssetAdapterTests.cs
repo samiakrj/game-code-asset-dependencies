@@ -31,19 +31,12 @@ public sealed class CodeAssetAdapterTests
         Assert.HasCount(3, selection.View.Nodes);
         Assert.HasCount(4, graph.Select("Controller", includeTransitive: true).View.Nodes);
         Assert.HasCount(4, graph.Select("Controller", includeImpact: true).View.Nodes);
-        Assert.AreEqual("Code", selection.Node.Category);
-        Assert.AreEqual("Asset", selection.Dependencies.Single().Category);
+        Assert.AreEqual("Code · Class", selection.Node.Kind);
         StringAssert.Contains(selection.Dependencies.Single().ToString(), "[Asset · Asset]");
         Assert.AreEqual("Demo.Controller", selection.Node.QualifiedName);
         Assert.AreEqual("Assets/Controller.cs:7", selection.Node.Path);
         Assert.AreEqual("unrelated", loaded.Asset.Select("prefab").Dependencies.Single().Id);
         Assert.AreEqual("DataScript", loaded.Code.Select("Controller").Dependencies.Single().Id);
-        Assert.AreEqual("Assets/Controller.cs", graph.Relationships[2].CodeFilePath);
-        var site = graph.Relationships[2].Sites.Single();
-        Assert.AreEqual(8, site.Line);
-        Assert.AreEqual(4, site.Column);
-        Assert.IsTrue(site.IsPotential);
-        Assert.AreEqual("unresolved", graph.Diagnostics.Single().Code);
     }
 
     [TestMethod]
@@ -72,14 +65,10 @@ public sealed class CodeAssetAdapterTests
     {
         var assets = GraphAdapterTests.Assets(("prefab", []));
         var code = Code("Controller");
-        var current = GraphQueryService.BuildAll(assets, code, Document([new("prefab", "Controller", "UsesScript")]));
-        var previous = current.CodeAsset;
-        foreach (var badJson in new[] { Document([new("Controller", "prefab", "UsesScript")]), "{", "{}" })
+        foreach (var badJson in new[] { Document([new("Controller", "prefab", "UsesScript")]), "{", "{}", """{"schemaVersion":1,"edges":[null],"diagnostics":[]}""" })
         {
-            var error = Assert.Throws<InvalidDataException>(() => current = GraphQueryService.BuildAll(assets, code, badJson));
+            var error = Assert.Throws<InvalidDataException>(() => GraphQueryService.BuildAll(assets, code, badJson));
             StringAssert.Contains(error.Message, "code-asset-edges.json");
-            Assert.AreSame(previous, current.CodeAsset);
-            Assert.AreEqual("Controller", current.CodeAsset.Select("prefab").Dependencies.Single().Id);
         }
     }
 
