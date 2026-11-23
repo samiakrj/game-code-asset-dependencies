@@ -1,0 +1,105 @@
+using System.Text.Json;
+using DependencyExplorer.Core;
+
+namespace DependencyExplorer.Tests;
+
+[TestClass]
+public sealed class CodeAssetAdapterTests
+{
+    [TestMethod]
+    public void UsesCrossGraphDirectionsAndSharedTraversal()
+    {
+        var assets = GraphAdapterTests.Assets(("prefab", ["unrelated"]), ("data", []), ("unrelated", []));
+        var loaded = GraphQueryService.BuildAll(assets, Code("Controller", "DataScript"), Document([
+            new("prefab", "Controller", "UsesScript"),
+            new("Controller", "data", "ReferencesAsset"),
+            new("Controller", "data", "LoadsAsset"),
+            new("data", "DataScript", "UsesScript"),
+            new("DataScript", "prefab", "ReferencesAsset")
+        ]));
+        var graph = loaded.CodeAsset;
+        var selection = graph.Select("Controller");
+        Assert.AreEqual("data", selection.Dependencies.Single().Id);
+        Assert.AreEqual("prefab", selection.Dependents.Single().Id);
+        CollectionAssert.AreEquivalent(new[] { "data", "DataScript", "prefab" }, Ids(selection.TransitiveDependencies));
+        CollectionAssert.AreEquivalent(new[] { "prefab", "DataScript", "data" }, Ids(selection.ImpactSet));
+        CollectionAssert.AreEquivalent(new[] {
+            new ViewEdge("prefab", "Controller", "UsesScript"),
+            new ViewEdge("Controller", "data", "ReferencesAsset"),
+            new ViewEdge("Controller", "data", "LoadsAsset")
+        }, selection.View.Edges.ToArray());
+        Assert.HasCount(3, selection.View.Nodes);
+        Assert.HasCount(4, graph.Select("Controller", includeTransitive: true).View.Nodes);
+        Assert.HasCount(4, graph.Select("Controller", includeImpact: true).View.Nodes);
+        Assert.AreEqual("Code", selection.Node.Category);
+        Assert.AreEqual("Asset", selection.Dependencies.Single().Category);
+        StringAssert.Contains(selection.Dependencies.Single().ToString(), "[Asset · Asset]");
+        Assert.AreEqual("Demo.Controller", selection.Node.QualifiedName);
+        Assert.AreEqual("Assets/Controller.cs:7", selection.Node.Path);
+        Assert.AreEqual("unrelated", loaded.Asset.Select("prefab").Dependencies.Single().Id);
+        Assert.AreEqual("DataScript", loaded.Code.Select("Controller").Dependencies.Single().Id);
+        Assert.AreEqual("Assets/Controller.cs", graph.Relationships[2].CodeFilePath);
+        var site = graph.Relationships[2].Sites.Single();
+        Assert.AreEqual(8, site.Line);
+        Assert.AreEqual(4, site.Column);
+        Assert.IsTrue(site.IsPotential);
+        Assert.AreEqual("unresolved", graph.Diagnostics.Single().Code);
+    }
+
+    [TestMethod]
+    public void DenseCrossGraphPreservesBothViewLimitsAndCompleteQueries()
+    {
+        var assets = Enumerable.Range(0, 35).Select(i => $"asset{i:D2}").ToArray();
+        var code = Enumerable.Range(0, 35).Select(i => $"code{i:D2}").ToArray();
+        var links = assets.SelectMany(asset => code.SelectMany(type => new Link[] {
+            new(asset, type, "UsesScript"), new(type, asset, "LoadsAsset")
+        })).ToArray();
+        var graph = GraphQueryService.BuildAll(GraphAdapterTests.Assets(assets.Select(id => (id, Array.Empty<string>())).ToArray()),
+            Code(code), Document(links)).CodeAsset;
+        var selection = graph.Select(assets[0], true, true);
+        Assert.HasCount(60, selection.View.Nodes);
+        Assert.HasCount(180, selection.View.Edges);
+        Assert.AreEqual(10, selection.View.OmittedNodes);
+        Assert.AreEqual(35 * 25 * 2 - 180, selection.View.OmittedEdges);
+        Assert.HasCount(35, selection.Dependencies);
+        Assert.HasCount(35, selection.Dependents);
+        Assert.HasCount(69, selection.TransitiveDependencies);
+        Assert.HasCount(69, selection.ImpactSet);
+    }
+
+    [TestMethod]
+    public void InvalidCrossGraphCannotProduceAReplacement()
+    {
+        var assets = GraphAdapterTests.Assets(("prefab", []));
+        var code = Code("Controller");
+        var current = GraphQueryService.BuildAll(assets, code, Document([new("prefab", "Controller", "UsesScript")]));
+        var previous = current.CodeAsset;
+        foreach (var badJson in new[] { Document([new("Controller", "prefab", "UsesScript")]), "{", "{}" })
+        {
+            var error = Assert.Throws<InvalidDataException>(() => current = GraphQueryService.BuildAll(assets, code, badJson));
+            StringAssert.Contains(error.Message, "code-asset-edges.json");
+            Assert.AreSame(previous, current.CodeAsset);
+            Assert.AreEqual("Controller", current.CodeAsset.Select("prefab").Dependencies.Single().Id);
+        }
+    }
+
+    private static string[] Ids(IEnumerable<NodeInfo> nodes) => nodes.Select(node => node.Id).ToArray();
+
+    private static string Code(params string[] ids) => JsonSerializer.Serialize(new {
+        schemaVersion = 1,
+        nodes = ids.Select(id => new { id, name = id, kind = "Class", qualifiedName = "Demo." + id,
+            declarations = new[] { new { filePath = $"Assets/{id}.cs", line = 7 } } }),
+        edges = ids.Zip(ids.Skip(1), (source, target) => new { sourceNodeId = source, targetNodeId = target, relationship = "Uses" }),
+        fileEdges = Array.Empty<object>()
+    });
+
+    private static string Document(Link[] links) => JsonSerializer.Serialize(new {
+        schemaVersion = 1,
+        edges = links.Select(link => new { sourceNodeId = link.Source, targetNodeId = link.Target,
+            relationship = link.Relationship, codeFilePath = "Assets/Controller.cs",
+            sites = new[] { new { kind = "Resources.Load", line = 8, column = 4, isPotential = true } } }),
+        diagnostics = new[] { new { code = "unresolved", message = "Dynamic load key" } }
+    });
+
+    private sealed record Link(string Source, string Target, string Relationship);
+}
