@@ -11,6 +11,7 @@ const cy = cytoscape({
     { selector: 'node[category="dependent"]', style: { 'background-color': '#a75027' } },
     { selector: 'edge', style: { 'curve-style': 'bezier', 'target-arrow-shape': 'triangle',
       'line-color': '#9aa9be', 'target-arrow-color': '#9aa9be', 'width': 1.5 } },
+    { selector: 'edge[?isPotential]', style: {'line-style': 'dashed'} },
     { selector: 'edge[?relationship]', style: { 'label': 'data(relationship)', 'font-size': 9,
       'text-background-color': '#fff', 'text-background-opacity': 0.85, 'text-background-padding': 2 } }
   ]
@@ -22,8 +23,7 @@ window.renderGraph = function (data) {
   const dataset = JSON.stringify([
     data.selectedNodeId,
     data.nodes.map(n => JSON.stringify([n.id, n.label, n.category])).sort(),
-    data.edges.map(e => JSON.stringify([e.source, e.target, e.relationship])).sort()
-  ]);
+    data.edges.map(e => JSON.stringify([e.source, e.target, e.relationship, e.isPotential, e.codeFilePath, e.sites])).sort()]);
   if (dataset === displayedDataset) return true;
   cy.elements().remove();
   cy.add(data.nodes.map(n => ({ data: { id: n.id, label: n.label, category: n.category } })));
@@ -41,5 +41,9 @@ window.fitGraph = () => cy.fit(cy.elements(), 35);
 cy.on('tap', 'node', e => {
   if (typeof window.invokeCSharpAction === 'function')
     window.invokeCSharpAction(JSON.stringify({ type: 'nodeSelected', id: e.target.id() }));
+});
+cy.on('tap', 'edge', e => {
+  if (typeof window.invokeCSharpAction === 'function')
+    window.invokeCSharpAction(JSON.stringify({ type: 'edgeSelected', id: e.target.data() }));
 });
 new ResizeObserver(() => cy.resize()).observe(document.getElementById('graph'));
