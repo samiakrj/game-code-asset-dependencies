@@ -27,6 +27,17 @@ public sealed class AnalysisApiClient(HttpClient http)
             ?? throw new InvalidDataException("The API returned empty project information.");
     }
 
+    /// <summary>Lists the files that a git source changed and the matching graph nodes.</summary>
+    /// <param name="source"><c>uncommitted</c>, <c>commit:&lt;sha&gt;</c>, or <c>since:&lt;sha&gt;</c>.</param>
+    public async Task<GitChangeSet> GetChangesAsync(string projectPath, string source, CancellationToken cancellationToken)
+    {
+        using var response = await http.GetAsync(
+            $"api/unity/changes?projectPath={Uri.EscapeDataString(projectPath)}&source={Uri.EscapeDataString(source)}", cancellationToken);
+        await CheckAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<GitChangeSet>(cancellationToken)
+            ?? throw new InvalidDataException("The API returned empty git changes.");
+    }
+
     public Task<string> GetAssetGraphAsync(string path, CancellationToken token) => GetGraphAsync("asset-graph", path, token);
     public Task<string> GetCodeGraphAsync(string path, CancellationToken token) => GetGraphAsync("code-graph", path, token);
     public Task<string> GetCodeAssetEdgesAsync(string path, CancellationToken token) => GetGraphAsync("code-asset-edges", path, token);

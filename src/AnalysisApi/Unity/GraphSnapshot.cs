@@ -42,12 +42,13 @@ internal static class GraphSnapshots
         return new GitState(commit.Trim(), !string.IsNullOrWhiteSpace(status));
     }
 
-    private static string? RunGit(string workingDirectory, params string[] arguments)
+    /// <summary>Runs git in <paramref name="workingDirectory"/>. Returns null when git fails, times out, or is absent.</summary>
+    internal static string? RunGit(string workingDirectory, params string[] arguments)
     {
         var startInfo = new ProcessStartInfo("git")
         {
             WorkingDirectory = workingDirectory, RedirectStandardOutput = true, RedirectStandardError = true,
-            UseShellExecute = false, CreateNoWindow = true
+            UseShellExecute = false, CreateNoWindow = true, StandardOutputEncoding = System.Text.Encoding.UTF8
         };
         foreach (var argument in arguments) startInfo.ArgumentList.Add(argument);
         try

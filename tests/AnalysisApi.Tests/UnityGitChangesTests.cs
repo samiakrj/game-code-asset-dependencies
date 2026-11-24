@@ -1,0 +1,139 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Json;
+using AnalysisApi.Tests.TestSupport;
+using AnalysisApi.Unity;
+
+namespace AnalysisApi.Tests;
+
+/// <summary>
+/// The git repository is the parent folder of the Unity project, so each test also covers a project in a subfolder.
+/// </summary>
+[TestClass]
+public sealed class UnityGitChangesTests
+{
+    private const string ConsumerId = "UnityAssembly:Assembly-CSharp::T:Consumer";
+    private const string DependencyId = "UnityAssembly:Assembly-CSharp::T:Dependency";
+
+    [TestMethod]
+    public async Task Uncommitted_ListsChangedAndUntrackedProjectFiles()
+    {
+        using var project = new TestUnityProject();
+        using var api = new AnalysisApiFactory(project);
+        using var client = api.CreateClient();
+        await AnalyzeAndCommitAsync(client, project);
+        File.AppendAllText(Path.Combine(project.ProjectPath, "Assets", "Consumer.cs"), " ");
+        File.WriteAllText(Path.Combine(project.ProjectPath, "Assets", "Player.prefab.meta"), "guid: 1");
+        Directory.CreateDirectory(Path.Combine(project.ProjectPath, "Assets", "New"));
+        File.WriteAllText(Path.Combine(project.ProjectPath, "Assets", "New", "Notes.txt"), "new");
+        File.WriteAllText(Path.Combine(RepositoryPath(project), "Outside.txt"), "not in the project");
+
+        var changes = await GetChangesAsync(client, project, "uncommitted");
+
+        CollectionAssert.AreEqual(new[] { "Assets/Consumer.cs", "Assets/New/Notes.txt", "Assets/Player.prefab.meta" }, changes.Paths.ToArray());
+        CollectionAssert.AreEqual(new[] { FakeUnityEditorRunner.PrefabGuid }, changes.AssetNodes.ToArray());
+        CollectionAssert.AreEqual(new[] { ConsumerId }, changes.CodeNodes.ToArray());
+        CollectionAssert.AreEqual(new[] { "Assets/New/Notes.txt" }, changes.UnmatchedPaths.ToArray());
+        Assert.AreEqual(Git(project, "rev-parse", "HEAD").Trim(), changes.Commit);
+    }
+
+    [TestMethod]
+    public async Task CommitAndSince_ListTheFilesOfTheCommitsAndTheUncommittedWork()
+    {
+        using var project = new TestUnityProject();
+        using var api = new AnalysisApiFactory(project);
+        using var client = api.CreateClient();
+        var first = await AnalyzeAndCommitAsync(client, project);
+        File.Delete(Path.Combine(project.ProjectPath, "Assets", "Dependency.cs"));
+        File.WriteAllText(Path.Combine(project.ProjectPath, "Assets", "Removed.cs"), "public class Removed { }");
+        File.WriteAllText(Path.Combine(RepositoryPath(project), "Outside.txt"), "not in the project");
+        Git(project, "add", "-A");
+        Git(project, "commit", "-m", "second");
+        var second = Git(project, "rev-parse", "HEAD").Trim();
+        File.AppendAllText(Path.Combine(project.ProjectPath, "Assets", "Consumer.cs"), " ");
+        File.WriteAllText(Path.Combine(project.ProjectPath, "Assets", "Untracked.txt"), "new");
+
+        var commit = await GetChangesAsync(client, project, "commit:" + second[..10]);
+        var since = await GetChangesAsync(client, project, "since:" + first);
+
+        Assert.AreEqual(second, commit.Commit);
+        CollectionAssert.AreEqual(new[] { "Assets/Dependency.cs", "Assets/Removed.cs" }, commit.Paths.ToArray());
+        // The current graph still has the deleted file's type. Removed.cs is not in the graph.
+        CollectionAssert.AreEqual(new[] { DependencyId }, commit.CodeNodes.ToArray());
+        CollectionAssert.AreEqual(new[] { "Assets/Removed.cs" }, commit.UnmatchedPaths.ToArray());
+        Assert.AreEqual(first, since.Commit);
+        CollectionAssert.AreEqual(new[] { "Assets/Consumer.cs", "Assets/Dependency.cs", "Assets/Removed.cs", "Assets/Untracked.txt" },
+            since.Paths.ToArray());
+        CollectionAssert.AreEqual(new[] { ConsumerId, DependencyId }, since.CodeNodes.ToArray());
+    }
+
+    [TestMethod]
+    [DataRow("commit:0123456789abcdef0123456789abcdef01234567")]
+    [DataRow("since:--output=changes.txt")]
+    [DataRow("commit:")]
+    [DataRow("staged")]
+    public async Task UnknownCommitOrSource_IsBadRequest(string source)
+    {
+        using var project = new TestUnityProject();
+        using var api = new AnalysisApiFactory(project);
+        using var client = api.CreateClient();
+        await AnalyzeAndCommitAsync(client, project);
+
+        using var response = await client.GetAsync(ChangesUri(project, source));
+
+        Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode, await response.Content.ReadAsStringAsync());
+        Assert.IsFalse(File.Exists(Path.Combine(project.ProjectPath, "changes.txt")));
+    }
+
+    [TestMethod]
+    public async Task FolderWithoutGit_IsNotFound()
+    {
+        using var project = new TestUnityProject();
+        using var api = new AnalysisApiFactory(project);
+        using var client = api.CreateClient();
+
+        using var response = await client.GetAsync(ChangesUri(project, "uncommitted"));
+
+        Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode, await response.Content.ReadAsStringAsync());
+    }
+
+    private static async Task<string> AnalyzeAndCommitAsync(HttpClient client, TestUnityProject project)
+    {
+        using var response = await client.PostAsJsonAsync("/api/unity/analysis", new UnityProjectRequest(project.ProjectPath));
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+        File.WriteAllText(Path.Combine(RepositoryPath(project), ".gitignore"), "Library/\n");
+        Git(project, "init", "--quiet");
+        Git(project, "add", "-A");
+        Git(project, "commit", "-m", "first");
+        return Git(project, "rev-parse", "HEAD").Trim();
+    }
+
+    private static async Task<GitChangeSet> GetChangesAsync(HttpClient client, TestUnityProject project, string source)
+    {
+        using var response = await client.GetAsync(ChangesUri(project, source));
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<GitChangeSet>())!;
+    }
+
+    private static string ChangesUri(TestUnityProject project, string source) =>
+        $"/api/unity/changes?projectPath={Uri.EscapeDataString(project.ProjectPath)}&source={Uri.EscapeDataString(source)}";
+
+    private static string RepositoryPath(TestUnityProject project) => Path.GetDirectoryName(project.ProjectPath)!;
+
+    private static string Git(TestUnityProject project, params string[] arguments)
+    {
+        var startInfo = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = RepositoryPath(project), RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false
+        };
+        foreach (var argument in new[] { "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false",
+            "-c", "core.autocrlf=false" }.Concat(arguments))
+            startInfo.ArgumentList.Add(argument);
+        using var process = Process.Start(startInfo)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        Assert.AreEqual(0, process.ExitCode, $"git {string.Join(' ', arguments)}: {error}");
+        return output.Result;
+    }
+}

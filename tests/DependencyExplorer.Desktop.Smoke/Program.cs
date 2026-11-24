@@ -113,6 +113,37 @@ internal sealed class SmokeApp : Application
             await renderer.FitAsync();
             Console.WriteLine($"PASS: {mode}: initial empty canvas, search, {expected} focused nodes, graph click, details, fit");
         }
+        await CheckUncommittedChangesAsync(window, renderer);
+    }
+
+    // Prepare-Fixture.ps1 commits the fixture. An edit to a committed C# file must show its code node.
+    private static async Task CheckUncommittedChangesAsync(MainWindow window, GraphRenderer renderer)
+    {
+        const string file = "Assets/ExplorerSmokeComponent.cs";
+        var path = Path.Combine(Program.ProjectPath, file);
+        var original = File.ReadAllBytes(path);
+        File.AppendAllText(path, "\n// Changed by the desktop smoke test.\n");
+        try
+        {
+            Field<TextBox>(window, "_search").Text = "";
+            Field<ComboBox>(window, "_mode").SelectedIndex = (int)GraphMode.Code;
+            Field<ComboBox>(window, "_changes").SelectedIndex = 1;
+            var list = Field<ListBox>(window, "_nodes");
+            await UntilAsync(() => Task.FromResult(list.Items.Cast<NodeInfo>().Any(n => n.Path.StartsWith(file + ":", StringComparison.Ordinal))), 30);
+            var listed = list.Items.Cast<NodeInfo>().ToArray();
+            if (listed.Any(n => !n.Path.Contains(file, StringComparison.Ordinal)))
+                throw new Exception("Uncommitted lists unchanged code nodes: " + string.Join(", ", listed.Select(n => n.Name)));
+            var changed = listed.First();
+            list.SelectedItem = changed;
+            await UntilAsync(async () => await renderer.InvokeScript(
+                $"cy.getElementById({JsonSerializer.Serialize(changed.Id)}).data('changed') === true") == "true", 15);
+            Console.WriteLine($"PASS: Uncommitted lists and marks {changed.Name} after an edit to {file}");
+        }
+        finally
+        {
+            File.WriteAllBytes(path, original);
+            Field<ComboBox>(window, "_changes").SelectedIndex = 0;
+        }
     }
 
     private static async Task CheckCodeAssetSelectionAsync(MainWindow window, GraphRenderer renderer)

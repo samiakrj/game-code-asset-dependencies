@@ -65,6 +65,16 @@ public static class UnityEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        unity.MapGet("/changes", (string projectPath, string source, UnityProjectAnalyzer analyzer) =>
+                Run(() => analyzer.GetGitChanges(projectPath, source)))
+            .WithName("GetUnityGitChanges")
+            .WithSummary("Lists the files that a git source changed and the matching nodes of the published graphs. " +
+                "The source is uncommitted, commit:<sha>, or since:<sha>. Runs no analysis.")
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
         return endpoints;
     }
 

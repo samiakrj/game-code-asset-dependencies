@@ -93,3 +93,18 @@ public sealed record GraphDiff(
 
 /// <summary>Identifies an edge by its endpoint IDs and relationship. Asset dependencies use the relationship <c>DependsOn</c>.</summary>
 public sealed record GraphDiffEdge(string Source, string Target, string Relationship);
+
+/// <summary>Lists the project files that a git source changed and the nodes of the published graphs that they match.</summary>
+/// <param name="Source">The requested source: <c>uncommitted</c>, <c>commit:&lt;sha&gt;</c>, or <c>since:&lt;sha&gt;</c>.</param>
+/// <param name="Commit">The resolved commit. For <c>uncommitted</c>, the HEAD commit. Null when the repository has no commit.</param>
+/// <param name="Paths">The changed paths. Each path starts at the project root.</param>
+/// <param name="AssetNodes">The asset-graph node IDs whose path or <c>.meta</c> path changed.</param>
+/// <param name="CodeNodes">The code-graph node IDs that have a declaration in a changed file.</param>
+/// <param name="UnmatchedPaths">The changed paths that match no node, for example deleted files.</param>
+public sealed record GitChangeSet(
+    string Source,
+    string? Commit,
+    IReadOnlyList<string> Paths,
+    IReadOnlyList<string> AssetNodes,
+    IReadOnlyList<string> CodeNodes,
+    IReadOnlyList<string> UnmatchedPaths);

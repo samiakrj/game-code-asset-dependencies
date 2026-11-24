@@ -1,5 +1,7 @@
 ﻿using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
@@ -18,6 +20,9 @@ public sealed class MainWindow : Window
     private readonly Button _cancel = new() { Content = "Cancel", IsEnabled = false };
     private readonly TextBlock _status = new() { Text = "Ready. Select a Unity project.", TextWrapping = TextWrapping.Wrap };
     private readonly ComboBox _mode = new() { ItemsSource = new[] { "Asset Graph", "Code Graph", "Code-Asset Graph" }, SelectedIndex = 0, MinWidth = 160 };
+    private readonly ComboBox _changes = new() { ItemsSource = new[] { "All", "Uncommitted", "Commit…", "Since commit…" }, SelectedIndex = 0, MinWidth = 140 };
+    private readonly TextBox _commit = new() { PlaceholderText = "Commit SHA, then Enter", Width = 200, IsVisible = false };
+    private readonly TextBlock _changesInfo = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBox _search = new() { PlaceholderText = "Search name, path, type or ID" };
     private readonly TextBlock _matches = new();
     private readonly ListBox _nodes = new();
@@ -36,6 +41,9 @@ public sealed class MainWindow : Window
     private CancellationTokenSource? _analysis;
     private string? _selected;
     private string? _loadedSnapshotId;
+    // Asset and code node IDs that the selected git changes match. Null shows all nodes.
+    private HashSet<string>? _changedNodes;
+    private int _changesVersion;
     private int _selectionVersion;
     private bool _closed;
     private IGraphQueryService? ActiveGraph => _graphs.GetValueOrDefault((GraphMode)_mode.SelectedIndex);
@@ -52,8 +60,13 @@ public sealed class MainWindow : Window
         ToolTip.SetTip(_rebuild, "Run Unity and Roslyn again for every graph.");
         var modeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         modeRow.Children.Add(_mode);
+        modeRow.Children.Add(new TextBlock { Text = "Changes", VerticalAlignment = VerticalAlignment.Center });
+        modeRow.Children.Add(_changes);
+        modeRow.Children.Add(_commit);
         modeRow.Children.Add(_showConnected);
         modeRow.Children.Add(_packages);
+        modeRow.Children.Add(_changesInfo);
+        ToolTip.SetTip(_changes, "Show only the nodes whose files git reports as changed. Uses the current graphs.");
         var header = new StackPanel { Spacing = 8 };
         header.Children.Add(new TextBlock { Text = Title, FontSize = 24, FontWeight = FontWeight.SemiBold });
         header.Children.Add(new TextBlock { Text = "Unity Project" });
@@ -85,12 +98,15 @@ public sealed class MainWindow : Window
         {
             if (_analysis is null)
             {
-                _graphs.Clear(); _loadedSnapshotId = null;
+                _graphs.Clear(); _loadedSnapshotId = null; _changes.SelectedIndex = 0;
                 _status.Text = "Project changed. Analyze to load its graphs.";
                 await ResetSelectionAsync(); RefreshNodes();
             }
         };
         _mode.SelectionChanged += async (_, _) => { await ResetSelectionAsync(); RefreshNodes(); };
+        _changes.SelectionChanged += async (_, _) => { _commit.IsVisible = _changes.SelectedIndex >= 2; await RefreshChangesAsync(); };
+        _commit.AddHandler(KeyDownEvent, async (_, args) => { if (args.Key == Key.Enter) await RefreshChangesAsync(); },
+            RoutingStrategies.Tunnel);
         _search.TextChanged += (_, _) => RefreshNodes();
         _showConnected.IsCheckedChanged += (_, _) => RefreshNodes();
         _nodes.SelectionChanged += async (_, _) => { if (_nodes.SelectedItem is NodeInfo node && node.Id != _selected) await SelectAsync(node.Id); };
@@ -165,6 +181,8 @@ public sealed class MainWindow : Window
         _graphs[GraphMode.Code] = loaded.Code;
         _graphs[GraphMode.CodeAsset] = loaded.CodeAsset;
         _loadedSnapshotId = snapshotId;
+        // The matched IDs belong to the replaced graphs.
+        _changes.SelectedIndex = 0;
         RefreshNodes();
         return $"{loaded.Asset.Nodes.Count:N0} assets, {loaded.Code.Nodes.Count:N0} code nodes, " +
             $"{loaded.CodeAsset.Relationships.Count:N0} Code-Asset relationships";
@@ -203,7 +221,9 @@ public sealed class MainWindow : Window
 
     private void SetBusy(bool busy)
     {
-        _analyze.IsEnabled = _rebuild.IsEnabled = _browse.IsEnabled = _path.IsEnabled = _mode.IsEnabled = !busy;
+        // The API rejects change requests during an analysis.
+        _analyze.IsEnabled = _rebuild.IsEnabled = _browse.IsEnabled = _path.IsEnabled = _mode.IsEnabled =
+            _changes.IsEnabled = _commit.IsEnabled = !busy;
         _cancel.IsEnabled = busy;
     }
 
@@ -217,6 +237,7 @@ public sealed class MainWindow : Window
                 $"{n.Name} {n.Path} {n.Kind} {n.Id} {n.QualifiedName}".Contains(term, StringComparison.OrdinalIgnoreCase))
             .Where(n =>
                 _showConnected.IsChecked != true || graph!.NodesWithConnections.Contains(n.Id))
+            .Where(n => _changedNodes is null || _changedNodes.Contains(n.Id))
             .Where(IsPackageVisible).ToArray();
         _nodes.ItemsSource = matches.Take(500).ToArray();
         _matches.Text = $"{matches.Length:N0} matches · showing {Math.Min(matches.Length, 500):N0}";
@@ -258,6 +279,43 @@ public sealed class MainWindow : Window
         return package is null || !_hiddenPackages.Contains(package);
     }
 
+    private async Task RefreshChangesAsync()
+    {
+        var version = ++_changesVersion;
+        var commit = _commit.Text?.Trim() ?? "";
+        var source = _changes.SelectedIndex switch
+        {
+            1 => "uncommitted",
+            2 when commit.Length > 0 => "commit:" + commit,
+            3 when commit.Length > 0 => "since:" + commit,
+            _ => null
+        };
+        _changedNodes = null;
+        ToolTip.SetTip(_changesInfo, null);
+        _changesInfo.Text = _changes.SelectedIndex >= 2 && source is null ? "Enter a commit and press Enter." : "";
+        if (source is not null)
+        {
+            try
+            {
+                _changesInfo.Text = "Reading git changes…";
+                var changes = await new AnalysisApiClient(_http).GetChangesAsync(_path.Text ?? "", source, CancellationToken.None);
+                if (_closed || version != _changesVersion) return;
+                _changedNodes = changes.AssetNodes.Concat(changes.CodeNodes).ToHashSet(StringComparer.Ordinal);
+                _changesInfo.Text = $"{changes.Paths.Count:N0} changed files · {changes.UnmatchedPaths.Count:N0} match no node";
+                if (changes.UnmatchedPaths.Count > 0)
+                    ToolTip.SetTip(_changesInfo, "Files that match no node:\n" + string.Join("\n", changes.UnmatchedPaths.Take(40)));
+            }
+            catch (Exception error)
+            {
+                if (_closed || version != _changesVersion) return;
+                _changedNodes = [];
+                _changesInfo.Text = "Could not read git changes: " + error.Message;
+            }
+        }
+        RefreshNodes();
+        if (_selected is { } id) await SelectAsync(id);
+    }
+
     private async Task ResetSelectionAsync()
     {
         _selectionVersion++; _selected = null; _nodes.SelectedItem = null;
@@ -286,6 +344,8 @@ public sealed class MainWindow : Window
                 QueryTab("Transitive", selection.TransitiveDependencies), QueryTab("Impact", selection.ImpactSet) };
             _queries.SelectedIndex = 0;
             var view = selection.View;
+            if (_changedNodes is { } changed)
+                view = view with { Nodes = view.Nodes.Select(n => n with { Changed = changed.Contains(n.Id) }).ToArray() };
             _viewStatus.Text = $"{view.Nodes.Count} nodes · {view.Edges.Count} edges. Omitted: {view.OmittedNodes} related nodes, {view.OmittedEdges} edges between visible nodes. Limits: 60 / 180.";
             await _renderer.LoadGraphAsync(view);
         }

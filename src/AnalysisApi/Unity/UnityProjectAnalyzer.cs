@@ -50,6 +50,14 @@ public sealed class UnityProjectAnalyzer(
         return GraphDiffs.Compare(kind, previousPath, currentPath, previousId, snapshot.Id);
     }
 
+    /// <summary>Maps the files that a git source changed to nodes of the published graphs. Runs no analysis.</summary>
+    public GitChangeSet GetGitChanges(string projectPath, string source)
+    {
+        var project = OpenProject(projectPath);
+        using var projectLock = AcquireProjectLock(project);
+        return GitChangeSets.Read(project.RootPath, source, UnityGraphFiles.GetPublishedDirectory(project.RootPath));
+    }
+
     public FileStream OpenGeneratedGraph(string projectPath, GraphFileKind kind)
     {
         var project = OpenProject(projectPath);

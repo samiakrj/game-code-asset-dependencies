@@ -9,6 +9,7 @@ const cy = cytoscape({
     { selector: 'node[category="selected"]', style: { 'background-color': '#265db3', 'border-width': 3, 'border-color': '#142d57' } },
     { selector: 'node[category="dependency"]', style: { 'background-color': '#26704c' } },
     { selector: 'node[category="dependent"]', style: { 'background-color': '#a75027' } },
+    { selector: 'node[?changed]', style: { 'border-width': 4, 'border-style': 'double', 'border-color': '#d69e2e' } },
     { selector: 'edge', style: { 'curve-style': 'bezier', 'target-arrow-shape': 'triangle',
       'line-color': '#9aa9be', 'target-arrow-color': '#9aa9be', 'width': 1.5 } },
     { selector: 'edge[?relationship]', style: { 'label': 'data(relationship)', 'font-size': 9,
@@ -21,12 +22,12 @@ window.renderGraph = function (data) {
   // Ignore ordering and omission counters: only visible content/selection warrants a new layout.
   const dataset = JSON.stringify([
     data.selectedNodeId,
-    data.nodes.map(n => JSON.stringify([n.id, n.label, n.category])).sort(),
+    data.nodes.map(n => JSON.stringify([n.id, n.label, n.category, n.changed])).sort(),
     data.edges.map(e => JSON.stringify([e.source, e.target, e.relationship])).sort()
   ]);
   if (dataset === displayedDataset) return true;
   cy.elements().remove();
-  cy.add(data.nodes.map(n => ({ data: { id: n.id, label: n.label, category: n.category } })));
+  cy.add(data.nodes.map(n => ({ data: { id: n.id, label: n.label, category: n.category, changed: n.changed } })));
   cy.add(data.edges.map(data => ({ data })));
   document.getElementById('hint').hidden = data.nodes.length !== 0;
   if (data.nodes.length) cy.layout({ name: 'breadthfirst', directed: true, spacingFactor: 1.25,

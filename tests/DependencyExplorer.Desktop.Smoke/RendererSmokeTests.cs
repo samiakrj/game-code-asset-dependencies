@@ -45,6 +45,13 @@ internal static class RendererSmokeTests
         await renderer.LoadGraphAsync(small);
         await CheckAsync(renderer, "Math.abs(cy.zoom() - window.smallZoom) < 0.001", "Removing impact nodes should restore readable scale");
 
+        // A git change on a node redraws the same nodes with a mark.
+        await renderer.LoadGraphAsync(small with { Nodes = [small.Nodes[0], small.Nodes[1] with { Changed = true }] });
+        await CheckAsync(renderer, "cy.getElementById('dep').data('changed') === true && !cy.getElementById('root').data('changed')",
+            "Changed nodes must be marked");
+        await CheckAsync(renderer, "cy.getElementById('dep').style('border-color') !== cy.getElementById('root').style('border-color')",
+            "Changed nodes must have a different border");
+
         var star = new GraphViewModel(
             new[] { new ViewNode("root", "Root", "selected") }.Concat(
                 Enumerable.Range(0, 59).Select(i => new ViewNode($"leaf{i}", $"Leaf {i}", "dependency"))).ToArray(),

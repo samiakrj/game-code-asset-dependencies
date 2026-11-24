@@ -92,6 +92,7 @@ Invoke-RestMethod "http://127.0.0.1:5288/api/unity/code-graph?projectPath=$([uri
 | `GET /api/unity/code-graph?projectPath=` | Download the code graph. |
 | `GET /api/unity/code-asset-edges?projectPath=` | Download code-to-asset edges and diagnostics. |
 | `GET /api/unity/diff?projectPath=&kind=` | Added and removed nodes and edges. `kind` is `AssetGraph`, `CodeGraph`, or `CodeAssetEdges`. |
+| `GET /api/unity/changes?projectPath=&source=` | Files that git changed and the matching nodes. See [Git changes](#git-changes). |
 
 All extraction routes accept the project body shown above.
 See the [extractor guide](code-extraction.md#cross-graph-json-contract) for graph formats and supported references.
@@ -116,6 +117,37 @@ Use `rebuild` after you rename a serialized field.
 
 `GET /api/unity/project` returns `changes` and `snapshot`.
 `snapshot` gives the ID, creation time, git commit, and fingerprints of the published graphs.
+
+### Git changes
+
+`GET /api/unity/changes` finds the nodes that a commit, a commit range, or uncommitted work changed.
+It uses git paths and the published graphs. It does not run Unity or Roslyn.
+
+| `source` | Files |
+| --- | --- |
+| `uncommitted` | Staged, unstaged, and untracked files. |
+| `commit:<sha>` | The files of the commit. A merge commit gives the files changed from its first parent. |
+| `since:<sha>` | The files changed after the commit, plus the uncommitted and untracked files. |
+
+`<sha>` can also be another git revision, for example `HEAD~3` or a branch name.
+The API lists only files in the project folder. The project can be in a subfolder of the repository.
+Paths start at the project root, for example `Assets/Player.cs`.
+
+The response contains these values:
+
+| Field | Value |
+| --- | --- |
+| `commit` | The resolved commit. For `uncommitted`, the `HEAD` commit. |
+| `paths` | All changed paths. |
+| `assetNodes` | Asset GUIDs whose path changed. A `.meta` path matches the asset with the same path without `.meta`. |
+| `codeNodes` | Code node IDs that have a declaration in a changed file. |
+| `unmatchedPaths` | Changed paths that match no node, for example deleted or new files. |
+
+The current graphs do not contain removed nodes. Thus a removed file is an unmatched path.
+To include new files in the graphs, run an analysis first.
+
+The API returns 400 for an unknown commit or `source`.
+It returns 404 when the project is not in a git work tree or git is not installed.
 
 ### Publication and cancellation
 
@@ -155,7 +187,7 @@ Read `title` for the error summary and `detail` for the cause.
 | --- | --- |
 | 400 | Invalid request or missing Editor. |
 | 403 | Browser-origin restriction. |
-| 404 | Missing graph or replaced generation. |
+| 404 | Missing graph, replaced generation, or no git work tree. |
 | 409 | Project-state conflict. |
 | 422 | Unity or extraction failed. Read `detail` and the named log file. |
 | 500 | Unexpected server error. |
