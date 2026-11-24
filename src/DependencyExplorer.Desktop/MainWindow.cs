@@ -1,10 +1,12 @@
 ﻿using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using DependencyExplorer.Core;
 using DependencyExplorer.Desktop.Renderer;
+using Microsoft.VisualBasic;
 
 namespace DependencyExplorer.Desktop;
 
@@ -19,6 +21,17 @@ public sealed class MainWindow : Window
     private readonly TextBox _search = new() { PlaceholderText = "Search name, path, type or ID" };
     private readonly TextBlock _matches = new();
     private readonly ListBox _nodes = new();
+    private readonly CheckBox _showConnected = new() { Content = "Show connected nodes only" };
+    private readonly Button _packages = new() { Content = "Packages"};
+    private readonly Popup _packagesPopup = new() { Placement = PlacementMode.Pointer, PlacementTarget = null, IsLightDismissEnabled = true};
+    private readonly WrapPanel _packagesList = new() { Orientation = Orientation.Vertical};
+    private readonly HashSet<string> _hiddenPackages = new(StringComparer.OrdinalIgnoreCase) {"com.gamedev.asset-dependency-visualizer"};
+    private readonly ScrollViewer _packagesScrollViewer = new()
+    {
+        VerticalScrollBarVisibility = ScrollBarVisibility.Visible,
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        Background = Brushes.LightGray,
+    };
     private readonly TextBlock _metadata = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _viewStatus = new() { Text = "Select a node to begin.", TextWrapping = TextWrapping.Wrap };
     private readonly CheckBox _transitive = new() { Content = "Include transitive" };
@@ -43,6 +56,8 @@ public sealed class MainWindow : Window
         Add(projectRow, _analyze, 0, 2); Add(projectRow, _cancel, 0, 3);
         var modeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         modeRow.Children.Add(_mode);
+        modeRow.Children.Add(_showConnected);
+        modeRow.Children.Add(_packages);
         var header = new StackPanel { Spacing = 8 };
         header.Children.Add(new TextBlock { Text = Title, FontSize = 24, FontWeight = FontWeight.SemiBold });
         header.Children.Add(new TextBlock { Text = "Unity Project" });
@@ -62,6 +77,18 @@ public sealed class MainWindow : Window
         var root = new Grid { RowDefinitions = new("Auto,*"), RowSpacing = 16, Margin = new Thickness(16) };
         Add(root, header, 0, 0); Add(root, body, 1, 0); Content = root;
 
+        _packagesPopup.Child = new Border
+    {
+        Padding = new Thickness(12),
+        Background = Brushes.White,
+        BorderBrush = Brushes.Gray,
+        BorderThickness = new Thickness(1),
+        CornerRadius = new CornerRadius(6),
+        Child = _packagesScrollViewer
+    };
+
+    _packagesScrollViewer.Content = _packagesList;
+
         _browse.Click += async (_, _) => await BrowseAsync();
         _analyze.Click += async (_, _) => await AnalyzeAsync();
         _cancel.Click += (_, _) => _analysis?.Cancel();
@@ -76,6 +103,14 @@ public sealed class MainWindow : Window
         };
         _mode.SelectionChanged += async (_, _) => { await ResetSelectionAsync(); RefreshNodes(); };
         _search.TextChanged += (_, _) => RefreshNodes();
+        _showConnected.IsCheckedChanged += (_, _) => RefreshNodes();
+        _packages.Click += (_, _) => 
+        {
+            RefreshPackages();
+            _packagesPopup.PlacementTarget = _packages; 
+            _packagesPopup.IsOpen = !_packagesPopup.IsOpen;
+            
+        };
         _nodes.SelectionChanged += async (_, _) => { if (_nodes.SelectedItem is NodeInfo node && node.Id != _selected) await SelectAsync(node.Id); };
         _transitive.IsCheckedChanged += async (_, _) => { if (_selected is { } id) await SelectAsync(id); };
         _impact.IsCheckedChanged += async (_, _) => { if (_selected is { } id) await SelectAsync(id); };
@@ -91,8 +126,53 @@ public sealed class MainWindow : Window
         {
             var folders = await StorageProvider.OpenFolderPickerAsync(new() { Title = "Choose Unity project root", AllowMultiple = false });
             if (folders.Count == 0) return;
-            _path.Text = UnityProjectValidator.Validate(folders[0].TryGetLocalPath());
-            _status.Text = "Ready to analyze. Save Unity changes before continuing.";
+            var projectPath = UnityProjectValidator.Validate(folders[0].TryGetLocalPath());
+            _path.Text = projectPath;
+
+            var graphsDirectory = Path.Combine(projectPath,"Library","CodeGraphExtractor","graphs");
+            if (!Directory.Exists(graphsDirectory))
+            {
+               _status.Text = "No existing graphs found. Ready to analyze.";
+               return; 
+            }
+
+            var graphDirectories = Directory.GetDirectories(graphsDirectory);
+
+            if (graphDirectories.Length == 0)
+            {
+                _status.Text = "No existing graphs found. Ready to analyze.";
+                return;
+            }
+
+            //use most recently modified dir
+            var latestDirectory = graphDirectories
+            .OrderByDescending(Directory.GetLastWriteTime)
+            .First();
+
+            var assetPath = Path.Combine(latestDirectory, "asset-graph.json");
+            var codePath = Path.Combine(latestDirectory, "code-graph.json");
+            var codeAssetPath = Path.Combine(latestDirectory, "code-asset-edges.json");
+
+            if (!File.Exists(assetPath) || !File.Exists(codePath) || !File.Exists(codeAssetPath))
+            {
+                _status.Text = "Existing graph files are incomplete. Ready to analyze.";
+                return;
+            }
+
+            _status.Text = "Loading existing graphs...";
+
+            var graphs = GraphQueryService.BuildAll(
+                await File.ReadAllTextAsync(assetPath),
+                await File.ReadAllTextAsync(codePath),
+                await File.ReadAllTextAsync(codeAssetPath));
+
+            _graphs[GraphMode.Asset] = graphs.Asset;
+            _graphs[GraphMode.Code] = graphs.Code;
+            _graphs[GraphMode.CodeAsset] = graphs.CodeAsset;
+
+            RefreshNodes();
+
+            _status.Text = "Existing graphs loaded successfully.";
         }
         catch (Exception error) { _status.Text = error.Message; }
     }
@@ -139,10 +219,108 @@ public sealed class MainWindow : Window
     private void RefreshNodes()
     {
         var term = _search.Text?.Trim() ?? "";
-        var matches = (ActiveGraph?.Nodes ?? []).Where(n =>
-            $"{n.Name} {n.Path} {n.TypeLabel} {n.Id} {n.QualifiedName}".Contains(term, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var graph = ActiveGraph;
+
+        var matches = (ActiveGraph?.Nodes ?? [])
+            .Where(n =>
+                $"{n.Name} {n.Path} {n.TypeLabel} {n.Id} {n.QualifiedName}".Contains(term, StringComparison.OrdinalIgnoreCase))
+            .Where(n =>
+                _showConnected.IsChecked != true || graph!.NodesWithConnections.Contains(n.Id))
+            .Where(IsPackageVisible).ToArray();
         _nodes.ItemsSource = matches.Take(500).ToArray();
         _matches.Text = $"{matches.Length:N0} matches · showing {Math.Min(matches.Length, 500):N0}";
+    }
+
+    private static string? GetPackageName(string path)
+    {
+        const string prefix = "Packages/";
+
+        if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+
+        return parts.Length >= 2 ? parts[1] : null;
+    }
+
+    private void RefreshPackages()
+    {
+        var packages = (ActiveGraph?.Nodes ?? [])
+            .Select(node => GetPackageName(node.Path))
+            .Where(package => package is not null)
+            .Select(package => package!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(package => package, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        _status.Text = $"Found {packages.Length} packages";
+        PopulatePackagesPopup(packages);
+    }
+
+    private void PopulatePackagesPopup(IEnumerable<string> packages)
+    {
+        _packagesList.Children.Clear();
+
+        foreach (var package in packages)
+        {
+            bool isVisible = !_hiddenPackages.Contains(package);
+
+            var indicator = new TextBlock
+            {
+                Text = isVisible ? "☑" : "☐",
+                FontSize = 18,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            var label = new TextBlock
+            {
+                Text = package,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            var content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 5,
+            };
+
+            content.Children.Add(indicator);
+            content.Children.Add(label);
+
+            var checkBox = new CheckBox
+            {
+                Content = content,
+                IsChecked = isVisible,
+                Width = 280,
+                Margin = new Thickness(1),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            checkBox.IsCheckedChanged += (_, _) =>
+            {
+                bool isChecked = checkBox.IsChecked == true;
+
+                indicator.Text = isChecked ? "☑" : "☐";
+
+                if (isChecked)
+                    _hiddenPackages.Remove(package);
+                else
+                    _hiddenPackages.Add(package);
+
+                RefreshNodes();
+
+                _status.Text =
+                    $"Set {package} as: {(isChecked ? "Visible" : "Hidden")}";
+            };
+
+            _packagesList.Children.Add(checkBox);
+        }
+    }
+
+    private bool IsPackageVisible(NodeInfo node)
+    {
+        var package = GetPackageName(node.Path);
+        return package is null || !_hiddenPackages.Contains(package);
     }
 
     private async Task ResetSelectionAsync()

@@ -11,13 +11,18 @@ public sealed class CodeAssetGraphAdapter : IGraphQueryService
 
     public IReadOnlyList<NodeInfo> Nodes => _view.Nodes;
     public IReadOnlyList<CodeAssetEdge> Relationships { get; }
+    public IReadOnlySet<string> NodesWithConnections { get; }
     public IReadOnlyList<CodeAssetDiagnostic> Diagnostics { get; }
 
     internal CodeAssetGraphAdapter(AssetGraph assets, CodeGraph code, CodeAssetGraph graph)
     {
         Relationships = Array.AsReadOnly(graph.GetEdges().ToArray());
+        NodesWithConnections = Relationships.SelectMany(edge => new[]
+        {edge.SourceNodeId, edge.TargetNodeId}).ToHashSet(StringComparer.Ordinal);
         Diagnostics = Array.AsReadOnly(graph.GetDiagnostics().ToArray());
-        var queries = new CrossGraphQueries(assets.GetNodes().Cast<IGraphNode>().Concat(code.GetNodes()), Relationships);
+
+        var assetNodes = assets.GetNodes().Where(node => !node.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase));
+        var queries = new CrossGraphQueries(assetNodes.Cast<IGraphNode>().Concat(code.GetNodes()), Relationships);
         _view = new EngineGraphAdapter<IGraphNode>(queries, Describe, queries.GetViewEdges);
     }
 
