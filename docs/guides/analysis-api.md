@@ -59,10 +59,10 @@ For standalone Unity or CLI use, install the local package through Unity Package
 2. Send this body to `POST /api/unity/analysis`:
 
    ```json
-   { "projectPath": "C:/Games/MyGame", "unityEditorPath": null }
+   { "projectPath": "C:/Games/MyGame", "unityEditorPath": null, "rebuild": false }
    ```
 
-3. Read the response for output paths, counts, and `durationSeconds`.
+3. Read the response for output paths, counts, `durationSeconds`, `reusedGraphs`, and `stages`.
 4. Download each required graph through the routes below.
 
 URL-encode the `projectPath` query value.
@@ -83,7 +83,7 @@ Invoke-RestMethod "http://127.0.0.1:5288/api/unity/code-graph?projectPath=$([uri
 | --- | --- |
 | `GET /api/health` | API health. |
 | `GET /api/unity/editors` | Installed Editor versions and paths. |
-| `GET /api/unity/project?projectPath=` | Project requirements and existing output files. |
+| `GET /api/unity/project?projectPath=` | Project requirements, output files, `snapshot`, and `changes`. |
 | `POST /api/unity/analysis` | Create all three graphs. |
 | `POST /api/unity/asset-graph` | Create the asset graph. |
 | `POST /api/unity/code-graph` | Create the code graph. |
@@ -91,9 +91,31 @@ Invoke-RestMethod "http://127.0.0.1:5288/api/unity/code-graph?projectPath=$([uri
 | `GET /api/unity/asset-graph?projectPath=` | Download the asset graph. |
 | `GET /api/unity/code-graph?projectPath=` | Download the code graph. |
 | `GET /api/unity/code-asset-edges?projectPath=` | Download code-to-asset edges and diagnostics. |
+| `GET /api/unity/diff?projectPath=&kind=` | Added and removed nodes and edges. `kind` is `AssetGraph`, `CodeGraph`, or `CodeAssetEdges`. |
 
 All extraction routes accept the project body shown above.
 See the [extractor guide](code-extraction.md#cross-graph-json-contract) for graph formats and supported references.
+
+### Reuse of current graphs
+
+The API records a **fingerprint** of `Assets/`, `Packages/`, `ProjectSettings/`, and local `file:` packages.
+The fingerprint uses file paths, sizes, and write times.
+The API compares it with the fingerprint of the published graphs:
+
+| `changes` | Change | Work |
+| --- | --- | --- |
+| `None` | No change. | None. The API returns the published graphs. |
+| `Code` | C# file contents only. | Roslyn only. |
+| `Full` | Other files, or a different Editor or API build. | Unity and Roslyn. |
+
+Set `rebuild` to `true` to run Unity and Roslyn for all requested graphs.
+Use `rebuild` after you rename a serialized field.
+
+`reusedGraphs` lists the graphs that the API did not create again.
+`stages` gives the time of each stage in seconds.
+
+`GET /api/unity/project` returns `changes` and `snapshot`.
+`snapshot` gives the ID, creation time, git commit, and fingerprints of the published graphs.
 
 ### Publication and cancellation
 
@@ -103,7 +125,9 @@ A **generation** is the graph set from one successful analysis request.
 The API publishes generations under `Library/CodeGraphExtractor/graphs/<run-id>/`.
 A failed or canceled request keeps the previous published set.
 A successful asset-only or code-only request invalidates the previous code-to-asset edges.
-After successful publication, the API removes superseded generations.
+After publication, the API keeps the new and the replaced generation and removes older generations.
+`GET /api/unity/diff` compares the two generations.
+A request that reuses all requested graphs does not publish a generation.
 
 Each download reads from the current generation.
 
@@ -131,7 +155,7 @@ Read `title` for the error summary and `detail` for the cause.
 | --- | --- |
 | 400 | Invalid request or missing Editor. |
 | 403 | Browser-origin restriction. |
-| 404 | Missing graph. |
+| 404 | Missing graph or replaced generation. |
 | 409 | Project-state conflict. |
 | 422 | Unity or extraction failed. Read `detail` and the named log file. |
 | 500 | Unexpected server error. |

@@ -16,7 +16,8 @@ internal static partial class CodeAssetEdgeExtractor
     };
 
     internal static CodeAssetEdgeDocument ExtractEdges(IReadOnlyList<CSharpCompilation> compilations,
-        string unityProjectPath, string assetGraphPath, CodeGraph codeGraph, CancellationToken cancellationToken)
+        string unityProjectPath, string assetGraphPath, CodeGraph codeGraph, CancellationToken cancellationToken,
+        IReadOnlyDictionary<CSharpCompilation, AssemblyResults>? storedResults = null)
     {
         var assetGraphBytes = File.ReadAllBytes(assetGraphPath);
         var referenceDataPath = UnityProjectPaths.GetCodeAssetReferencesPath(unityProjectPath);
@@ -44,7 +45,7 @@ internal static partial class CodeAssetEdgeExtractor
             return codeNodeIds.Contains(nodeId) ? nodeId : null;
         }
         var collectedReferences = RoslynCodeAssetReferenceCollector.CollectAssetReferences(
-            compilations, unityProjectPath, GetProjectTypeNodeId, cancellationToken);
+            compilations, unityProjectPath, GetProjectTypeNodeId, cancellationToken, storedResults);
         var assets = ReadAssetIdentities(assetGraphBytes);
         return BuildEdgeDocument(assets, codeGraph, referenceData,
             collectedReferences.Fields, collectedReferences.References, cancellationToken);

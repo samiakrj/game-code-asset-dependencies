@@ -12,16 +12,15 @@ public sealed class CodeAssetGraphAdapter : IGraphQueryService
     public IReadOnlyList<NodeInfo> Nodes => _view.Nodes;
     public IReadOnlyList<CodeAssetEdge> Relationships { get; }
     public IReadOnlySet<string> NodesWithConnections { get; }
-    public IReadOnlyList<CodeAssetDiagnostic> Diagnostics { get; }
 
     internal CodeAssetGraphAdapter(AssetGraph assets, CodeGraph code, CodeAssetGraph graph)
     {
         Relationships = Array.AsReadOnly(graph.GetEdges().ToArray());
-        NodesWithConnections = Relationships.SelectMany(edge => new[]
-        {edge.SourceNodeId, edge.TargetNodeId}).ToHashSet(StringComparer.Ordinal);
-        Diagnostics = Array.AsReadOnly(graph.GetDiagnostics().ToArray());
-
-        var assetNodes = assets.GetNodes().Where(node => !node.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase));
+        NodesWithConnections = Relationships.SelectMany(edge => new[] { edge.SourceNodeId, edge.TargetNodeId })
+            .ToHashSet(StringComparer.Ordinal);
+        // A script asset duplicates its code node. Keep it only when a relationship names it.
+        var assetNodes = assets.GetNodes().Where(node => !node.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+            || NodesWithConnections.Contains(node.Id));
         var queries = new CrossGraphQueries(assetNodes.Cast<IGraphNode>().Concat(code.GetNodes()), Relationships);
         _view = new EngineGraphAdapter<IGraphNode>(queries, Describe, queries.GetViewEdges);
     }
@@ -31,8 +30,8 @@ public sealed class CodeAssetGraphAdapter : IGraphQueryService
 
     private static NodeInfo Describe(IGraphNode node) => node switch
     {
-        AssetNode asset => GraphQueryService.DescribeAsset(asset) with { Category = "Asset" },
-        CodeNode code => GraphQueryService.DescribeCode(code) with { Category = "Code" },
+        AssetNode asset => GraphQueryService.DescribeAsset(asset) with { Kind = $"Asset · {asset.Type}" },
+        CodeNode code => GraphQueryService.DescribeCode(code) with { Kind = $"Code · {code.Kind}" },
         _ => throw new ArgumentException("Expected an asset or code node.", nameof(node))
     };
 

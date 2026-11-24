@@ -62,6 +62,7 @@ public sealed class ApiContractTests
             "GET /api/unity/asset-graph GetUnityAssetGraph",
             "GET /api/unity/code-asset-edges GetUnityCodeAssetEdges",
             "GET /api/unity/code-graph GetUnityCodeGraph",
+            "GET /api/unity/diff GetUnityGraphDiff",
             "GET /api/unity/editors ListUnityEditors",
             "GET /api/unity/project GetUnityProjectInfo",
             "POST /api/unity/analysis AnalyzeUnityProject",

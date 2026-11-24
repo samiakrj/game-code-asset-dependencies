@@ -16,7 +16,7 @@ public sealed class UnityResultPublicationTests
         using var project = new TestUnityProject();
         using var api = new AnalysisApiFactory(project);
         using var client = api.CreateClient();
-        var request = new UnityProjectRequest(project.ProjectPath);
+        var request = new UnityProjectRequest(project.ProjectPath, Rebuild: true); // The fake Unity output changes without project changes.
         await GenerateGraphsAsync(client, request);
         var previousGraphs = await ReadGraphsAsync(client, project.ProjectPath);
         api.UnityRunner.ExportedPrefabGuid = "fedcba9876543210fedcba9876543210";
@@ -36,7 +36,7 @@ public sealed class UnityResultPublicationTests
         using var project = new TestUnityProject();
         using var api = new AnalysisApiFactory(project);
         using var client = api.CreateClient();
-        var request = new UnityProjectRequest(project.ProjectPath);
+        var request = new UnityProjectRequest(project.ProjectPath, Rebuild: true); // The fake Unity output changes without project changes.
         await GenerateGraphsAsync(client, request);
         var previousGraphs = await ReadGraphsAsync(client, project.ProjectPath);
         var pointerPath = Path.Combine(project.DataDirectory, "current-graphs.txt");
@@ -60,25 +60,28 @@ public sealed class UnityResultPublicationTests
     }
 
     [TestMethod]
-    public async Task GraphDownload_CanFinishAfterTheNextPublicationRemovesItsOldDirectory()
+    public async Task GraphDownload_CanFinishAfterALaterPublicationRemovesItsOldDirectory()
     {
         using var project = new TestUnityProject();
         using var api = new AnalysisApiFactory(project);
         using var client = api.CreateClient();
-        var request = new UnityProjectRequest(project.ProjectPath);
+        var request = new UnityProjectRequest(project.ProjectPath, Rebuild: true); // The fake Unity output changes without project changes.
         var firstResult = await GenerateGraphsAsync(client, request);
         var previousAssetGraph = File.ReadAllText(firstResult.AssetGraph!.FilePath);
         var analyzer = api.Services.GetRequiredService<UnityProjectAnalyzer>();
         using var download = analyzer.OpenGeneratedGraph(project.ProjectPath, GraphFileKind.AssetGraph);
         api.UnityRunner.ExportedPrefabGuid = "fedcba9876543210fedcba9876543210";
 
-        var nextResult = await GenerateGraphsAsync(client, request);
+        var secondResult = await GenerateGraphsAsync(client, request);
+        Assert.IsTrue(Directory.Exists(Path.GetDirectoryName(firstResult.AssetGraph.FilePath)), "The replaced set is kept for comparison.");
+        var thirdResult = await GenerateGraphsAsync(client, request);
 
         using var reader = new StreamReader(download);
         Assert.AreEqual(previousAssetGraph, await reader.ReadToEndAsync());
-        Assert.AreNotEqual(previousAssetGraph, File.ReadAllText(nextResult.AssetGraph!.FilePath));
+        Assert.AreNotEqual(previousAssetGraph, File.ReadAllText(thirdResult.AssetGraph!.FilePath));
         Assert.IsFalse(Directory.Exists(Path.GetDirectoryName(firstResult.AssetGraph.FilePath)));
-        Assert.HasCount(1, Directory.GetDirectories(Path.Combine(project.DataDirectory, "graphs")));
+        CollectionAssert.AreEquivalent(new[] { secondResult.SnapshotId, thirdResult.SnapshotId },
+            Directory.GetDirectories(Path.Combine(project.DataDirectory, "graphs")).Select(Path.GetFileName).ToArray());
     }
 
     [TestMethod]
@@ -89,7 +92,7 @@ public sealed class UnityResultPublicationTests
         using var project = new TestUnityProject();
         using var api = new AnalysisApiFactory(project);
         using var client = api.CreateClient();
-        var request = new UnityProjectRequest(project.ProjectPath);
+        var request = new UnityProjectRequest(project.ProjectPath, Rebuild: true); // The fake Unity output changes without project changes.
         await GenerateGraphsAsync(client, request);
         File.WriteAllText(Path.Combine(project.DataDirectory, "current-graphs.txt"), invalidPointer);
 
@@ -107,7 +110,7 @@ public sealed class UnityResultPublicationTests
         using var project = new TestUnityProject();
         using var api = new AnalysisApiFactory(project);
         using var client = api.CreateClient();
-        var request = new UnityProjectRequest(project.ProjectPath);
+        var request = new UnityProjectRequest(project.ProjectPath, Rebuild: true); // The fake Unity output changes without project changes.
         await GenerateGraphsAsync(client, request);
         var previousGraphs = await ReadGraphsAsync(client, project.ProjectPath);
         using var cancellation = new CancellationTokenSource();
@@ -128,7 +131,7 @@ public sealed class UnityResultPublicationTests
         using var project = new TestUnityProject();
         using var api = new AnalysisApiFactory(project);
         using var client = api.CreateClient();
-        var request = new UnityProjectRequest(project.ProjectPath);
+        var request = new UnityProjectRequest(project.ProjectPath, Rebuild: true); // The fake Unity output changes without project changes.
         await GenerateGraphsAsync(client, request);
 
         using var response = await client.PostAsJsonAsync($"/api/unity/{route}", request);
