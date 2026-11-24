@@ -21,7 +21,9 @@ public sealed class MainWindow : Window
     private readonly TextBlock _status = new() { Text = "Ready. Select a Unity project.", TextWrapping = TextWrapping.Wrap };
     private readonly ComboBox _mode = new() { ItemsSource = new[] { "Asset Graph", "Code Graph", "Code-Asset Graph" }, SelectedIndex = 0, MinWidth = 160 };
     private readonly ComboBox _changes = new() { ItemsSource = new[] { "All", "Uncommitted", "Commit…", "Since commit…" }, SelectedIndex = 0, MinWidth = 140 };
-    private readonly TextBox _commit = new() { PlaceholderText = "Commit SHA, then Enter", Width = 200, IsVisible = false };
+    // Lists the project's commit history. The user can also type a SHA or another revision and press Enter.
+    private readonly ComboBox _commit = new() { IsEditable = true, PlaceholderText = "Select a commit or type a SHA", Width = 460, MaxDropDownHeight = 420, IsVisible = false };
+    private readonly Button _refreshChanges = new() { Content = "Refresh", IsVisible = false };
     private readonly TextBlock _changesInfo = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBox _search = new() { PlaceholderText = "Search name, path, type or ID" };
     private readonly TextBlock _matches = new();
@@ -44,6 +46,9 @@ public sealed class MainWindow : Window
     // Asset and code node IDs that the selected git changes match. Null shows all nodes.
     private HashSet<string>? _changedNodes;
     private int _changesVersion;
+    private Dictionary<string, string> _commitShas = [];  // Commit list text to full SHA.
+    private string? _commitsPath;  // The project whose history fills _commit.
+    private string? _commitSha;  // The commit for Commit… and Since commit….
     private int _selectionVersion;
     private bool _closed;
     private IGraphQueryService? ActiveGraph => _graphs.GetValueOrDefault((GraphMode)_mode.SelectedIndex);
@@ -60,17 +65,21 @@ public sealed class MainWindow : Window
         ToolTip.SetTip(_rebuild, "Run Unity and Roslyn again for every graph.");
         var modeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         modeRow.Children.Add(_mode);
-        modeRow.Children.Add(new TextBlock { Text = "Changes", VerticalAlignment = VerticalAlignment.Center });
-        modeRow.Children.Add(_changes);
-        modeRow.Children.Add(_commit);
         modeRow.Children.Add(_showConnected);
         modeRow.Children.Add(_packages);
-        modeRow.Children.Add(_changesInfo);
+        var changesRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        changesRow.Children.Add(new TextBlock { Text = "Git changes", VerticalAlignment = VerticalAlignment.Center });
+        changesRow.Children.Add(_changes);
+        changesRow.Children.Add(_commit);
+        changesRow.Children.Add(_refreshChanges);
+        changesRow.Children.Add(_changesInfo);
         ToolTip.SetTip(_changes, "Show only the nodes whose files git reports as changed. Uses the current graphs.");
+        ToolTip.SetTip(_refreshChanges, "Read the commit history and the git changes again.");
         var header = new StackPanel { Spacing = 8 };
         header.Children.Add(new TextBlock { Text = Title, FontSize = 24, FontWeight = FontWeight.SemiBold });
         header.Children.Add(new TextBlock { Text = "Unity Project" });
         header.Children.Add(projectRow); header.Children.Add(_status); header.Children.Add(modeRow);
+        header.Children.Add(changesRow);
         var left = new Grid { RowDefinitions = new("Auto,Auto,*"), RowSpacing = 8 };
         Add(left, _search, 0, 0); Add(left, _matches, 1, 0); Add(left, _nodes, 2, 0);
         var fit = new Button { Content = "Fit graph" };
@@ -99,14 +108,28 @@ public sealed class MainWindow : Window
             if (_analysis is null)
             {
                 _graphs.Clear(); _loadedSnapshotId = null; _changes.SelectedIndex = 0;
+                _commitsPath = _commitSha = null; _commit.ItemsSource = null; _commit.Text = "";
                 _status.Text = "Project changed. Analyze to load its graphs.";
                 await ResetSelectionAsync(); RefreshNodes();
             }
         };
         _mode.SelectionChanged += async (_, _) => { await ResetSelectionAsync(); RefreshNodes(); };
-        _changes.SelectionChanged += async (_, _) => { _commit.IsVisible = _changes.SelectedIndex >= 2; await RefreshChangesAsync(); };
-        _commit.AddHandler(KeyDownEvent, async (_, args) => { if (args.Key == Key.Enter) await RefreshChangesAsync(); },
-            RoutingStrategies.Tunnel);
+        _changes.SelectionChanged += async (_, _) => await ShowChangesAsync();
+        _commit.SelectionChanged += async (_, _) =>
+        {
+            if (_commit.SelectedItem is not string item) return;
+            _commitSha = _commitShas[item];
+            await RefreshChangesAsync();
+        };
+        _commit.AddHandler(KeyDownEvent, async (_, args) =>
+        {
+            if (args.Key != Key.Enter) return;
+            var text = _commit.Text?.Trim() ?? "";
+            _commitSha = text.Length == 0 ? null : _commitShas.GetValueOrDefault(text) ?? text.Split(' ')[0];
+            _commit.IsDropDownOpen = false;
+            await RefreshChangesAsync();
+        }, RoutingStrategies.Tunnel);
+        _refreshChanges.Click += async (_, _) => { _commitsPath = null; await ShowChangesAsync(); };
         _search.TextChanged += (_, _) => RefreshNodes();
         _showConnected.IsCheckedChanged += (_, _) => RefreshNodes();
         _nodes.SelectionChanged += async (_, _) => { if (_nodes.SelectedItem is NodeInfo node && node.Id != _selected) await SelectAsync(node.Id); };
@@ -223,7 +246,7 @@ public sealed class MainWindow : Window
     {
         // The API rejects change requests during an analysis.
         _analyze.IsEnabled = _rebuild.IsEnabled = _browse.IsEnabled = _path.IsEnabled = _mode.IsEnabled =
-            _changes.IsEnabled = _commit.IsEnabled = !busy;
+            _changes.IsEnabled = _commit.IsEnabled = _refreshChanges.IsEnabled = !busy;
         _cancel.IsEnabled = busy;
     }
 
@@ -279,20 +302,52 @@ public sealed class MainWindow : Window
         return package is null || !_hiddenPackages.Contains(package);
     }
 
+    private async Task ShowChangesAsync()
+    {
+        var needsCommit = _changes.SelectedIndex >= 2;
+        _commit.IsVisible = needsCommit;
+        _refreshChanges.IsVisible = _changes.SelectedIndex != 0;
+        await RefreshChangesAsync();
+        if (!needsCommit) return;
+        await LoadCommitsAsync();
+        // Show the history at once when no commit is selected yet.
+        if (_commitSha is null && _commitShas.Count > 0 && _changes.SelectedIndex >= 2) _commit.IsDropDownOpen = true;
+    }
+
+    private async Task LoadCommitsAsync()
+    {
+        var path = _path.Text ?? "";
+        if (_commitsPath == path) return;
+        try
+        {
+            var commits = await new AnalysisApiClient(_http).GetCommitsAsync(path, CancellationToken.None);
+            if (_closed || path != (_path.Text ?? "")) return;
+            var shas = new Dictionary<string, string>();
+            foreach (var commit in commits)
+                shas.TryAdd($"{commit.Sha[..8]}  {commit.Subject}  ·  {commit.Author}, {commit.Date.LocalDateTime:yyyy-MM-dd HH:mm}", commit.Sha);
+            _commitShas = shas;
+            _commit.ItemsSource = shas.Keys.ToArray();
+            _commitsPath = path;
+            // A new list clears the selection. Show the selected commit again.
+            if (shas.FirstOrDefault(pair => pair.Value == _commitSha).Key is { } selected) _commit.SelectedItem = selected;
+            if (commits.Count == 0) _changesInfo.Text = "The project folder has no commits. Type a revision and press Enter.";
+        }
+        catch (Exception error) when (!_closed) { _changesInfo.Text = "Could not read the commit history: " + error.Message; }
+    }
+
     private async Task RefreshChangesAsync()
     {
         var version = ++_changesVersion;
-        var commit = _commit.Text?.Trim() ?? "";
         var source = _changes.SelectedIndex switch
         {
             1 => "uncommitted",
-            2 when commit.Length > 0 => "commit:" + commit,
-            3 when commit.Length > 0 => "since:" + commit,
+            2 when _commitSha is not null => "commit:" + _commitSha,
+            3 when _commitSha is not null => "since:" + _commitSha,
             _ => null
         };
         _changedNodes = null;
         ToolTip.SetTip(_changesInfo, null);
-        _changesInfo.Text = _changes.SelectedIndex >= 2 && source is null ? "Enter a commit and press Enter." : "";
+        _changesInfo.Text = _changes.SelectedIndex >= 2 && source is null ? "Select a commit, or type a SHA and press Enter." : "";
         if (source is not null)
         {
             try
@@ -301,7 +356,9 @@ public sealed class MainWindow : Window
                 var changes = await new AnalysisApiClient(_http).GetChangesAsync(_path.Text ?? "", source, CancellationToken.None);
                 if (_closed || version != _changesVersion) return;
                 _changedNodes = changes.AssetNodes.Concat(changes.CodeNodes).ToHashSet(StringComparer.Ordinal);
-                _changesInfo.Text = $"{changes.Paths.Count:N0} changed files · {changes.UnmatchedPaths.Count:N0} match no node";
+                var scope = _changes.SelectedIndex switch { 2 => $"In {changes.Commit?[..8]}: ", 3 => $"Since {changes.Commit?[..8]}: ", _ => "" };
+                _changesInfo.Text = $"{scope}{changes.Paths.Count:N0} changed files, {_changedNodes.Count:N0} nodes. " +
+                    $"{changes.UnmatchedPaths.Count:N0} files match no node.";
                 if (changes.UnmatchedPaths.Count > 0)
                     ToolTip.SetTip(_changesInfo, "Files that match no node:\n" + string.Join("\n", changes.UnmatchedPaths.Take(40)));
             }

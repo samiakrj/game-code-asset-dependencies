@@ -68,6 +68,31 @@ public sealed class UnityGitChangesTests
     }
 
     [TestMethod]
+    public async Task Commits_ListOnlyCommitsThatChangedTheProjectFolderNewestFirst()
+    {
+        using var project = new TestUnityProject();
+        using var api = new AnalysisApiFactory(project);
+        using var client = api.CreateClient();
+        var first = await AnalyzeAndCommitAsync(client, project);
+        File.AppendAllText(Path.Combine(project.ProjectPath, "Assets", "Consumer.cs"), " ");
+        Git(project, "commit", "-am", "Edit consumer");
+        var second = Git(project, "rev-parse", "HEAD").Trim();
+        File.WriteAllText(Path.Combine(RepositoryPath(project), "Outside.txt"), "not in the project");
+        Git(project, "add", "-A");
+        Git(project, "commit", "-m", "Outside only");
+
+        var commits = (await client.GetFromJsonAsync<GitCommit[]>(
+            $"/api/unity/commits?projectPath={Uri.EscapeDataString(project.ProjectPath)}"))!;
+        var limited = (await client.GetFromJsonAsync<GitCommit[]>(
+            $"/api/unity/commits?projectPath={Uri.EscapeDataString(project.ProjectPath)}&limit=1"))!;
+
+        CollectionAssert.AreEqual(new[] { second, first }, commits.Select(commit => commit.Sha).ToArray());
+        Assert.AreEqual("Edit consumer", commits[0].Subject);
+        Assert.AreEqual("Test", commits[0].Author);
+        Assert.HasCount(1, limited);
+    }
+
+    [TestMethod]
     [DataRow("commit:0123456789abcdef0123456789abcdef01234567")]
     [DataRow("since:--output=changes.txt")]
     [DataRow("commit:")]
@@ -93,8 +118,10 @@ public sealed class UnityGitChangesTests
         using var client = api.CreateClient();
 
         using var response = await client.GetAsync(ChangesUri(project, "uncommitted"));
+        using var commits = await client.GetAsync($"/api/unity/commits?projectPath={Uri.EscapeDataString(project.ProjectPath)}");
 
         Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode, await response.Content.ReadAsStringAsync());
+        Assert.AreEqual(HttpStatusCode.NotFound, commits.StatusCode, await commits.Content.ReadAsStringAsync());
     }
 
     private static async Task<string> AnalyzeAndCommitAsync(HttpClient client, TestUnityProject project)

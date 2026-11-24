@@ -93,6 +93,7 @@ Invoke-RestMethod "http://127.0.0.1:5288/api/unity/code-graph?projectPath=$([uri
 | `GET /api/unity/code-asset-edges?projectPath=` | Download code-to-asset edges and diagnostics. |
 | `GET /api/unity/diff?projectPath=&kind=` | Added and removed nodes and edges. `kind` is `AssetGraph`, `CodeGraph`, or `CodeAssetEdges`. |
 | `GET /api/unity/changes?projectPath=&source=` | Files that git changed and the matching nodes. See [Git changes](#git-changes). |
+| `GET /api/unity/commits?projectPath=&limit=` | Commits that changed files in the project folder, newest first. `limit` is 1 to 500. The default is 100. |
 
 All extraction routes accept the project body shown above.
 See the [extractor guide](code-extraction.md#cross-graph-json-contract) for graph formats and supported references.
@@ -146,8 +147,11 @@ The response contains these values:
 The current graphs do not contain removed nodes. Thus a removed file is an unmatched path.
 To include new files in the graphs, run an analysis first.
 
+`GET /api/unity/commits` gives the `sha`, `subject`, `author`, and `date` of each commit for a commit picker.
+It lists only the commits that changed files in the project folder.
+
 The API returns 400 for an unknown commit or `source`.
-It returns 404 when the project is not in a git work tree or git is not installed.
+Both routes return 404 when the project is not in a git work tree or git is not installed.
 
 ### Publication and cancellation
 

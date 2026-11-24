@@ -108,3 +108,10 @@ public sealed record GitChangeSet(
     IReadOnlyList<string> AssetNodes,
     IReadOnlyList<string> CodeNodes,
     IReadOnlyList<string> UnmatchedPaths);
+
+/// <summary>Describes one commit for a commit picker.</summary>
+/// <param name="Sha">The full commit SHA.</param>
+/// <param name="Subject">The first line of the commit message.</param>
+/// <param name="Author">The author name.</param>
+/// <param name="Date">The author date.</param>
+public sealed record GitCommit(string Sha, string Subject, string Author, DateTimeOffset Date);

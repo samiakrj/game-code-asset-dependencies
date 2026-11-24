@@ -78,7 +78,7 @@ The filters change only the node list. Query lists and the canvas show all relat
 
 ### Show git changes
 
-The **Changes** selector shows the nodes whose files git reports as changed.
+The **Git changes** selector shows the nodes whose files git reports as changed.
 It uses the [changes route](analysis-api.md#git-changes) and the loaded graphs. It does not start an analysis.
 
 | Selection | Nodes |
@@ -91,11 +91,14 @@ It uses the [changes route](analysis-api.md#git-changes) and the loaded graphs. 
 To show the nodes of a commit:
 
 1. Select **Commit…** or **Since commit…**.
-2. Enter the commit SHA in the field.
-3. Press Enter.
+   The commit list opens. It shows the newest 100 commits that changed files in the project folder.
+2. Select a commit in the list.
+
+To use a commit that is not in the list, type its SHA or another git revision, for example `HEAD~3`. Then press Enter.
 
 The node list shows only the matched nodes. The canvas gives them a gold border.
-The text next to the selector gives the number of changed files and of files that match no node.
+The text next to the selector gives the number of changed files, matched nodes, and files that match no node.
+Click **Refresh** to read the commit history and the git changes again, for example after you edit a file.
 Hover over the text to see the files that match no node, for example deleted files.
 The project must be in a git repository.
 An analysis or a project change sets the selector to **All**.
@@ -218,6 +221,7 @@ The test opens the real application and runs analysis.
 It checks the empty canvas, selection, JavaScript node clicks, details, and **Fit graph** in all three modes.
 The script commits the project to a new git repository.
 The test then edits a C# file and selects **Uncommitted**. The node list must show the matching code node.
+It also selects the fixture commit in the **Commit…** list.
 On Windows, it also opens and cancels the folder picker.
 
 The test can import files and change the disposable project `Library` directory.

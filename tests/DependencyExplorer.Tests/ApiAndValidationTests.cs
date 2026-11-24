@@ -54,6 +54,25 @@ public sealed class ApiAndValidationTests
     }
 
     [TestMethod]
+    public async Task Client_GetsCommitHistory()
+    {
+        string? uri = null;
+        using var handler = new Handler((request, _) => {
+            uri = request.RequestUri!.AbsoluteUri;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(
+                """[{"sha":"abc123","subject":"Fix player","author":"Sam","date":"2026-11-20T10:00:00+00:00"}]""") });
+        });
+        using var http = new HttpClient(handler) { BaseAddress = new("http://127.0.0.1:5288/") };
+
+        var commits = await new AnalysisApiClient(http).GetCommitsAsync("C:/Game & Test", default, limit: 20);
+
+        StringAssert.EndsWith(uri, "/api/unity/commits?projectPath=C%3A%2FGame%20%26%20Test&limit=20");
+        Assert.AreEqual("abc123", commits.Single().Sha);
+        Assert.AreEqual("Fix player", commits.Single().Subject);
+        Assert.AreEqual(new DateTimeOffset(2026, 11, 20, 10, 0, 0, TimeSpan.Zero), commits.Single().Date);
+    }
+
+    [TestMethod]
     public async Task ApiProblem_IsVisibleToUser()
     {
         using var handler = new Handler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Conflict) {

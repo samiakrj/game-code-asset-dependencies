@@ -58,6 +58,10 @@ public sealed class UnityProjectAnalyzer(
         return GitChangeSets.Read(project.RootPath, source, UnityGraphFiles.GetPublishedDirectory(project.RootPath));
     }
 
+    /// <summary>Lists the newest commits that changed files in the project folder.</summary>
+    public IReadOnlyList<GitCommit> GetGitCommits(string projectPath, int limit) =>
+        GitChangeSets.ReadCommits(OpenProject(projectPath).RootPath, limit);
+
     public FileStream OpenGeneratedGraph(string projectPath, GraphFileKind kind)
     {
         var project = OpenProject(projectPath);

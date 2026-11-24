@@ -14,9 +14,7 @@ internal static class GitChangeSets
         if (kind is not ("uncommitted" or "commit" or "since") || (kind == "uncommitted") != (revision is null))
             throw new ApiProblemException(StatusCodes.Status400BadRequest, "The change source is invalid.",
                 "Use uncommitted, commit:<sha>, or since:<sha>.");
-        var prefix = GraphSnapshots.RunGit(projectRootPath, "rev-parse", "--show-prefix")?.Trim()
-            ?? throw new ApiProblemException(StatusCodes.Status404NotFound, "The project is not in a git work tree.",
-                "Put the project in a git repository and install the git command line.");
+        var prefix = ReadPrefix(projectRootPath);
         var commit = revision is null
             ? GraphSnapshots.RunGit(projectRootPath, "rev-parse", "--verify", "--quiet", "HEAD")?.Trim()
             : ResolveCommit(projectRootPath, revision);
@@ -48,6 +46,23 @@ internal static class GitChangeSets
         }
         return new GitChangeSet(source, commit, paths, assetNodes.ToArray(), codeNodes.ToArray(), unmatched);
     }
+
+    /// <summary>Lists the newest commits that changed files in the project folder. Newest first.</summary>
+    public static GitCommit[] ReadCommits(string projectRootPath, int limit)
+    {
+        ReadPrefix(projectRootPath);
+        // A repository without a commit has no history.
+        if (GraphSnapshots.RunGit(projectRootPath, "rev-parse", "--verify", "--quiet", "HEAD") is null) return [];
+        return Git(projectRootPath, "log", "-z", $"--max-count={Math.Clamp(limit, 1, 500)}", "--format=%H%x1f%an%x1f%aI%x1f%s", "--", ".")
+            .Select(entry => entry.Split('\u001f'))
+            .Select(fields => new GitCommit(fields[0], fields[3], fields[1], DateTimeOffset.Parse(fields[2], System.Globalization.CultureInfo.InvariantCulture)))
+            .ToArray();
+    }
+
+    private static string ReadPrefix(string projectRootPath) =>
+        GraphSnapshots.RunGit(projectRootPath, "rev-parse", "--show-prefix")?.Trim()
+        ?? throw new ApiProblemException(StatusCodes.Status404NotFound, "The project is not in a git work tree.",
+            "Put the project in a git repository and install the git command line.");
 
     // The value comes from the request. --end-of-options stops git from reading it as an option.
     private static string ResolveCommit(string projectRootPath, string revision) =>
