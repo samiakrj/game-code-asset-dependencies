@@ -85,13 +85,29 @@ public sealed class UnityGitChangesTests
 
         var commits = (await client.GetFromJsonAsync<GitCommit[]>(
             $"/api/unity/commits?projectPath={Uri.EscapeDataString(project.ProjectPath)}"))!;
-        var limited = (await client.GetFromJsonAsync<GitCommit[]>(
-            $"/api/unity/commits?projectPath={Uri.EscapeDataString(project.ProjectPath)}&limit=1"))!;
 
         CollectionAssert.AreEqual(new[] { second, first }, commits.Select(commit => commit.Sha).ToArray());
         Assert.AreEqual("Edit consumer", commits[0].Subject);
         Assert.AreEqual("Test", commits[0].Author);
-        Assert.HasCount(1, limited);
+    }
+
+    [TestMethod]
+    public async Task Uncommitted_WithoutACommit_ListsStagedAndUntrackedFiles()
+    {
+        using var project = new TestUnityProject();
+        using var api = new AnalysisApiFactory(project);
+        using var client = api.CreateClient();
+        using (var response = await client.PostAsJsonAsync("/api/unity/analysis", new UnityProjectRequest(project.ProjectPath)))
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+        File.WriteAllText(Path.Combine(RepositoryPath(project), ".gitignore"), "Library/\n");
+        Git(project, "init", "--quiet");
+        Git(project, "add", "Game/Assets/Consumer.cs");
+
+        var changes = await GetChangesAsync(client, project, "uncommitted");
+
+        Assert.IsNull(changes.Commit);
+        CollectionAssert.IsSubsetOf(new[] { "Assets/Consumer.cs", "Assets/Dependency.cs" }, changes.Paths.ToArray());
+        CollectionAssert.IsSubsetOf(new[] { ConsumerId, DependencyId }, changes.CodeNodes.ToArray());
     }
 
     [TestMethod]

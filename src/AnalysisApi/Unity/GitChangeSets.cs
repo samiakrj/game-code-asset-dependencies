@@ -14,18 +14,19 @@ internal static class GitChangeSets
         if (kind is not ("uncommitted" or "commit" or "since") || (kind == "uncommitted") != (revision is null))
             throw new ApiProblemException(StatusCodes.Status400BadRequest, "The change source is invalid.",
                 "Use uncommitted, commit:<sha>, or since:<sha>.");
-        var prefix = ReadPrefix(projectRootPath);
+        RequireWorkTree(projectRootPath);
         var commit = revision is null
             ? GraphSnapshots.RunGit(projectRootPath, "rev-parse", "--verify", "--quiet", "HEAD")?.Trim()
             : ResolveCommit(projectRootPath, revision);
-        var paths = (kind switch
-        {
-            "uncommitted" => ReadStatus(projectRootPath, prefix),
-            // A merge commit lists the changes from its first parent. --no-renames lists the old path of a rename too.
-            "commit" => Git(projectRootPath, "show", "--name-only", "--relative", "--format=", "--no-renames",
-                "--diff-merges=first-parent", "-z", commit!),
-            _ => Git(projectRootPath, "diff", "--name-only", "--relative", "--no-renames", "-z", commit!).Concat(Untracked(projectRootPath))
-        }).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        // --no-renames lists the old path of a rename too.
+        var paths = (kind == "commit"
+            // A merge commit lists the changes from its first parent.
+            ? Git(projectRootPath, "show", "--name-only", "--relative", "--format=", "--no-renames", "--diff-merges=first-parent", "-z", commit!)
+            // Uncommitted is since HEAD. Without a commit, every file in the index is new.
+            : (commit is null ? Git(projectRootPath, "ls-files", "-z")
+                    : Git(projectRootPath, "diff", "--name-only", "--relative", "--no-renames", "-z", commit))
+                .Concat(Git(projectRootPath, "ls-files", "--others", "--exclude-standard", "-z")))
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
 
         var assets = ReadNodePaths(UnityGraphFiles.GetGraphFilePath(graphDirectory, GraphFileKind.AssetGraph), "items",
             node => node.GetProperty("_guid").GetString()!,
@@ -45,23 +46,23 @@ internal static class GitChangeSets
             assetNodes.UnionWith(matchedAssets);
             codeNodes.UnionWith(matchedCode);
         }
-        return new GitChangeSet(source, commit, snapshotId, paths, assetNodes.ToArray(), codeNodes.ToArray(), unmatched);
+        return new GitChangeSet(commit, snapshotId, paths, assetNodes.ToArray(), codeNodes.ToArray(), unmatched);
     }
 
     /// <summary>Lists the newest commits that changed files in the project folder. Newest first.</summary>
-    public static GitCommit[] ReadCommits(string projectRootPath, int limit)
+    public static GitCommit[] ReadCommits(string projectRootPath)
     {
-        ReadPrefix(projectRootPath);
+        RequireWorkTree(projectRootPath);
         // A repository without a commit has no history.
         if (GraphSnapshots.RunGit(projectRootPath, "rev-parse", "--verify", "--quiet", "HEAD") is null) return [];
-        return Git(projectRootPath, "log", "-z", $"--max-count={Math.Clamp(limit, 1, 500)}", "--format=%H%x1f%an%x1f%aI%x1f%s", "--", ".")
+        return Git(projectRootPath, "log", "-z", "--max-count=100", "--format=%H%x1f%an%x1f%aI%x1f%s", "--", ".")
             .Select(entry => entry.Split('\u001f'))
             .Select(fields => new GitCommit(fields[0], fields[3], fields[1], DateTimeOffset.Parse(fields[2], System.Globalization.CultureInfo.InvariantCulture)))
             .ToArray();
     }
 
-    private static string ReadPrefix(string projectRootPath) =>
-        GraphSnapshots.RunGit(projectRootPath, "rev-parse", "--show-prefix")?.Trim()
+    private static void RequireWorkTree(string projectRootPath) =>
+        _ = GraphSnapshots.RunGit(projectRootPath, "rev-parse", "--show-prefix")
         ?? throw new ApiProblemException(StatusCodes.Status404NotFound, "The project is not in a git work tree.",
             "Put the project in a git repository and install the git command line.");
 
@@ -70,24 +71,6 @@ internal static class GitChangeSets
         GraphSnapshots.RunGit(projectRootPath, "rev-parse", "--verify", "--quiet", "--end-of-options", revision + "^{commit}")?.Trim()
         ?? throw new ApiProblemException(StatusCodes.Status400BadRequest, "The commit was not found.",
             $"'{revision}' does not identify a commit in the project's repository.");
-
-    // Porcelain paths start at the repository root, so remove the project prefix. -uall lists files in new folders.
-    private static IEnumerable<string> ReadStatus(string projectRootPath, string prefix)
-    {
-        var entries = Git(projectRootPath, "status", "--porcelain", "-z", "-uall", "--", ".");
-        for (var i = 0; i < entries.Length; i++)
-        {
-            var entry = entries[i];
-            if (entry[3..].StartsWith(prefix, StringComparison.Ordinal)) yield return entry[(3 + prefix.Length)..];
-            // With -z, the next entry of a rename or copy is the original path.
-            if ((entry[0] is 'R' or 'C' || entry[1] is 'R' or 'C') && ++i < entries.Length
-                && entries[i].StartsWith(prefix, StringComparison.Ordinal))
-                yield return entries[i][prefix.Length..];
-        }
-    }
-
-    private static string[] Untracked(string projectRootPath) =>
-        Git(projectRootPath, "ls-files", "--others", "--exclude-standard", "-z");
 
     private static string[] Git(string projectRootPath, params string[] arguments) =>
         (GraphSnapshots.RunGit(projectRootPath, arguments)

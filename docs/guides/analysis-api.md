@@ -93,7 +93,7 @@ Invoke-RestMethod "http://127.0.0.1:5288/api/unity/code-graph?projectPath=$([uri
 | `GET /api/unity/code-asset-edges?projectPath=` | Download code-to-asset edges and diagnostics. |
 | `GET /api/unity/diff?projectPath=&kind=` | Added and removed nodes and edges. `kind` is `AssetGraph`, `CodeGraph`, or `CodeAssetEdges`. |
 | `GET /api/unity/changes?projectPath=&source=&snapshotId=` | Files that git changed and the matching nodes. See [Git changes](#git-changes). |
-| `GET /api/unity/commits?projectPath=&limit=` | Commits that changed files in the project folder, newest first. `limit` is 1 to 500. The default is 100. |
+| `GET /api/unity/commits?projectPath=` | The newest 100 commits that changed files in the project folder, newest first. |
 
 All extraction routes accept the project body shown above.
 See the [extractor guide](code-extraction.md#cross-graph-json-contract) for graph formats and supported references.

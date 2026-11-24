@@ -40,7 +40,7 @@ public sealed class ApiAndValidationTests
         using var handler = new Handler((request, _) => {
             uri = request.RequestUri!.AbsoluteUri;
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(
-                """{"source":"since:abc","commit":"abc123","snapshotId":"0f0f","paths":["Assets/A.cs","Assets/Gone.txt"],"assetNodes":["guid"],"codeNodes":["T:A"],"unmatchedPaths":["Assets/Gone.txt"]}""") });
+                """{"commit":"abc123","snapshotId":"0f0f","paths":["Assets/A.cs","Assets/Gone.txt"],"assetNodes":["guid"],"codeNodes":["T:A"],"unmatchedPaths":["Assets/Gone.txt"]}""") });
         });
         using var http = new HttpClient(handler) { BaseAddress = new("http://127.0.0.1:5288/") };
 
@@ -65,9 +65,9 @@ public sealed class ApiAndValidationTests
         });
         using var http = new HttpClient(handler) { BaseAddress = new("http://127.0.0.1:5288/") };
 
-        var commits = await new AnalysisApiClient(http).GetCommitsAsync("C:/Game & Test", default, limit: 20);
+        var commits = await new AnalysisApiClient(http).GetCommitsAsync("C:/Game & Test", default);
 
-        StringAssert.EndsWith(uri, "/api/unity/commits?projectPath=C%3A%2FGame%20%26%20Test&limit=20");
+        StringAssert.EndsWith(uri, "/api/unity/commits?projectPath=C%3A%2FGame%20%26%20Test");
         Assert.AreEqual("abc123", commits.Single().Sha);
         Assert.AreEqual("Fix player", commits.Single().Subject);
         Assert.AreEqual(new DateTimeOffset(2026, 11, 20, 10, 0, 0, TimeSpan.Zero), commits.Single().Date);

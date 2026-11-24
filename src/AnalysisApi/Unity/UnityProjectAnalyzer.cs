@@ -81,9 +81,9 @@ public sealed class UnityProjectAnalyzer(
         return GitChangeSets.Read(project.RootPath, source, graphDirectory, snapshotId);
     }
 
-    /// <summary>Lists the newest commits that changed files in the project folder.</summary>
-    public IReadOnlyList<GitCommit> GetGitCommits(string projectPath, int limit) =>
-        GitChangeSets.ReadCommits(OpenProject(projectPath).RootPath, limit);
+    /// <summary>Lists the newest 100 commits that changed files in the project folder.</summary>
+    public IReadOnlyList<GitCommit> GetGitCommits(string projectPath) =>
+        GitChangeSets.ReadCommits(OpenProject(projectPath).RootPath);
 
     public FileStream OpenGeneratedGraph(string projectPath, GraphFileKind kind)
     {

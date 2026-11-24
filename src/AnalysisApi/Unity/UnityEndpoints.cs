@@ -77,10 +77,10 @@ public static class UnityEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
-        unity.MapGet("/commits", (string projectPath, UnityProjectAnalyzer analyzer, int limit = 100) =>
-                Run(() => analyzer.GetGitCommits(projectPath, limit)))
+        unity.MapGet("/commits", (string projectPath, UnityProjectAnalyzer analyzer) =>
+                Run(() => analyzer.GetGitCommits(projectPath)))
             .WithName("ListUnityGitCommits")
-            .WithSummary("Lists the newest commits that changed files in the project folder, newest first. The limit is 1 to 500.")
+            .WithSummary("Lists the newest 100 commits that changed files in the project folder, newest first.")
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);

@@ -42,11 +42,10 @@ public sealed class AnalysisApiClient(HttpClient http)
             ?? throw new InvalidDataException("The API returned empty git changes.");
     }
 
-    /// <summary>Lists the newest commits that changed files in the project folder, newest first.</summary>
-    public async Task<IReadOnlyList<GitCommit>> GetCommitsAsync(string projectPath, CancellationToken cancellationToken, int limit = 100)
+    /// <summary>Lists the newest 100 commits that changed files in the project folder, newest first.</summary>
+    public async Task<IReadOnlyList<GitCommit>> GetCommitsAsync(string projectPath, CancellationToken cancellationToken)
     {
-        using var response = await http.GetAsync(
-            $"api/unity/commits?projectPath={Uri.EscapeDataString(projectPath)}&limit={limit}", cancellationToken);
+        using var response = await http.GetAsync($"api/unity/commits?projectPath={Uri.EscapeDataString(projectPath)}", cancellationToken);
         await CheckAsync(response, cancellationToken);
         return await response.Content.ReadFromJsonAsync<GitCommit[]>(cancellationToken)
             ?? throw new InvalidDataException("The API returned an empty commit list.");
