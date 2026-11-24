@@ -49,11 +49,32 @@ The project root must contain `Assets`, `Packages`, and `ProjectSettings`.
 You can also enter the folder path directly.
 The API installs a missing exporter, as described in the [API guide](analysis-api.md#project-prerequisites).
 
+## Saved graphs
+
+**Browse…** loads the saved graphs of the project.
+The status line shows when the API created them and if they are current:
+
+| Status | Next step |
+| --- | --- |
+| **They are current.** | No analysis is necessary. |
+| **C# files changed.** | Click **Analyze**. Unity does not run. |
+| **The project changed.** | Click **Analyze**. Unity runs. |
+
 ![Dependency Explorer with a selected prefab, its script dependency, and the dependency query list.](../images/dependency-explorer-assets.png)
 
 The canvas stays empty until you select a node.
 The result list shows the first 500 matches.
 Use a more specific search to find other nodes.
+
+### Filter the node list
+
+| Control | Action |
+| --- | --- |
+| **Show connected nodes only** | Hide nodes that have no dependency and no dependent in the current mode. |
+| **Packages** | Show or hide the nodes of each package under `Packages/`. |
+
+The list hides the exporter package `com.gamedev.asset-dependency-visualizer` by default.
+The filters change only the node list. Query lists and the canvas show all related nodes.
 
 ## Focus and readability
 
@@ -71,6 +92,8 @@ The status line reports nodes and edges that the canvas omits.
 | **Fit graph** | Fit the visible graph inside the canvas. |
 | Mouse wheel | Zoom. |
 | Drag the canvas | Pan. |
+| **Analyze** | Update the changed graphs. |
+| **Rebuild** | Create all graphs again. Use after you rename a serialized field. |
 | **Cancel** | Cancel the HTTP operation. |
 
 ![The selected node uses its dependencies. Its dependents can be affected by a change.](../images/dependency-queries.svg)
@@ -134,13 +157,12 @@ The desktop application builds the Asset and Code graphs first.
 | `LoadsAsset` | Code → asset |
 
 Search results and node details identify each node as Asset or Code.
+Each script appears as its code node. This mode lists a `.cs` asset only when a relationship names it.
 Dependency queries follow outgoing cross-graph edges. Dependents and impact queries
 follow incoming cross-graph edges. Asset-only and code-only edges are available
 in their respective modes.
 
-Potential links participate in traversal. The adapter retains diagnostics and
-source sites, including paths, line and column numbers, and potential and
-editor-only flags. A desktop details panel for those records is future work.
+Potential links participate in traversal.
 
 ## Tests
 

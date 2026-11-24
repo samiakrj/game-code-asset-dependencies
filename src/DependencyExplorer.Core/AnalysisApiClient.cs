@@ -8,13 +8,23 @@ namespace DependencyExplorer.Core;
 /// <summary>Sends HTTP analysis requests. AnalysisApi starts Unity and runs extraction.</summary>
 public sealed class AnalysisApiClient(HttpClient http)
 {
-    public async Task<ExtractionResult> AnalyzeAsync(string projectPath, CancellationToken cancellationToken)
+    /// <summary>Analyzes the project. Reuses graphs whose saved inputs did not change unless <paramref name="rebuild"/> is true.</summary>
+    public async Task<ExtractionResult> AnalyzeAsync(string projectPath, CancellationToken cancellationToken, bool rebuild = false)
     {
         using var response = await http.PostAsJsonAsync("api/unity/analysis",
-            new UnityProjectRequest(projectPath), cancellationToken);
+            new UnityProjectRequest(projectPath, Rebuild: rebuild), cancellationToken);
         await CheckAsync(response, cancellationToken);
         return await response.Content.ReadFromJsonAsync<ExtractionResult>(cancellationToken)
             ?? throw new InvalidDataException("The API returned an empty analysis result.");
+    }
+
+    /// <summary>Reads the published graph set and whether saved project files changed since it was created.</summary>
+    public async Task<UnityProjectInfo> GetProjectInfoAsync(string projectPath, CancellationToken cancellationToken)
+    {
+        using var response = await http.GetAsync($"api/unity/project?projectPath={Uri.EscapeDataString(projectPath)}", cancellationToken);
+        await CheckAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<UnityProjectInfo>(cancellationToken)
+            ?? throw new InvalidDataException("The API returned empty project information.");
     }
 
     public Task<string> GetAssetGraphAsync(string path, CancellationToken token) => GetGraphAsync("asset-graph", path, token);

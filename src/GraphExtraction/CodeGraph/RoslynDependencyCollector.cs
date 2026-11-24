@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -12,25 +13,35 @@ internal static class RoslynDependencyCollector
         string unityProjectRootPath,
         Func<ISymbol, string?> getProjectTypeNodeId,
         Func<ISymbol, IReadOnlyList<string>> getProjectTypeDeclarationFilePaths,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<CSharpCompilation, AssemblyResults>? storedResults = null)
     {
-        var typeEdgesByKey = new Dictionary<(string Source, string Target, string Relationship), CodeEdge>();
-        var fileEdgesByKey = new Dictionary<(string Source, string Target, string Relationship), CodeFileEdge>(
-            FileEdgeKeyComparer.Instance);
-        var methodDeclarationFilePaths = new Dictionary<IMethodSymbol, IReadOnlyList<string>>(
+        var methodDeclarationFilePaths = new ConcurrentDictionary<IMethodSymbol, IReadOnlyList<string>>(
             SymbolEqualityComparer.Default);
-        foreach (var compilation in compilations)
-        {
-            foreach (var syntaxTree in compilation.SyntaxTrees)
+        // Each tree collects its own edges in parallel. Merging in tree order keeps the first edge that a sequential read keeps.
+        var assemblyEdges = RoslynCodeGraphBuilder.CollectByCompilation(compilations, unityProjectRootPath,
+            compilation => storedResults?[compilation].Dependencies,
+            (compilation, edges) => { if (storedResults is not null) storedResults[compilation].Dependencies = edges; },
+            (compilation, syntaxTree) =>
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!UnityProjectPaths.IsProjectSourceFile(syntaxTree.FilePath, unityProjectRootPath)) continue;
+                var treeTypeEdges = new Dictionary<(string Source, string Target, string Relationship), CodeEdge>();
+                var treeFileEdges = new Dictionary<(string Source, string Target, string Relationship), CodeFileEdge>(
+                    FileEdgeKeyComparer.Instance);
                 CollectDependenciesFromSyntaxTree(
                     compilation, syntaxTree, unityProjectRootPath,
                     getProjectTypeNodeId, getProjectTypeDeclarationFilePaths,
-                    methodDeclarationFilePaths, typeEdgesByKey, fileEdgesByKey,
+                    methodDeclarationFilePaths, treeTypeEdges, treeFileEdges,
                     cancellationToken);
-            }
+                return [(treeTypeEdges.Values.ToArray(), treeFileEdges.Values.ToArray())];
+            },
+            cancellationToken);
+        var typeEdgesByKey = new Dictionary<(string Source, string Target, string Relationship), CodeEdge>();
+        var fileEdgesByKey = new Dictionary<(string Source, string Target, string Relationship), CodeFileEdge>(
+            FileEdgeKeyComparer.Instance);
+        foreach (var (edges, fileEdges) in assemblyEdges.SelectMany(trees => trees))
+        {
+            foreach (var edge in edges) typeEdgesByKey.TryAdd((edge.SourceNodeId, edge.TargetNodeId, edge.Relationship), edge);
+            foreach (var edge in fileEdges) fileEdgesByKey.TryAdd((edge.SourceFilePath, edge.TargetFilePath, edge.Relationship), edge);
         }
         return (typeEdgesByKey.Values.ToArray(), fileEdgesByKey.Values.ToArray());
     }
@@ -39,7 +50,7 @@ internal static class RoslynDependencyCollector
         CSharpCompilation compilation, SyntaxTree syntaxTree, string unityProjectRootPath,
         Func<ISymbol, string?> getProjectTypeNodeId,
         Func<ISymbol, IReadOnlyList<string>> getProjectTypeDeclarationFilePaths,
-        Dictionary<IMethodSymbol, IReadOnlyList<string>> methodDeclarationFilePaths,
+        ConcurrentDictionary<IMethodSymbol, IReadOnlyList<string>> methodDeclarationFilePaths,
         Dictionary<(string Source, string Target, string Relationship), CodeEdge> typeEdgesByKey,
         Dictionary<(string Source, string Target, string Relationship), CodeFileEdge> fileEdgesByKey,
         CancellationToken cancellationToken)
@@ -232,7 +243,7 @@ internal static class RoslynDependencyCollector
         string sourceFilePath,
         Func<ISymbol, string?> getProjectTypeNodeId,
         Func<ISymbol, IReadOnlyList<string>> getProjectTypeDeclarationFilePaths,
-        Dictionary<IMethodSymbol, IReadOnlyList<string>> methodDeclarationFilePaths,
+        ConcurrentDictionary<IMethodSymbol, IReadOnlyList<string>> methodDeclarationFilePaths,
         Dictionary<(string Source, string Target, string Relationship), CodeEdge> typeEdgesByKey,
         Dictionary<(string Source, string Target, string Relationship), CodeFileEdge> fileEdgesByKey)
     {
@@ -278,7 +289,7 @@ internal static class RoslynDependencyCollector
         string sourceFilePath,
         Func<ISymbol, string?> getProjectTypeNodeId,
         Func<ISymbol, IReadOnlyList<string>> getProjectTypeDeclarationFilePaths,
-        Dictionary<IMethodSymbol, IReadOnlyList<string>> methodDeclarationFilePaths,
+        ConcurrentDictionary<IMethodSymbol, IReadOnlyList<string>> methodDeclarationFilePaths,
         Dictionary<(string Source, string Target, string Relationship), CodeEdge> typeEdgesByKey,
         Dictionary<(string Source, string Target, string Relationship), CodeFileEdge> fileEdgesByKey)
     {
@@ -317,23 +328,16 @@ internal static class RoslynDependencyCollector
     private static IReadOnlyList<string> GetMethodDeclarationFilePaths(
         IMethodSymbol methodSymbol,
         string unityProjectRootPath,
-        Dictionary<IMethodSymbol, IReadOnlyList<string>> methodDeclarationFilePaths)
+        ConcurrentDictionary<IMethodSymbol, IReadOnlyList<string>> methodDeclarationFilePaths)
     {
         var targetMethod = methodSymbol.PartialImplementationPart ?? methodSymbol;
-        if (methodDeclarationFilePaths.TryGetValue(targetMethod, out var filePaths))
-        {
-            return filePaths;
-        }
-
-        filePaths = targetMethod.DeclaringSyntaxReferences
+        return methodDeclarationFilePaths.GetOrAdd(targetMethod, method => method.DeclaringSyntaxReferences
             .Select(reference => reference.SyntaxTree.FilePath)
             .Where(filePath => UnityProjectPaths.IsProjectSourceFile(filePath, unityProjectRootPath))
             .Select(filePath => UnityProjectPaths.ToProjectRelativePath(unityProjectRootPath, filePath))
             .Distinct(UnityProjectPaths.ProjectPathComparer)
             .OrderBy(filePath => filePath, StringComparer.Ordinal)
-            .ToArray();
-        methodDeclarationFilePaths.Add(targetMethod, filePaths);
-        return filePaths;
+            .ToArray());
     }
 
     private static string? GetContainingProjectTypeNodeId(

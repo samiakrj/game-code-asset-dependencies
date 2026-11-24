@@ -40,9 +40,9 @@ public class CodeAssetGraphEngine
         foreach (var edge in list.Edges)
         {
 
-            if (!IsValidRelationship(edge, codeNodeIds))
+            if (edge == null || !IsValidRelationship(edge, codeNodeIds))
             {
-                Console.WriteLine($"Invalid relationship or unknown node: {edge.SourceNodeId} -> {edge.TargetNodeId} ({edge.Relationship})");
+                Console.WriteLine($"Invalid relationship or unknown node: {edge?.SourceNodeId} -> {edge?.TargetNodeId} ({edge?.Relationship})");
                 return false;
             }
 

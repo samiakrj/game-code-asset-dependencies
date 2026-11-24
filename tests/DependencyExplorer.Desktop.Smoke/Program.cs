@@ -64,20 +64,41 @@ internal sealed class SmokeApp : Application
         }
         Field<TextBox>(window, "_path").Text = Program.ProjectPath;
         var analyze = Field<Button>(window, "_analyze");
-        analyze.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        if (analyze.IsEnabled) throw new Exception("Analyze did not enter busy state.");
-        await UntilAsync(() => Task.FromResult(analyze.IsEnabled), 600);
-        var status = Field<TextBlock>(window, "_status").Text ?? "";
-        Console.WriteLine(status);
-        if (!status.StartsWith("Analysis completed.")) throw new Exception(status);
+        var status = "";
+        // The first import of a new project writes .meta files and settings, so analyze twice before the reuse checks.
+        for (var run = 0; run < 2; run++)
+        {
+            analyze.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (analyze.IsEnabled) throw new Exception("Analyze did not enter busy state.");
+            await UntilAsync(() => Task.FromResult(analyze.IsEnabled), 600);
+            status = Field<TextBlock>(window, "_status").Text ?? "";
+            Console.WriteLine(status);
+            if (!status.StartsWith("Analysis completed") && !status.StartsWith("The graphs are current")) throw new Exception(status);
+        }
         await AssertCountAsync(renderer, 0);
+        // Opening a project loads its published graphs without an analysis.
+        Field<TextBox>(window, "_path").Text = "";
+        Field<TextBox>(window, "_path").Text = Program.ProjectPath;
+        var loadSaved = typeof(MainWindow).GetMethod("LoadSavedGraphsAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        await (Task)loadSaved.Invoke(window, [Program.ProjectPath])!;
+        status = Field<TextBlock>(window, "_status").Text ?? "";
+        if (!status.StartsWith("Loaded saved graphs") || Field<Dictionary<GraphMode, IGraphQueryService>>(window, "_graphs").Count != 3)
+            throw new Exception(status);
+        Console.WriteLine("PASS: " + status);
+        analyze.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await UntilAsync(() => Task.FromResult(analyze.IsEnabled), 600);
+        status = Field<TextBlock>(window, "_status").Text ?? "";
+        if (!status.StartsWith("The graphs are current")) throw new Exception("An unchanged project must reuse the loaded graphs: " + status);
+        Console.WriteLine("PASS: " + status);
         foreach (var mode in Enum.GetValues<GraphMode>())
         {
             Field<ComboBox>(window, "_mode").SelectedIndex = (int)mode;
             await UntilAsync(async () => await renderer.InvokeScript("cy.nodes().length") == "0", 10);
             var graphs = Field<Dictionary<GraphMode, IGraphQueryService>>(window, "_graphs");
             var graph = graphs[mode];
-            var root = graph.Nodes.First(n => graph.Select(n.Id).View.Nodes.Count > 1);
+            // The node list hides the exporter package by default.
+            var root = graph.Nodes.First(n => !n.Path.StartsWith("Packages/com.gamedev.asset-dependency-visualizer/", StringComparison.Ordinal)
+                && graph.Select(n.Id).View.Nodes.Count > 1);
             Field<TextBox>(window, "_search").Text = root.Name;
             var list = Field<ListBox>(window, "_nodes");
             await UntilAsync(() => Task.FromResult(list.Items.Cast<NodeInfo>().Any(n => n.Id == root.Id)), 10);

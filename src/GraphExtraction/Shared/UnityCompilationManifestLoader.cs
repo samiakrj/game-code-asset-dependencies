@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -10,9 +11,9 @@ internal sealed class UnityCompilationManifestLoader
     private readonly CancellationToken cancellationToken;
     private readonly Dictionary<string, ManifestAssembly> assembliesByName;
     private readonly Dictionary<string, CSharpCompilation> compilations = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, PortableExecutableReference> metadataReferences =
+    // Assemblies on one reference level build in parallel and share loaded metadata.
+    private readonly ConcurrentDictionary<string, PortableExecutableReference> metadataReferences =
         new(UnityProjectPaths.ProjectPathComparer);
-    private readonly HashSet<string> visiting = new(StringComparer.Ordinal);
 
     private UnityCompilationManifestLoader(
         Manifest manifest, string unityProjectRootPath, CancellationToken cancellationToken)
@@ -45,8 +46,36 @@ internal sealed class UnityCompilationManifestLoader
 
         ValidateUnityVersion(manifest.UnityEditorVersion, unityProjectRootPath);
         var manifestLoader = new UnityCompilationManifestLoader(manifest, unityProjectRootPath, cancellationToken);
-        return manifestLoader.assembliesByName.Keys.Order(StringComparer.Ordinal)
-            .Select(manifestLoader.BuildUnityAssemblyCompilation).ToArray();
+        return manifestLoader.BuildAllCompilations();
+    }
+
+    /// <summary>Builds each reference level in parallel. A level uses only compilations from lower levels.</summary>
+    private IReadOnlyList<CSharpCompilation> BuildAllCompilations()
+    {
+        var assemblyNames = assembliesByName.Keys.Order(StringComparer.Ordinal).ToArray();
+        var levels = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var assemblyName in assemblyNames) GetReferenceLevel(assemblyName, levels, new HashSet<string>(StringComparer.Ordinal));
+        foreach (var level in assemblyNames.GroupBy(assemblyName => levels[assemblyName]).OrderBy(level => level.Key))
+        {
+            var levelNames = level.ToArray();
+            var levelCompilations = ParallelWork.Map(levelNames, cancellationToken, BuildUnityAssemblyCompilation);
+            for (var index = 0; index < levelNames.Length; index++) compilations.Add(levelNames[index], levelCompilations[index]);
+        }
+        return assemblyNames.Select(assemblyName => compilations[assemblyName]).ToArray();
+    }
+
+    private int GetReferenceLevel(string assemblyName, Dictionary<string, int> levels, HashSet<string> visiting)
+    {
+        if (levels.TryGetValue(assemblyName, out var level)) return level;
+        if (!assembliesByName.TryGetValue(assemblyName, out var manifestAssembly))
+            throw new InvalidDataException($"Missing Unity assembly reference: {assemblyName}");
+        if (!visiting.Add(assemblyName))
+            throw new InvalidDataException($"Unity assembly reference cycle: {assemblyName}");
+        level = manifestAssembly.AssemblyReferences.Select(reference => GetReferenceLevel(reference, levels, visiting) + 1)
+            .DefaultIfEmpty(0).Max();
+        visiting.Remove(assemblyName);
+        levels.Add(assemblyName, level);
+        return level;
     }
 
     private static void ValidateUnityVersion(string manifestVersion, string unityProjectRootPath)
@@ -60,16 +89,11 @@ internal sealed class UnityCompilationManifestLoader
     private CSharpCompilation BuildUnityAssemblyCompilation(string assemblyName)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (compilations.TryGetValue(assemblyName, out var existing)) return existing;
-        if (!assembliesByName.TryGetValue(assemblyName, out var manifestAssembly))
-            throw new InvalidDataException($"Missing Unity assembly reference: {assemblyName}");
-        if (!visiting.Add(assemblyName))
-            throw new InvalidDataException($"Unity assembly reference cycle: {assemblyName}");
-
+        var manifestAssembly = assembliesByName[assemblyName];
         var compilerArguments = ParseCompilerArguments(manifestAssembly);
         var references = manifestAssembly.AssemblyReferences.Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
-            .Select(name => (MetadataReference)BuildUnityAssemblyCompilation(name).ToMetadataReference())
+            .Select(name => (MetadataReference)compilations[name].ToMetadataReference())
             .Concat(LoadMetadataReferences(compilerArguments)).ToArray();
         var compilationOptions = compilerArguments.CompilationOptions
             .WithStrongNameProvider(new DesktopStrongNameProvider(compilerArguments.KeyFileSearchPaths));
@@ -84,10 +108,7 @@ internal sealed class UnityCompilationManifestLoader
             compilerArguments.AnalyzerConfigPaths.Select(ResolveManifestPath)
                 .Distinct(UnityProjectPaths.ProjectPathComparer).ToArray(),
             cancellationToken);
-        compilation = IncludeGeneratedSourceFiles(compilation, compilerArguments);
-        compilations.Add(assemblyName, compilation);
-        visiting.Remove(assemblyName);
-        return compilation;
+        return IncludeGeneratedSourceFiles(compilation, compilerArguments);
     }
 
     private CSharpCompilation IncludeGeneratedSourceFiles(CSharpCompilation compilation, CSharpCommandLineArguments compilerArguments)
@@ -160,28 +181,19 @@ internal sealed class UnityCompilationManifestLoader
                     .FirstOrDefault(File.Exists)
                     ?? throw new FileNotFoundException(
                         "Unity metadata reference is missing. Export the manifest again.", reference.Reference);
-            if (!metadataReferences.TryGetValue(metadataReferencePath, out var metadataReference))
-            {
-                metadataReference = MetadataReference.CreateFromFile(metadataReferencePath);
-                metadataReferences.Add(metadataReferencePath, metadataReference);
-            }
-
+            var metadataReference = metadataReferences.GetOrAdd(metadataReferencePath, path => MetadataReference.CreateFromFile(path));
             yield return metadataReference.WithProperties(reference.Properties);
         }
     }
 
-    private IEnumerable<SyntaxTree> LoadSourceTrees(CSharpCommandLineArguments compilerArguments)
+    private SyntaxTree[] LoadSourceTrees(CSharpCommandLineArguments compilerArguments)
     {
         var sourceFilePaths = compilerArguments.SourceFiles.Select(file => ResolveManifestPath(file.Path))
             .Distinct(UnityProjectPaths.ProjectPathComparer)
-            .Order(UnityProjectPaths.ProjectPathComparer);
-        foreach (var sourceFilePath in sourceFilePaths)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            yield return CSharpSyntaxTree.ParseText(
-                File.ReadAllText(sourceFilePath, compilerArguments.Encoding ?? System.Text.Encoding.UTF8),
-                compilerArguments.ParseOptions, sourceFilePath, cancellationToken: cancellationToken);
-        }
+            .Order(UnityProjectPaths.ProjectPathComparer).ToArray();
+        return ParallelWork.Map(sourceFilePaths, cancellationToken, sourceFilePath => CSharpSyntaxTree.ParseText(
+            File.ReadAllText(sourceFilePath, compilerArguments.Encoding ?? System.Text.Encoding.UTF8),
+            compilerArguments.ParseOptions, sourceFilePath, cancellationToken: cancellationToken));
     }
 
     private string ResolveManifestPath(string manifestPathValue) =>

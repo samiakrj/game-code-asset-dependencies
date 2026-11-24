@@ -27,6 +27,10 @@ internal static class UnityProjectPackagePaths
         return Path.GetFullPath(assetPath, projectPath);
     }
 
+    /// <summary>Describes the package path mapping, which decides the file paths in the results.</summary>
+    internal static string Describe(string projectPath) =>
+        string.Join("|", ReadPackages(projectPath).Select(package => package.AssetPath + "=" + package.ResolvedPath));
+
     private static PackagePath[] ReadPackages(string projectPath)
     {
         var manifestFile = new FileInfo(UnityProjectPaths.GetCompilationManifestPath(projectPath));

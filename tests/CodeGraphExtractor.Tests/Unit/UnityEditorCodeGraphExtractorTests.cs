@@ -481,6 +481,44 @@ public sealed class UnityEditorCodeGraphExtractorTests
     }
 
     [TestMethod]
+    public void CacheReusesUnchangedAssembliesAndRebuildsEditedOnes()
+    {
+        // Consumer lives in Assembly-CSharp and references Lib. An edit to Lib alone must also refresh Assembly-CSharp.
+        var unityProjectRootPath = CreateProject(consumerSource: "public class Consumer { void M() { Dependency.Make().Run(); } }");
+        try
+        {
+            File.WriteAllText(Path.Combine(unityProjectRootPath, "Assets", "Dependency.cs"),
+                "public class Dependency { public static Dependency Make() => null; public void Run() { } } public class Other { public void Run() { } }");
+            var manifestPath = UnityProjectPaths.GetCompilationManifestPath(unityProjectRootPath);
+            var manifest = JsonNode.Parse(File.ReadAllText(manifestPath))!;
+            var consumerAssembly = manifest["assemblies"]![0]!;
+            var library = consumerAssembly.DeepClone();
+            library["name"] = "Lib";
+            library["sourceFiles"] = new JsonArray("Assets/Dependency.cs");
+            consumerAssembly["sourceFiles"] = new JsonArray("Assets/Consumer.cs");
+            consumerAssembly["assemblyReferences"] = new JsonArray("Lib");
+            manifest["assemblies"] = new JsonArray(library, consumerAssembly.DeepClone());
+            File.WriteAllText(manifestPath, manifest.ToJsonString());
+
+            var cached = new UnityEditorCodeGraphExtractor { Cache = new CodeGraphCache() };
+            string Extract(UnityEditorCodeGraphExtractor extractor) =>
+                CodeGraphJsonSerializer.SerializeCodeGraph(extractor.ExtractCodeGraph(unityProjectRootPath));
+            var first = Extract(cached);
+            Assert.AreEqual(first, Extract(cached));
+            File.WriteAllText(Path.Combine(unityProjectRootPath, "Assets", "Dependency.cs"),
+                "public class Dependency { public static Other Make() => null; public void Run() { } } public class Other { public void Run() { } }");
+            var edited = Extract(cached);
+            Assert.AreEqual(Extract(new UnityEditorCodeGraphExtractor()), edited);
+            Assert.IsTrue(cached.ExtractCodeGraph(unityProjectRootPath).Edges.Any(edge =>
+                edge.SourceNodeId.EndsWith("T:Consumer", StringComparison.Ordinal) && edge.TargetNodeId.EndsWith("T:Other", StringComparison.Ordinal)));
+        }
+        finally
+        {
+            Directory.Delete(unityProjectRootPath, recursive: true);
+        }
+    }
+
+    [TestMethod]
     public void StaticExtractionIgnoresOldRuntimeCaptureFiles()
     {
         var projectPath = CreateProject();
