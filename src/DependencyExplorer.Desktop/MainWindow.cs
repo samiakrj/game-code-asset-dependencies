@@ -50,7 +50,7 @@ public sealed class MainWindow : Window
     // Asset and code node IDs that the selected git changes match. Null shows all nodes.
     private HashSet<string>? _changedNodes;
     private int _changesVersion;
-    private readonly SemaphoreSlim _changesGate = new(1, 1);
+    private int _commitsVersion;
     private Dictionary<string, string> _commitShas = [];  // Commit list text to full SHA.
     private string? _commitsPath;  // The project whose history fills _commit.
     private string? _commitSha;  // The commit for Commit… and Since commit….
@@ -113,7 +113,7 @@ public sealed class MainWindow : Window
             if (_analysis is null)
             {
                 _graphs.Clear(); _loadedSnapshotId = null; _changes.SelectedIndex = 0;
-                _commitsPath = _commitSha = null; _commit.ItemsSource = null; _commit.Text = "";
+                _commitsPath = _commitSha = null; _commit.ItemsSource = null; _commit.Text = ""; _commitsVersion++;
                 _status.Text = "Project changed. Analyze to load its graphs.";
                 await ResetSelectionAsync(); RefreshNodes();
             }
@@ -309,6 +309,7 @@ public sealed class MainWindow : Window
 
     private async Task ShowChangesAsync()
     {
+        _commitsVersion++;  // A history request from an earlier selection must not change this view.
         var needsCommit = _changes.SelectedIndex >= 2;
         _commit.IsVisible = needsCommit;
         _refreshChanges.IsVisible = _changes.SelectedIndex != 0;
@@ -323,10 +324,12 @@ public sealed class MainWindow : Window
     {
         var path = _path.Text ?? "";
         if (_commitsPath == path) return;
+        var version = _commitsVersion;
+        bool IsCurrent() => !_closed && version == _commitsVersion && _changes.SelectedIndex >= 2;
         try
         {
             var commits = await new AnalysisApiClient(_http).GetCommitsAsync(path, CancellationToken.None);
-            if (_closed || path != (_path.Text ?? "")) return;
+            if (!IsCurrent()) return;
             var shas = new Dictionary<string, string>();
             foreach (var commit in commits)
                 shas.TryAdd($"{commit.Sha[..8]}  {commit.Subject}  ·  {commit.Author}, {commit.Date.LocalDateTime:yyyy-MM-dd HH:mm}", commit.Sha);
@@ -337,7 +340,7 @@ public sealed class MainWindow : Window
             if (shas.FirstOrDefault(pair => pair.Value == _commitSha).Key is { } selected) _commit.SelectedItem = selected;
             if (commits.Count == 0) _changesInfo.Text = "The project folder has no commits. Type a revision and press Enter.";
         }
-        catch (Exception error) when (!_closed) { _changesInfo.Text = "Could not read the commit history: " + error.Message; }
+        catch (Exception error) when (IsCurrent()) { _changesInfo.Text = "Could not read the commit history: " + error.Message; }
     }
 
     private async Task RefreshChangesAsync()
@@ -355,14 +358,12 @@ public sealed class MainWindow : Window
         _changesInfo.Text = _changes.SelectedIndex >= 2 && source is null ? "Select a commit, or type a SHA and press Enter." : "";
         if (source is not null)
         {
-            _changesInfo.Text = "Reading git changes…";
-            // The API answers one request for a project at a time and rejects the others with 409.
-            // Wait for the running request. Skip this one if a newer selection replaced it.
-            await _changesGate.WaitAsync();
             try
             {
-                if (_closed || version != _changesVersion) return;
-                var changes = await new AnalysisApiClient(_http).GetChangesAsync(_path.Text ?? "", source, CancellationToken.None);
+                _changesInfo.Text = "Reading git changes…";
+                // Match the graph set on screen, not a set that another client published later.
+                var changes = await new AnalysisApiClient(_http).GetChangesAsync(_path.Text ?? "", source, CancellationToken.None,
+                    _loadedSnapshotId);
                 if (_closed || version != _changesVersion) return;
                 _changedNodes = changes.AssetNodes.Concat(changes.CodeNodes).ToHashSet(StringComparer.Ordinal);
                 var scope = _changes.SelectedIndex switch { 2 => $"In {changes.Commit?[..8]}: ", 3 => $"Since {changes.Commit?[..8]}: ", _ => "" };
@@ -380,10 +381,10 @@ public sealed class MainWindow : Window
                 _changedNodes = [];
                 _changesInfo.Text = "Could not read git changes: " + error.Message;
             }
-            finally { _changesGate.Release(); }
         }
         RefreshNodes();
-        if (_selected is { } id) await SelectAsync(id);
+        // Only the canvas marks change, so keep the open query tab.
+        if (_selected is { } id) await SelectAsync(id, keepQueryTab: true);
     }
 
     private async Task ResetSelectionAsync()
@@ -394,7 +395,7 @@ public sealed class MainWindow : Window
         await _renderer.LoadGraphAsync(GraphViewModel.Empty);
     }
 
-    private async Task SelectAsync(string id)
+    private async Task SelectAsync(string id, bool keepQueryTab = false)
     {
         var graph = ActiveGraph;
         if (graph is null) return;
@@ -409,10 +410,11 @@ public sealed class MainWindow : Window
             if (_closed || version != _selectionVersion) return;
             var node = selection.Node;
             _metadata.Text = $"{node.Name}\nType: {node.Kind}\nPath: {node.Path}\nID: {node.Id}\n{node.QualifiedName}";
+            var queryTab = keepQueryTab ? Math.Max(0, _queries.SelectedIndex) : 0;
             _queries.ItemsSource = new[] {
                 QueryTab("Dependencies", selection.Dependencies), QueryTab("Dependents", selection.Dependents),
                 QueryTab("Transitive", selection.TransitiveDependencies), QueryTab("Impact", selection.ImpactSet) };
-            _queries.SelectedIndex = 0;
+            _queries.SelectedIndex = queryTab;
             var view = selection.View;
             if (_changedNodes is { } changed)
                 view = view with { Nodes = view.Nodes.Select(n => n with { Changed = changed.Contains(n.Id) }).ToArray() };

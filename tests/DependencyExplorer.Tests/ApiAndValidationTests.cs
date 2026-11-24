@@ -40,14 +40,15 @@ public sealed class ApiAndValidationTests
         using var handler = new Handler((request, _) => {
             uri = request.RequestUri!.AbsoluteUri;
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(
-                """{"source":"since:abc","commit":"abc123","paths":["Assets/A.cs","Assets/Gone.txt"],"assetNodes":["guid"],"codeNodes":["T:A"],"unmatchedPaths":["Assets/Gone.txt"]}""") });
+                """{"source":"since:abc","commit":"abc123","snapshotId":"0f0f","paths":["Assets/A.cs","Assets/Gone.txt"],"assetNodes":["guid"],"codeNodes":["T:A"],"unmatchedPaths":["Assets/Gone.txt"]}""") });
         });
         using var http = new HttpClient(handler) { BaseAddress = new("http://127.0.0.1:5288/") };
 
-        var changes = await new AnalysisApiClient(http).GetChangesAsync("C:/Game & Test", "since:abc", default);
+        var changes = await new AnalysisApiClient(http).GetChangesAsync("C:/Game & Test", "since:abc", default, "0f0f");
 
-        StringAssert.EndsWith(uri, "/api/unity/changes?projectPath=C%3A%2FGame%20%26%20Test&source=since%3Aabc");
+        StringAssert.EndsWith(uri, "/api/unity/changes?projectPath=C%3A%2FGame%20%26%20Test&source=since%3Aabc&snapshotId=0f0f");
         Assert.AreEqual("abc123", changes.Commit);
+        Assert.AreEqual("0f0f", changes.SnapshotId);
         CollectionAssert.AreEqual(new[] { "guid" }, changes.AssetNodes.ToArray());
         CollectionAssert.AreEqual(new[] { "T:A" }, changes.CodeNodes.ToArray());
         CollectionAssert.AreEqual(new[] { "Assets/Gone.txt" }, changes.UnmatchedPaths.ToArray());

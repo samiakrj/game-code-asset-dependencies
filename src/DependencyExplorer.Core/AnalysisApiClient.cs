@@ -29,10 +29,14 @@ public sealed class AnalysisApiClient(HttpClient http)
 
     /// <summary>Lists the files that a git source changed and the matching graph nodes.</summary>
     /// <param name="source"><c>uncommitted</c>, <c>commit:&lt;sha&gt;</c>, or <c>since:&lt;sha&gt;</c>.</param>
-    public async Task<GitChangeSet> GetChangesAsync(string projectPath, string source, CancellationToken cancellationToken)
+    /// <param name="snapshotId">The graph set to match. Null matches the published set.</param>
+    public async Task<GitChangeSet> GetChangesAsync(string projectPath, string source, CancellationToken cancellationToken,
+        string? snapshotId = null)
     {
+        var snapshot = snapshotId is null ? "" : "&snapshotId=" + Uri.EscapeDataString(snapshotId);
         using var response = await http.GetAsync(
-            $"api/unity/changes?projectPath={Uri.EscapeDataString(projectPath)}&source={Uri.EscapeDataString(source)}", cancellationToken);
+            $"api/unity/changes?projectPath={Uri.EscapeDataString(projectPath)}&source={Uri.EscapeDataString(source)}{snapshot}",
+            cancellationToken);
         await CheckAsync(response, cancellationToken);
         return await response.Content.ReadFromJsonAsync<GitChangeSet>(cancellationToken)
             ?? throw new InvalidDataException("The API returned empty git changes.");

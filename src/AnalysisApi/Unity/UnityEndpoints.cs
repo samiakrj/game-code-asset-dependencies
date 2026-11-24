@@ -66,11 +66,12 @@ public static class UnityEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
-        unity.MapGet("/changes", (string projectPath, string source, UnityProjectAnalyzer analyzer) =>
-                Run(() => analyzer.GetGitChanges(projectPath, source)))
+        unity.MapGet("/changes", (string projectPath, string source, UnityProjectAnalyzer analyzer, string? snapshotId = null) =>
+                Run(() => analyzer.GetGitChanges(projectPath, source, snapshotId)))
             .WithName("GetUnityGitChanges")
-            .WithSummary("Lists the files that a git source changed and the matching nodes of the published graphs. " +
-                "The source is uncommitted, commit:<sha>, or since:<sha>. Runs no analysis.")
+            .WithSummary("Lists the files that a git source changed and the matching nodes of one graph set. " +
+                "The source is uncommitted, commit:<sha>, or since:<sha>. The snapshot ID selects the graph set. " +
+                "The default is the published set. Runs no analysis and does not block one.")
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)

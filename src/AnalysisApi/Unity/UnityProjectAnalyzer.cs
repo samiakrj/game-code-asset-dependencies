@@ -50,12 +50,35 @@ public sealed class UnityProjectAnalyzer(
         return GraphDiffs.Compare(kind, previousPath, currentPath, previousId, snapshot.Id);
     }
 
-    /// <summary>Maps the files that a git source changed to nodes of the published graphs. Runs no analysis.</summary>
-    public GitChangeSet GetGitChanges(string projectPath, string source)
+    /// <summary>
+    /// Maps the files that a git source changed to nodes of one graph set. Runs no analysis.
+    /// Uses the published set when <paramref name="snapshotId"/> is null.
+    /// </summary>
+    /// <remarks>
+    /// Takes no project lock, so an analysis can start during the request. A published set never changes.
+    /// Publication deletes a set only after two newer sets exist.
+    /// </remarks>
+    public GitChangeSet GetGitChanges(string projectPath, string source, string? snapshotId)
     {
         var project = OpenProject(projectPath);
-        using var projectLock = AcquireProjectLock(project);
-        return GitChangeSets.Read(project.RootPath, source, UnityGraphFiles.GetPublishedDirectory(project.RootPath));
+        string graphDirectory;
+        if (snapshotId is null)
+        {
+            graphDirectory = UnityGraphFiles.GetPublishedDirectory(project.RootPath);
+            snapshotId = GraphSnapshots.Read(graphDirectory)?.Id;
+        }
+        else
+        {
+            // Check the format before the ID becomes part of a path.
+            if (!Guid.TryParseExact(snapshotId, "N", out _))
+                throw new ApiProblemException(StatusCodes.Status400BadRequest, "The snapshot ID is invalid.",
+                    "Pass the snapshot ID from GET /api/unity/project or an analysis result.");
+            graphDirectory = UnityGraphFiles.GetGenerationDirectory(project.RootPath, snapshotId);
+            if (!Directory.Exists(graphDirectory))
+                throw new ApiProblemException(StatusCodes.Status409Conflict, "The graph set is no longer available.",
+                    "Load the current graphs again. The API keeps only the current and the replaced graph set.");
+        }
+        return GitChangeSets.Read(project.RootPath, source, graphDirectory, snapshotId);
     }
 
     /// <summary>Lists the newest commits that changed files in the project folder.</summary>

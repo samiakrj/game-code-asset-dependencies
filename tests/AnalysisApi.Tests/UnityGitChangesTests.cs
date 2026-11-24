@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.Extensions.DependencyInjection;
+using AnalysisApi.Shared;
 using AnalysisApi.Tests.TestSupport;
 using AnalysisApi.Unity;
 
@@ -93,6 +95,61 @@ public sealed class UnityGitChangesTests
     }
 
     [TestMethod]
+    public async Task Rename_ListsTheOldAndTheNewPath()
+    {
+        using var project = new TestUnityProject();
+        using var api = new AnalysisApiFactory(project);
+        using var client = api.CreateClient();
+        var first = await AnalyzeAndCommitAsync(client, project);
+        Git(project, "mv", "Game/Assets/Dependency.cs", "Game/Assets/Moved.cs");
+        Git(project, "commit", "-m", "rename");
+
+        var commit = await GetChangesAsync(client, project, "commit:HEAD");
+        var since = await GetChangesAsync(client, project, "since:" + first);
+
+        foreach (var changes in new[] { commit, since })
+        {
+            CollectionAssert.AreEqual(new[] { "Assets/Dependency.cs", "Assets/Moved.cs" }, changes.Paths.ToArray());
+            CollectionAssert.AreEqual(new[] { DependencyId }, changes.CodeNodes.ToArray());
+        }
+    }
+
+    [TestMethod]
+    public async Task Changes_DoNotWaitForTheProjectLock()
+    {
+        using var project = new TestUnityProject();
+        using var api = new AnalysisApiFactory(project);
+        using var client = api.CreateClient();
+        await AnalyzeAndCommitAsync(client, project);
+        using var analysisLock = api.Services.GetRequiredService<ProjectAnalysisLocks>().TryAcquire(project.ProjectPath);
+        Assert.IsNotNull(analysisLock);
+
+        await GetChangesAsync(client, project, "uncommitted");
+    }
+
+    [TestMethod]
+    public async Task SnapshotId_MatchesTheRequestedGraphSet()
+    {
+        using var project = new TestUnityProject();
+        using var api = new AnalysisApiFactory(project);
+        using var client = api.CreateClient();
+        await AnalyzeAndCommitAsync(client, project);
+        var published = (await GetChangesAsync(client, project, "uncommitted")).SnapshotId;
+        Assert.IsNotNull(published);
+        using (var response = await client.PostAsJsonAsync("/api/unity/analysis", new UnityProjectRequest(project.ProjectPath, Rebuild: true)))
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+
+        var replaced = await GetChangesAsync(client, project, "uncommitted", published);
+        using var invalid = await client.GetAsync(ChangesUri(project, "uncommitted") + "&snapshotId=..%2Fgraphs");
+        using var unknown = await client.GetAsync(ChangesUri(project, "uncommitted") + "&snapshotId=" + Guid.NewGuid().ToString("N"));
+
+        Assert.AreEqual(published, replaced.SnapshotId);
+        Assert.AreNotEqual(published, (await GetChangesAsync(client, project, "uncommitted")).SnapshotId);
+        Assert.AreEqual(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.AreEqual(HttpStatusCode.Conflict, unknown.StatusCode);
+    }
+
+    [TestMethod]
     [DataRow("commit:0123456789abcdef0123456789abcdef01234567")]
     [DataRow("since:--output=changes.txt")]
     [DataRow("commit:")]
@@ -135,9 +192,10 @@ public sealed class UnityGitChangesTests
         return Git(project, "rev-parse", "HEAD").Trim();
     }
 
-    private static async Task<GitChangeSet> GetChangesAsync(HttpClient client, TestUnityProject project, string source)
+    private static async Task<GitChangeSet> GetChangesAsync(HttpClient client, TestUnityProject project, string source,
+        string? snapshotId = null)
     {
-        using var response = await client.GetAsync(ChangesUri(project, source));
+        using var response = await client.GetAsync(ChangesUri(project, source) + (snapshotId is null ? "" : "&snapshotId=" + snapshotId));
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<GitChangeSet>())!;
     }

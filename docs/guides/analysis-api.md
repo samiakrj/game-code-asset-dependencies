@@ -92,7 +92,7 @@ Invoke-RestMethod "http://127.0.0.1:5288/api/unity/code-graph?projectPath=$([uri
 | `GET /api/unity/code-graph?projectPath=` | Download the code graph. |
 | `GET /api/unity/code-asset-edges?projectPath=` | Download code-to-asset edges and diagnostics. |
 | `GET /api/unity/diff?projectPath=&kind=` | Added and removed nodes and edges. `kind` is `AssetGraph`, `CodeGraph`, or `CodeAssetEdges`. |
-| `GET /api/unity/changes?projectPath=&source=` | Files that git changed and the matching nodes. See [Git changes](#git-changes). |
+| `GET /api/unity/changes?projectPath=&source=&snapshotId=` | Files that git changed and the matching nodes. See [Git changes](#git-changes). |
 | `GET /api/unity/commits?projectPath=&limit=` | Commits that changed files in the project folder, newest first. `limit` is 1 to 500. The default is 100. |
 
 All extraction routes accept the project body shown above.
@@ -122,7 +122,11 @@ Use `rebuild` after you rename a serialized field.
 ### Git changes
 
 `GET /api/unity/changes` finds the nodes that a commit, a commit range, or uncommitted work changed.
-It uses git paths and the published graphs. It does not run Unity or Roslyn.
+It uses git paths and one graph set. It does not run Unity or Roslyn.
+It does not lock the project, so an analysis can start during the request.
+
+Set `snapshotId` to the ID of the graph set on screen. Without `snapshotId`, the API uses the published set.
+The API keeps the published set and the set that it replaced. It returns 409 for an older set.
 
 | `source` | Files |
 | --- | --- |
@@ -131,6 +135,7 @@ It uses git paths and the published graphs. It does not run Unity or Roslyn.
 | `since:<sha>` | The files changed after the commit, plus the uncommitted and untracked files. |
 
 `<sha>` can also be another git revision, for example `HEAD~3` or a branch name.
+A renamed file gives two paths: the old path and the new path.
 The API lists only files in the project folder. The project can be in a subfolder of the repository.
 Paths start at the project root, for example `Assets/Player.cs`.
 
@@ -139,6 +144,7 @@ The response contains these values:
 | Field | Value |
 | --- | --- |
 | `commit` | The resolved commit. For `uncommitted`, the `HEAD` commit. |
+| `snapshotId` | The graph set that the node IDs come from. |
 | `paths` | All changed paths. |
 | `assetNodes` | Asset GUIDs whose path changed. A `.meta` path matches the asset with the same path without `.meta`. |
 | `codeNodes` | Code node IDs that have a declaration in a changed file. |
@@ -150,7 +156,7 @@ To include new files in the graphs, run an analysis first.
 `GET /api/unity/commits` gives the `sha`, `subject`, `author`, and `date` of each commit for a commit picker.
 It lists only the commits that changed files in the project folder.
 
-The API returns 400 for an unknown commit or `source`.
+The API returns 400 for an unknown commit, `source`, or `snapshotId` format.
 Both routes return 404 when the project is not in a git work tree or git is not installed.
 
 ### Publication and cancellation

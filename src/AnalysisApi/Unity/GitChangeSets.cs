@@ -6,7 +6,7 @@ namespace AnalysisApi.Unity;
 /// <summary>Lists the project paths that a git source changed and finds the matching nodes in the published graphs.</summary>
 internal static class GitChangeSets
 {
-    public static GitChangeSet Read(string projectRootPath, string source, string graphDirectory)
+    public static GitChangeSet Read(string projectRootPath, string source, string graphDirectory, string? snapshotId)
     {
         var separator = source.IndexOf(':');
         var kind = separator < 0 ? source : source[..separator];
@@ -21,9 +21,10 @@ internal static class GitChangeSets
         var paths = (kind switch
         {
             "uncommitted" => ReadStatus(projectRootPath, prefix),
-            // A merge commit lists the changes from its first parent.
-            "commit" => Git(projectRootPath, "show", "--name-only", "--relative", "--format=", "--diff-merges=first-parent", "-z", commit!),
-            _ => Git(projectRootPath, "diff", "--name-only", "--relative", "-z", commit!).Concat(Untracked(projectRootPath))
+            // A merge commit lists the changes from its first parent. --no-renames lists the old path of a rename too.
+            "commit" => Git(projectRootPath, "show", "--name-only", "--relative", "--format=", "--no-renames",
+                "--diff-merges=first-parent", "-z", commit!),
+            _ => Git(projectRootPath, "diff", "--name-only", "--relative", "--no-renames", "-z", commit!).Concat(Untracked(projectRootPath))
         }).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
 
         var assets = ReadNodePaths(UnityGraphFiles.GetGraphFilePath(graphDirectory, GraphFileKind.AssetGraph), "items",
@@ -44,7 +45,7 @@ internal static class GitChangeSets
             assetNodes.UnionWith(matchedAssets);
             codeNodes.UnionWith(matchedCode);
         }
-        return new GitChangeSet(source, commit, paths, assetNodes.ToArray(), codeNodes.ToArray(), unmatched);
+        return new GitChangeSet(source, commit, snapshotId, paths, assetNodes.ToArray(), codeNodes.ToArray(), unmatched);
     }
 
     /// <summary>Lists the newest commits that changed files in the project folder. Newest first.</summary>
