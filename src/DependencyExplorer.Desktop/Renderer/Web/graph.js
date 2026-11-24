@@ -22,10 +22,14 @@ window.renderGraph = function (data) {
   // Ignore ordering and omission counters: only visible content/selection warrants a new layout.
   const dataset = JSON.stringify([
     data.selectedNodeId,
-    data.nodes.map(n => JSON.stringify([n.id, n.label, n.category, n.changed])).sort(),
+    data.nodes.map(n => JSON.stringify([n.id, n.label, n.category])).sort(),
     data.edges.map(e => JSON.stringify([e.source, e.target, e.relationship])).sort()
   ]);
-  if (dataset === displayedDataset) return true;
+  if (dataset === displayedDataset) {
+    // Only git change marks can differ. Keep the layout, zoom, and pan.
+    data.nodes.forEach(n => cy.getElementById(n.id).data('changed', n.changed));
+    return true;
+  }
   cy.elements().remove();
   cy.add(data.nodes.map(n => ({ data: { id: n.id, label: n.label, category: n.category, changed: n.changed } })));
   cy.add(data.edges.map(data => ({ data })));

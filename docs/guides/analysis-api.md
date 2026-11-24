@@ -150,8 +150,9 @@ The response contains these values:
 | `codeNodes` | Code node IDs that have a declaration in a changed file. |
 | `unmatchedPaths` | Changed paths that match no node, for example deleted or new files. |
 
-The current graphs do not contain removed nodes. Thus a removed file is an unmatched path.
+A removed file matches its node until the next analysis removes the node. Then the file is an unmatched path.
 To include new files in the graphs, run an analysis first.
+An embedded package must be in a folder with the package name. Otherwise its changed assets match no node.
 
 `GET /api/unity/commits` gives the `sha`, `subject`, `author`, and `date` of each commit for a commit picker.
 It lists only the commits that changed files in the project folder.

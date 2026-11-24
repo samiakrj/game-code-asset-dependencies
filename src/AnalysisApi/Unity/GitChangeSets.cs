@@ -3,7 +3,7 @@ using AnalysisApi.Shared;
 
 namespace AnalysisApi.Unity;
 
-/// <summary>Lists the project paths that a git source changed and finds the matching nodes in the published graphs.</summary>
+/// <summary>Lists the project paths that a git source changed and finds the matching nodes in one graph set.</summary>
 internal static class GitChangeSets
 {
     public static GitChangeSet Read(string projectRootPath, string source, string graphDirectory, string? snapshotId)
@@ -20,8 +20,10 @@ internal static class GitChangeSets
             : ResolveCommit(projectRootPath, revision);
         // --no-renames lists the old path of a rename too.
         var paths = (kind == "commit"
-            // A merge commit lists the changes from its first parent.
-            ? Git(projectRootPath, "show", "--name-only", "--relative", "--format=", "--no-renames", "--diff-merges=first-parent", "-z", commit!)
+            // A merge commit lists the changes from its first parent. -m --first-parent works before git 2.31 too.
+            // --no-show-signature keeps gpg text out of the output when log.showSignature is set.
+            ? Git(projectRootPath, "show", "--name-only", "--relative", "--format=", "--no-renames", "--no-show-signature",
+                "-m", "--first-parent", "-z", commit!)
             // Uncommitted is since HEAD. Without a commit, every file in the index is new.
             : (commit is null ? Git(projectRootPath, "ls-files", "-z")
                     : Git(projectRootPath, "diff", "--name-only", "--relative", "--no-renames", "-z", commit))
@@ -40,6 +42,8 @@ internal static class GitChangeSets
         foreach (var path in paths)
         {
             // A .meta file belongs to the asset that has the same path without the extension.
+            // ponytail: exact path match. An embedded package in a folder with another name than the package does not match
+            // its assets, because Unity uses Packages/<name>/. Map with UnityProjectPackagePaths.MapPhysicalPath if needed.
             var matchedAssets = assets[path.EndsWith(".meta", StringComparison.Ordinal) ? path[..^".meta".Length] : path];
             var matchedCode = code[path];
             if (!matchedAssets.Any() && !matchedCode.Any()) unmatched.Add(path);
@@ -55,7 +59,7 @@ internal static class GitChangeSets
         RequireWorkTree(projectRootPath);
         // A repository without a commit has no history.
         if (GraphSnapshots.RunGit(projectRootPath, "rev-parse", "--verify", "--quiet", "HEAD") is null) return [];
-        return Git(projectRootPath, "log", "-z", "--max-count=100", "--format=%H%x1f%an%x1f%aI%x1f%s", "--", ".")
+        return Git(projectRootPath, "log", "-z", "--no-show-signature", "--max-count=100", "--format=%H%x1f%an%x1f%aI%x1f%s", "--", ".")
             .Select(entry => entry.Split('\u001f'))
             .Select(fields => new GitCommit(fields[0], fields[3], fields[1], DateTimeOffset.Parse(fields[2], System.Globalization.CultureInfo.InvariantCulture)))
             .ToArray();

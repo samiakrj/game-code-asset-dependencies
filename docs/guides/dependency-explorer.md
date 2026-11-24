@@ -216,6 +216,7 @@ The script creates a disposable project with a short temporary path.
 It copies the controlled fixture, converts namespaces for Unity 2022.3, installs the exporter, and adds a prefab-to-script reference.
 The script prints the project path.
 You can also supply another disposable project with a dependency in each graph mode.
+That project must be a git repository that contains `Assets/ExplorerSmokeComponent.cs`.
 
 The test opens the real application and runs analysis.
 It checks the empty canvas, selection, JavaScript node clicks, details, and **Fit graph** in all three modes.

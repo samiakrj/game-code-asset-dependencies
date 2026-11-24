@@ -113,7 +113,7 @@ public sealed class MainWindow : Window
             if (_analysis is null)
             {
                 _graphs.Clear(); _loadedSnapshotId = null; _changes.SelectedIndex = 0;
-                _commitsPath = _commitSha = null; _commit.ItemsSource = null; _commit.Text = ""; _commitsVersion++;
+                _commitsPath = _commitSha = null; _commitShas = []; _commit.ItemsSource = null; _commit.Text = ""; _commitsVersion++;
                 _status.Text = "Project changed. Analyze to load its graphs.";
                 await ResetSelectionAsync(); RefreshNodes();
             }
@@ -122,7 +122,8 @@ public sealed class MainWindow : Window
         _changes.SelectionChanged += async (_, _) => await ShowChangesAsync();
         _commit.SelectionChanged += async (_, _) =>
         {
-            if (_commit.SelectedItem is not string item) return;
+            // A new commit list selects the shown commit again. Do not read the same changes again.
+            if (_commit.SelectedItem is not string item || _commitShas[item] == _commitSha) return;
             _commitSha = _commitShas[item];
             await RefreshChangesAsync();
         };
@@ -130,7 +131,7 @@ public sealed class MainWindow : Window
         {
             if (args.Key != Key.Enter) return;
             var text = _commit.Text?.Trim() ?? "";
-            _commitSha = text.Length == 0 ? null : _commitShas.GetValueOrDefault(text) ?? text.Split(' ')[0];
+            _commitSha = text.Length == 0 ? null : _commitShas.GetValueOrDefault(text) ?? text;
             _commit.IsDropDownOpen = false;
             await RefreshChangesAsync();
         }, RoutingStrategies.Tunnel);
@@ -249,7 +250,7 @@ public sealed class MainWindow : Window
 
     private void SetBusy(bool busy)
     {
-        // The API rejects change requests during an analysis.
+        // A finished analysis loads new graphs and sets Git changes to All.
         _analyze.IsEnabled = _rebuild.IsEnabled = _browse.IsEnabled = _path.IsEnabled = _mode.IsEnabled =
             _changes.IsEnabled = _commit.IsEnabled = _refreshChanges.IsEnabled = !busy;
         _cancel.IsEnabled = busy;
@@ -340,7 +341,8 @@ public sealed class MainWindow : Window
             if (shas.FirstOrDefault(pair => pair.Value == _commitSha).Key is { } selected) _commit.SelectedItem = selected;
             if (commits.Count == 0) _changesInfo.Text = "The project folder has no commits. Type a revision and press Enter.";
         }
-        catch (Exception error) when (IsCurrent()) { _changesInfo.Text = "Could not read the commit history: " + error.Message; }
+        // Catch a stale error too. An exception from this async-void path stops the app.
+        catch (Exception error) { if (IsCurrent()) _changesInfo.Text = "Could not read the commit history: " + error.Message; }
     }
 
     private async Task RefreshChangesAsync()

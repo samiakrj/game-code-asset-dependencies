@@ -57,7 +57,8 @@ internal static class GraphSnapshots
             if (process is null) return null;
             var output = process.StandardOutput.ReadToEndAsync();
             _ = process.StandardError.ReadToEndAsync();
-            // ponytail: fixed 10 s limit; a very large repository without fsmonitor can exceed it and then gets no git label.
+            // ponytail: fixed 10 s limit. A very large repository without fsmonitor can exceed it.
+            // The snapshot then gets no git label, and the git change routes return 422. Raise it when a project needs more.
             if (!process.WaitForExit(TimeSpan.FromSeconds(10)))
             {
                 process.Kill(entireProcessTree: true);

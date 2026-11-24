@@ -94,7 +94,7 @@ public sealed record GraphDiff(
 /// <summary>Identifies an edge by its endpoint IDs and relationship. Asset dependencies use the relationship <c>DependsOn</c>.</summary>
 public sealed record GraphDiffEdge(string Source, string Target, string Relationship);
 
-/// <summary>Lists the project files that a git source changed and the nodes of the published graphs that they match.</summary>
+/// <summary>Lists the project files that a git source changed and the nodes of one graph set that they match.</summary>
 /// <param name="Commit">The resolved commit. For <c>uncommitted</c>, the HEAD commit. Null when the repository has no commit.</param>
 /// <param name="SnapshotId">The graph set that the node IDs come from. Null for graphs from an API version without graph sets.</param>
 /// <param name="Paths">The changed paths. Each path starts at the project root.</param>

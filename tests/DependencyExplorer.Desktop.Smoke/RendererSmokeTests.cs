@@ -45,10 +45,12 @@ internal static class RendererSmokeTests
         await renderer.LoadGraphAsync(small);
         await CheckAsync(renderer, "Math.abs(cy.zoom() - window.smallZoom) < 0.001", "Removing impact nodes should restore readable scale");
 
-        // A git change on a node redraws the same nodes with a mark.
+        // A git change on a node marks the same nodes and keeps the viewport.
+        await renderer.InvokeScript("cy.zoom(0.35); cy.pan({x: 81, y: 47}); window.manualViewport = JSON.stringify({zoom:cy.zoom(),pan:cy.pan()})");
         await renderer.LoadGraphAsync(small with { Nodes = [small.Nodes[0], small.Nodes[1] with { Changed = true }] });
         await CheckAsync(renderer, "cy.getElementById('dep').data('changed') === true && !cy.getElementById('root').data('changed')",
             "Changed nodes must be marked");
+        await CheckAsync(renderer, "JSON.stringify({zoom:cy.zoom(),pan:cy.pan()}) === window.manualViewport", "A change mark must keep zoom/pan");
         await CheckAsync(renderer, "cy.getElementById('dep').style('border-color') !== cy.getElementById('root').style('border-color')",
             "Changed nodes must have a different border");
 
