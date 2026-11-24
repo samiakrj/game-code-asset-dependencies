@@ -1,5 +1,6 @@
 using System.Text.Json;
 using AnalysisApi.Shared;
+using CodeGraphExtractor;
 
 namespace AnalysisApi.Unity;
 
@@ -27,8 +28,10 @@ internal static class GitChangeSets
             ? GraphFolderPaths(projectRootPath, "show", "--name-only", "--relative", "--format=", "--no-renames", "--no-show-signature",
                 "-m", "--first-parent", "-z", commit!)
             // Uncommitted is since HEAD. Without a commit, every file in the index is new.
+            // --cached finds a staged edit whose work-tree file is the same as the commit again.
             : (from is null ? GraphFolderPaths(projectRootPath, "ls-files", "-z")
-                    : GraphFolderPaths(projectRootPath, "diff", "--name-only", "--relative", "--no-renames", "-z", from))
+                    : GraphFolderPaths(projectRootPath, "diff", "--name-only", "--relative", "--no-renames", "-z", from)
+                        .Concat(GraphFolderPaths(projectRootPath, "diff", "--cached", "--name-only", "--relative", "--no-renames", "-z", from)))
                 .Concat(GraphFolderPaths(projectRootPath, "ls-files", "--others", "--exclude-standard", "-z")))
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
 
@@ -44,9 +47,9 @@ internal static class GitChangeSets
         foreach (var path in paths)
         {
             // A .meta file belongs to the asset that has the same path without the extension.
-            // ponytail: exact path match. An embedded package in a folder with another name than the package does not match
-            // its assets, because Unity uses Packages/<name>/. Map with UnityProjectPackagePaths.MapPhysicalPath if needed.
-            var matchedAssets = assets[path.EndsWith(".meta", StringComparison.Ordinal) ? path[..^".meta".Length] : path];
+            // Unity names an embedded package folder Packages/<package name> in asset paths, whatever the folder name is.
+            var matchedAssets = assets[UnityProjectPaths.ToUnityAssetPath(projectRootPath,
+                path.EndsWith(".meta", StringComparison.Ordinal) ? path[..^".meta".Length] : path)];
             var matchedCode = code[path];
             if (!matchedAssets.Any() && !matchedCode.Any()) unmatched.Add(path);
             assetNodes.UnionWith(matchedAssets);
@@ -82,9 +85,10 @@ internal static class GitChangeSets
     private static string[] GraphFolderPaths(string projectRootPath, params string[] arguments) =>
         Git(projectRootPath, [.. arguments, "--", "Assets", "Packages", "ProjectSettings"]);
 
+    // ponytail: fixed 60 s limit for one git command. Make it a setting when a repository needs more.
     private static string[] Git(string projectRootPath, params string[] arguments) =>
-        (GraphSnapshots.RunGit(projectRootPath, arguments)
-            ?? throw new InvalidOperationException($"git {arguments[0]} failed in '{projectRootPath}'."))
+        (GraphSnapshots.RunGit(projectRootPath, TimeSpan.FromSeconds(60), arguments, out var error)
+            ?? throw new InvalidOperationException($"git {arguments[0]} failed in '{projectRootPath}': {error}"))
         .Split('\0', StringSplitOptions.RemoveEmptyEntries);
 
     // A graph that was not generated matches no path.

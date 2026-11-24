@@ -130,7 +130,7 @@ The API keeps the published set and the set that it replaced. It returns 409 for
 
 | `source` | Files |
 | --- | --- |
-| `uncommitted` | Staged, unstaged, and untracked files. |
+| `uncommitted` | Staged, unstaged, and untracked files. A staged edit counts when the work-tree file is the same as `HEAD` again. |
 | `commit:<sha>` | The files of the commit. A merge commit gives the files changed from its first parent. |
 | `since:<sha>` | The files changed after the commit, plus the uncommitted and untracked files. For a commit on another branch, the files changed after the branch point. |
 
@@ -146,13 +146,12 @@ The response contains these values:
 | `commit` | The resolved commit. For `uncommitted`, the `HEAD` commit. |
 | `snapshotId` | The graph set that the node IDs come from. |
 | `paths` | All changed paths. |
-| `assetNodes` | Asset GUIDs whose path changed. A `.meta` path matches the asset with the same path without `.meta`. |
+| `assetNodes` | Asset GUIDs whose path changed. A `.meta` path matches the asset with the same path without `.meta`. A file in an embedded package folder matches the asset path `Packages/<package name>/`. |
 | `codeNodes` | Code node IDs that have a declaration in a changed file. |
 | `unmatchedPaths` | Changed paths that match no node, for example deleted or new files. |
 
 A removed file matches its node until the next analysis removes the node. Then the file is an unmatched path.
 To include new files in the graphs, run an analysis first.
-An embedded package must be in a folder with the package name. Otherwise its changed assets match no node.
 
 `GET /api/unity/commits` gives the `sha`, `subject`, `author`, and `date` of each commit for a commit picker.
 It lists only the commits that changed files in the project folder.

@@ -129,10 +129,21 @@ public sealed class MainWindow : Window
         };
         _commit.AddHandler(KeyDownEvent, async (_, args) =>
         {
+            // The text box keeps the focus, so the arrow keys move the selection in the list here.
+            if (args.Key is Key.Down or Key.Up && _commit.ItemCount > 0)
+            {
+                args.Handled = true;
+                _commit.IsDropDownOpen = true;
+                _commit.SelectedIndex = Math.Clamp(_commit.SelectedIndex + (args.Key == Key.Down ? 1 : -1), 0, _commit.ItemCount - 1);
+                return;
+            }
             if (args.Key != Key.Enter) return;
+            args.Handled = true;  // Otherwise the ComboBox opens the list again.
             var text = _commit.Text?.Trim() ?? "";
-            _commitSha = text.Length == 0 ? null : _commitShas.GetValueOrDefault(text) ?? text;
+            var sha = text.Length == 0 ? null : _commitShas.GetValueOrDefault(text) ?? text;
             _commit.IsDropDownOpen = false;
+            if (sha == _commitSha) return;  // The selection already shows these changes.
+            _commitSha = sha;
             await RefreshChangesAsync();
         }, RoutingStrategies.Tunnel);
         _refreshChanges.Click += async (_, _) => { _commitsPath = null; await ShowChangesAsync(); };

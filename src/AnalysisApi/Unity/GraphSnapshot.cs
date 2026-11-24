@@ -43,8 +43,14 @@ internal static class GraphSnapshots
     }
 
     /// <summary>Runs git in <paramref name="workingDirectory"/>. Returns null when git fails, times out, or is absent.</summary>
-    internal static string? RunGit(string workingDirectory, params string[] arguments)
+    // ponytail: fixed 10 s limit. A very large repository without fsmonitor can exceed it and then gets no git label.
+    internal static string? RunGit(string workingDirectory, params string[] arguments) =>
+        RunGit(workingDirectory, TimeSpan.FromSeconds(10), arguments, out _);
+
+    /// <summary>Runs git. Returns null when git fails, times out, or is absent. <paramref name="error"/> gives the cause.</summary>
+    internal static string? RunGit(string workingDirectory, TimeSpan timeout, string[] arguments, out string error)
     {
+        error = "";
         var startInfo = new ProcessStartInfo("git")
         {
             WorkingDirectory = workingDirectory, RedirectStandardOutput = true, RedirectStandardError = true,
@@ -54,18 +60,23 @@ internal static class GraphSnapshots
         try
         {
             using var process = Process.Start(startInfo);
-            if (process is null) return null;
+            if (process is null) { error = "git did not start."; return null; }
             var output = process.StandardOutput.ReadToEndAsync();
-            _ = process.StandardError.ReadToEndAsync();
-            // ponytail: fixed 10 s limit. A very large repository without fsmonitor can exceed it.
-            // The snapshot then gets no git label, and the git change routes return 422. Raise it when a project needs more.
-            if (!process.WaitForExit(TimeSpan.FromSeconds(10)))
+            var errorOutput = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(timeout))
             {
                 process.Kill(entireProcessTree: true);
+                error = $"git did not finish in {timeout.TotalSeconds:N0} s.";
                 return null;
             }
-            return process.ExitCode == 0 ? output.Result : null;
+            if (process.ExitCode == 0) return output.Result;
+            error = errorOutput.Result.Trim();
+            return null;
         }
-        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException) { return null; }
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            error = exception.Message;
+            return null;
+        }
     }
 }

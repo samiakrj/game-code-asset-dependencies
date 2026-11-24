@@ -92,7 +92,7 @@ To show the nodes of a commit:
 
 1. Select **Commit…** or **Since commit…**.
    The commit list opens. It shows the newest 100 commits that changed files in the project folder.
-2. Select a commit in the list.
+2. Select a commit in the list. You can also use the Up and Down arrow keys, then press Enter.
 
 To use a commit that is not in the list, type its SHA or another git revision, for example `HEAD~3`. Then press Enter.
 

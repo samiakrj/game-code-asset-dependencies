@@ -60,6 +60,15 @@ public static class UnityProjectPaths
         return "Packages/" + packageName + relative[packageSeparator..];
     }
 
+    /// <summary>
+    /// Converts a project-relative file path to the path that Unity uses for the asset.
+    /// A file in an embedded package folder gets <c>Packages/&lt;package name&gt;/</c>. Other paths do not change.
+    /// </summary>
+    public static string ToUnityAssetPath(string unityProjectRootPath, string relativePath) =>
+        relativePath.StartsWith("Packages/", StringComparison.Ordinal)
+            ? UnityProjectPackagePaths.MapPhysicalPath(unityProjectRootPath, Path.GetFullPath(relativePath, unityProjectRootPath)) ?? relativePath
+            : relativePath;
+
     internal static string ResolveProjectFilePath(string unityProjectRootPath, string filePath) =>
         filePath.StartsWith("Packages/", StringComparison.Ordinal) ? UnityProjectPackagePaths.ResolvePackagePath(unityProjectRootPath, filePath)
         : filePath.StartsWith("Generated/", StringComparison.Ordinal) ? Path.GetFullPath("Library/CodeGraphExtractor/GeneratedSources/" + filePath[10..], unityProjectRootPath)

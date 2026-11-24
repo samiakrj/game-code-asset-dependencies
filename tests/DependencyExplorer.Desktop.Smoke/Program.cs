@@ -4,8 +4,10 @@ using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Themes.Fluent;
+using Avalonia.VisualTree;
 using DependencyExplorer.Core;
 using DependencyExplorer.Desktop;
 using DependencyExplorer.Desktop.Renderer;
@@ -146,11 +148,17 @@ internal sealed class SmokeApp : Application
             Field<ComboBox>(window, "_changes").SelectedIndex = 2;
             var commits = Field<ComboBox>(window, "_commit");
             await UntilAsync(() => Task.FromResult(commits.IsVisible && commits.IsDropDownOpen && commits.ItemCount > 0), 15);
-            commits.SelectedIndex = commits.ItemCount - 1;
+            // Select the oldest commit with the keyboard. The text box keeps the focus, as after a click in the box.
+            var box = commits.GetVisualDescendants().OfType<TextBox>().First();
+            box.Focus();
+            void Press(Key key) => box.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, Source = box });
+            for (var i = 0; i <= commits.ItemCount; i++) Press(Key.Down);
+            Press(Key.Enter);
             await UntilAsync(() => Task.FromResult((info.Text ?? "").StartsWith("In ", StringComparison.Ordinal)
                 && list.Items.Cast<NodeInfo>().Any(n => n.Id == changed.Id)), 15);
-            commits.IsDropDownOpen = false;
-            Console.WriteLine($"PASS: Commit… history picker lists {changed.Name}: {info.Text}");
+            if (commits.SelectedIndex != commits.ItemCount - 1 || commits.IsDropDownOpen)
+                throw new Exception($"Down and Enter must select the last commit and close the list: index {commits.SelectedIndex}");
+            Console.WriteLine($"PASS: Commit… history picker selects with Down and Enter, and lists {changed.Name}: {info.Text}");
         }
         finally
         {

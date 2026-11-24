@@ -1,10 +1,12 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using AnalysisApi.Shared;
 using AnalysisApi.Tests.TestSupport;
 using AnalysisApi.Unity;
+using CodeGraphExtractor;
 
 namespace AnalysisApi.Tests;
 
@@ -131,6 +133,70 @@ public sealed class UnityGitChangesTests
 
         Assert.AreEqual(other, changes.Commit);
         CollectionAssert.AreEqual(new[] { "Assets/Consumer.cs" }, changes.Paths.ToArray());
+    }
+
+    [TestMethod]
+    public async Task Uncommitted_ListsAStagedEditWhoseWorkTreeFileIsCommittedAgain()
+    {
+        using var project = new TestUnityProject();
+        using var api = new AnalysisApiFactory(project);
+        using var client = api.CreateClient();
+        await AnalyzeAndCommitAsync(client, project);
+        var consumer = Path.Combine(project.ProjectPath, "Assets", "Consumer.cs");
+        var committed = File.ReadAllBytes(consumer);
+        File.AppendAllText(consumer, " ");
+        Git(project, "add", "Game/Assets/Consumer.cs");
+        File.WriteAllBytes(consumer, committed);
+
+        var changes = await GetChangesAsync(client, project, "uncommitted");
+
+        StringAssert.StartsWith(Git(project, "status", "--porcelain", "--", "Game/Assets/Consumer.cs"), "MM");
+        CollectionAssert.AreEqual(new[] { "Assets/Consumer.cs" }, changes.Paths.ToArray());
+        CollectionAssert.AreEqual(new[] { ConsumerId }, changes.CodeNodes.ToArray());
+    }
+
+    [TestMethod]
+    public async Task EmbeddedPackage_MatchesTheAssetPathWithThePackageName()
+    {
+        using var project = new TestUnityProject();
+        using var api = new AnalysisApiFactory(project);
+        using var client = api.CreateClient();
+        await AnalyzeAndCommitAsync(client, project);
+        // Unity gives the folder Packages/SharedTools the asset path Packages/com.studio.tools.
+        File.WriteAllText(UnityProjectPaths.GetCompilationManifestPath(project.ProjectPath),
+            """{"packages":[{"assetPath":"Packages/com.studio.tools","resolvedPath":"Packages/SharedTools"}]}""");
+        var dataDirectory = UnityProjectPaths.GetDataDirectory(project.ProjectPath);
+        var assetGraphPath = Path.Combine(dataDirectory, "graphs", File.ReadAllText(Path.Combine(dataDirectory, "current-graphs.txt")).Trim(),
+            "asset-graph.json");
+        var graph = JsonNode.Parse(File.ReadAllText(assetGraphPath))!;
+        graph["items"]!.AsArray().Add(new JsonObject { ["_guid"] = "tool", ["_path"] = "Packages/com.studio.tools/Prefabs/Tool.prefab" });
+        File.WriteAllText(assetGraphPath, graph.ToJsonString());
+        Directory.CreateDirectory(Path.Combine(project.ProjectPath, "Packages", "SharedTools", "Prefabs"));
+        File.WriteAllText(Path.Combine(project.ProjectPath, "Packages", "SharedTools", "Prefabs", "Tool.prefab"), "prefab");
+        File.WriteAllText(Path.Combine(project.ProjectPath, "Packages", "SharedTools", "Prefabs", "Tool.prefab.meta"), "guid: tool");
+
+        var changes = await GetChangesAsync(client, project, "uncommitted");
+
+        CollectionAssert.AreEqual(new[] { "tool" }, changes.AssetNodes.ToArray());
+        CollectionAssert.AreEqual(new[] { "Packages/SharedTools/Prefabs/Tool.prefab", "Packages/SharedTools/Prefabs/Tool.prefab.meta" },
+            changes.Paths.ToArray());
+        Assert.HasCount(0, changes.UnmatchedPaths);
+    }
+
+    [TestMethod]
+    public async Task GitFailure_ReportsTheGitError()
+    {
+        using var project = new TestUnityProject();
+        using var api = new AnalysisApiFactory(project);
+        using var client = api.CreateClient();
+        await AnalyzeAndCommitAsync(client, project);
+        File.WriteAllText(Path.Combine(RepositoryPath(project), ".git", "index"), "not an index");
+
+        using var response = await client.GetAsync(ChangesUri(project, "uncommitted"));
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.AreEqual(HttpStatusCode.UnprocessableEntity, response.StatusCode, body);
+        StringAssert.Contains(body, "index file");
     }
 
     [TestMethod]
