@@ -1,5 +1,6 @@
 ﻿using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -22,7 +23,10 @@ public sealed class MainWindow : Window
     private readonly ComboBox _mode = new() { ItemsSource = new[] { "Asset Graph", "Code Graph", "Code-Asset Graph" }, SelectedIndex = 0, MinWidth = 160 };
     private readonly ComboBox _changes = new() { ItemsSource = new[] { "All", "Uncommitted", "Commit…", "Since commit…" }, SelectedIndex = 0, MinWidth = 140 };
     // Lists the project's commit history. The user can also type a SHA or another revision and press Enter.
-    private readonly ComboBox _commit = new() { IsEditable = true, PlaceholderText = "Select a commit or type a SHA", Width = 460, MaxDropDownHeight = 420, IsVisible = false };
+    private readonly ComboBox _commit = new() { IsEditable = true, PlaceholderText = "Select a commit or type a SHA", Width = 460, MaxDropDownHeight = 420, IsVisible = false,
+        // A fixed item width keeps the drop-down as wide as the box. Long commit subjects end with an ellipsis.
+        ItemTemplate = new FuncDataTemplate<string>((text, _) => new TextBlock
+            { Text = text, Width = 420, TextTrimming = TextTrimming.CharacterEllipsis, [ToolTip.TipProperty] = text }) };
     private readonly Button _refreshChanges = new() { Content = "Refresh", IsVisible = false };
     private readonly TextBlock _changesInfo = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBox _search = new() { PlaceholderText = "Search name, path, type or ID" };
