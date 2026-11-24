@@ -178,11 +178,21 @@ public sealed class MainWindow : Window
             var path = UnityProjectValidator.Validate(_path.Text);
             _analysis = new CancellationTokenSource();
             SetBusy(true);
+            _status.Text = "Checking for the Unity exporter package…";
+            var api = new AnalysisApiClient(_http);
+            var token = _analysis.Token;
+            var info = await api.GetProjectInfoAsync(path, token);
+            token.ThrowIfCancellationRequested();
+            if (!info.IsExporterPackageInstalled && !await ConfirmExporterInstallationAsync())
+            {
+                _status.Text = "Analysis cancelled. The required Unity exporter package was not installed.";
+                return;
+            }
+            token.ThrowIfCancellationRequested();
             _status.Text = rebuild
                 ? "Rebuilding… Unity import and extraction may take several minutes."
                 : "Analyzing… Unchanged graphs are reused. Unity runs only when assets, settings, or the C# file list changed.";
-            var api = new AnalysisApiClient(_http);
-            var result = await api.AnalyzeAsync(path, _analysis.Token, rebuild);
+            var result = await api.AnalyzeAsync(path, token, rebuild);
             // Keep the loaded graphs and the selection when the API reused the published set.
             if (result.SnapshotId == _loadedSnapshotId)
             {
@@ -196,9 +206,86 @@ public sealed class MainWindow : Window
             _status.Text = $"Analysis completed in {result.DurationSeconds:N1} s: {counts}.{reused} Select or search for a node to explore.";
         }
         catch (OperationCanceledException) { _status.Text = "Analysis cancelled or timed out. No new graph is displayed."; }
+        catch (HttpRequestException error) when (error.StatusCode == System.Net.HttpStatusCode.Conflict &&
+            error.Message == "Analysis API (409): Close this project's Editor and retry. The API will install its exporter automatically before launching Unity.")
+        {
+            _status.Text = "Analysis paused. Close Unity before trying again.";
+            if (!_closed) await ShowCloseUnityDialogAsync();
+        }
         catch (HttpRequestException error) { _status.Text = $"Analysis failed: {error.Message} Ensure AnalysisApi is running at http://127.0.0.1:5288."; }
         catch (Exception error) { _status.Text = "Analysis failed: " + error.Message; }
         finally { _analysis?.Dispose(); _analysis = null; if (!_closed) SetBusy(false); }
+    }
+
+    private Task ShowCloseUnityDialogAsync()
+    {
+        var ok = new Button { Content = "OK", IsDefault = true, HorizontalAlignment = HorizontalAlignment.Right };
+        var dialog = new Window
+        {
+            Title = "Unity must be closed",
+            Width = 440,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(16),
+                Spacing = 16,
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Text = "Please save your work, close the Unity Editor, then click Analyze again.",
+                        TextWrapping = TextWrapping.Wrap
+                    },
+                    ok
+                }
+            }
+        };
+        ok.Click += (_, _) => dialog.Close();
+        dialog.Opened += (_, _) => ok.Focus();
+        return dialog.ShowDialog(this);
+    }
+
+    private Task<bool> ConfirmExporterInstallationAsync()
+    {
+        var install = new Button { Content = "Install package" };
+        var cancel = new Button { Content = "Cancel", IsCancel = true };
+        var dialog = new Window
+        {
+            Title = "Required Unity package is missing",
+            Width = 440,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(16),
+                Spacing = 16,
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Text = "The Unity Dependency Explorer needs com.gamedev.asset-dependency-visualizer " +
+                            "to analyze this project. Would you like to install it?",
+                        TextWrapping = TextWrapping.Wrap
+                    },
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        HorizontalAlignment = HorizontalAlignment.Right,
+                        Spacing = 8,
+                        Children = { install, cancel }
+                    }
+                }
+            }
+        };
+        install.Click += (_, _) => dialog.Close(true);
+        cancel.Click += (_, _) => dialog.Close(false);
+        dialog.Opened += (_, _) => cancel.Focus();
+        return dialog.ShowDialog<bool>(this);
     }
 
     private void SetBusy(bool busy)
