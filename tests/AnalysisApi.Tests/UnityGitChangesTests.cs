@@ -29,6 +29,8 @@ public sealed class UnityGitChangesTests
         Directory.CreateDirectory(Path.Combine(project.ProjectPath, "Assets", "New"));
         File.WriteAllText(Path.Combine(project.ProjectPath, "Assets", "New", "Notes.txt"), "new");
         File.WriteAllText(Path.Combine(RepositoryPath(project), "Outside.txt"), "not in the project");
+        Directory.CreateDirectory(Path.Combine(project.ProjectPath, "Temp"));
+        File.WriteAllText(Path.Combine(project.ProjectPath, "Temp", "Build.txt"), "not in a graph folder");
 
         var changes = await GetChangesAsync(client, project, "uncommitted");
 
@@ -108,6 +110,27 @@ public sealed class UnityGitChangesTests
         Assert.IsNull(changes.Commit);
         CollectionAssert.IsSubsetOf(new[] { "Assets/Consumer.cs", "Assets/Dependency.cs" }, changes.Paths.ToArray());
         CollectionAssert.IsSubsetOf(new[] { ConsumerId, DependencyId }, changes.CodeNodes.ToArray());
+    }
+
+    [TestMethod]
+    public async Task SinceAnotherBranch_ListsOnlyTheChangesAfterTheBranchPoint()
+    {
+        using var project = new TestUnityProject();
+        using var api = new AnalysisApiFactory(project);
+        using var client = api.CreateClient();
+        await AnalyzeAndCommitAsync(client, project);
+        Git(project, "checkout", "-q", "-b", "other");
+        File.AppendAllText(Path.Combine(project.ProjectPath, "Assets", "Dependency.cs"), " ");
+        Git(project, "commit", "-qam", "other branch");
+        var other = Git(project, "rev-parse", "HEAD").Trim();
+        Git(project, "checkout", "-q", "-");
+        File.AppendAllText(Path.Combine(project.ProjectPath, "Assets", "Consumer.cs"), " ");
+        Git(project, "commit", "-qam", "this branch");
+
+        var changes = await GetChangesAsync(client, project, "since:other");
+
+        Assert.AreEqual(other, changes.Commit);
+        CollectionAssert.AreEqual(new[] { "Assets/Consumer.cs" }, changes.Paths.ToArray());
     }
 
     [TestMethod]

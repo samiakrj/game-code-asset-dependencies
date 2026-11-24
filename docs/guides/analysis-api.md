@@ -132,11 +132,11 @@ The API keeps the published set and the set that it replaced. It returns 409 for
 | --- | --- |
 | `uncommitted` | Staged, unstaged, and untracked files. |
 | `commit:<sha>` | The files of the commit. A merge commit gives the files changed from its first parent. |
-| `since:<sha>` | The files changed after the commit, plus the uncommitted and untracked files. |
+| `since:<sha>` | The files changed after the commit, plus the uncommitted and untracked files. For a commit on another branch, the files changed after the branch point. |
 
 `<sha>` can also be another git revision, for example `HEAD~3` or a branch name.
 A renamed file gives two paths: the old path and the new path.
-The API lists only files in the project folder. The project can be in a subfolder of the repository.
+The API lists only files in `Assets/`, `Packages/`, and `ProjectSettings/`. The project can be in a subfolder of the repository.
 Paths start at the project root, for example `Assets/Player.cs`.
 
 The response contains these values:

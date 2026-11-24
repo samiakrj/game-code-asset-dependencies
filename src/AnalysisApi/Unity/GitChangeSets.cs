@@ -18,16 +18,18 @@ internal static class GitChangeSets
         var commit = revision is null
             ? GraphSnapshots.RunGit(projectRootPath, "rev-parse", "--verify", "--quiet", "HEAD")?.Trim()
             : ResolveCommit(projectRootPath, revision);
+        // A commit on another branch: list the changes after the branch point, not the files of the other branch.
+        var from = kind == "since" ? GraphSnapshots.RunGit(projectRootPath, "merge-base", commit!, "HEAD")?.Trim() ?? commit : commit;
         // --no-renames lists the old path of a rename too.
         var paths = (kind == "commit"
             // A merge commit lists the changes from its first parent. -m --first-parent works before git 2.31 too.
             // --no-show-signature keeps gpg text out of the output when log.showSignature is set.
-            ? Git(projectRootPath, "show", "--name-only", "--relative", "--format=", "--no-renames", "--no-show-signature",
+            ? GraphFolderPaths(projectRootPath, "show", "--name-only", "--relative", "--format=", "--no-renames", "--no-show-signature",
                 "-m", "--first-parent", "-z", commit!)
             // Uncommitted is since HEAD. Without a commit, every file in the index is new.
-            : (commit is null ? Git(projectRootPath, "ls-files", "-z")
-                    : Git(projectRootPath, "diff", "--name-only", "--relative", "--no-renames", "-z", commit))
-                .Concat(Git(projectRootPath, "ls-files", "--others", "--exclude-standard", "-z")))
+            : (from is null ? GraphFolderPaths(projectRootPath, "ls-files", "-z")
+                    : GraphFolderPaths(projectRootPath, "diff", "--name-only", "--relative", "--no-renames", "-z", from))
+                .Concat(GraphFolderPaths(projectRootPath, "ls-files", "--others", "--exclude-standard", "-z")))
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
 
         var assets = ReadNodePaths(UnityGraphFiles.GetGraphFilePath(graphDirectory, GraphFileKind.AssetGraph), "items",
@@ -75,6 +77,10 @@ internal static class GitChangeSets
         GraphSnapshots.RunGit(projectRootPath, "rev-parse", "--verify", "--quiet", "--end-of-options", revision + "^{commit}")?.Trim()
         ?? throw new ApiProblemException(StatusCodes.Status400BadRequest, "The commit was not found.",
             $"'{revision}' does not identify a commit in the project's repository.");
+
+    // Only the folders that the graphs read. An unignored Library/ or Temp/ folder can hold many thousand files.
+    private static string[] GraphFolderPaths(string projectRootPath, params string[] arguments) =>
+        Git(projectRootPath, [.. arguments, "--", "Assets", "Packages", "ProjectSettings"]);
 
     private static string[] Git(string projectRootPath, params string[] arguments) =>
         (GraphSnapshots.RunGit(projectRootPath, arguments)
