@@ -35,10 +35,13 @@ internal static class GitChangeSets
                 .Concat(GraphFolderPaths(projectRootPath, "ls-files", "--others", "--exclude-standard", "-z")))
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
 
-        var assets = ReadNodePaths(UnityGraphFiles.GetGraphFilePath(graphDirectory, GraphFileKind.AssetGraph), "items",
+        // With core.ignorecase, git keeps the old capitals of a case-only rename. Unity and Roslyn use the new ones.
+        var comparer = GraphSnapshots.RunGit(projectRootPath, "config", "--bool", "core.ignorecase")?.Trim() == "true"
+            ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var assets = ReadNodePaths(UnityGraphFiles.GetGraphFilePath(graphDirectory, GraphFileKind.AssetGraph), "items", comparer,
             node => node.GetProperty("_guid").GetString()!,
             node => node.TryGetProperty("_path", out var path) ? [path.GetString()!] : []);
-        var code = ReadNodePaths(UnityGraphFiles.GetGraphFilePath(graphDirectory, GraphFileKind.CodeGraph), "nodes",
+        var code = ReadNodePaths(UnityGraphFiles.GetGraphFilePath(graphDirectory, GraphFileKind.CodeGraph), "nodes", comparer,
             node => node.GetProperty("id").GetString()!,
             node => node.GetProperty("declarations").EnumerateArray().Select(declaration => declaration.GetProperty("filePath").GetString()!));
         var assetNodes = new SortedSet<string>(StringComparer.Ordinal);
@@ -92,13 +95,13 @@ internal static class GitChangeSets
         .Split('\0', StringSplitOptions.RemoveEmptyEntries);
 
     // A graph that was not generated matches no path.
-    private static ILookup<string, string> ReadNodePaths(string graphPath, string nodeArray,
+    private static ILookup<string, string> ReadNodePaths(string graphPath, string nodeArray, StringComparer comparer,
         Func<JsonElement, string> readId, Func<JsonElement, IEnumerable<string>> readPaths)
     {
-        if (!File.Exists(graphPath)) return Array.Empty<string>().ToLookup(path => path, StringComparer.Ordinal);
+        if (!File.Exists(graphPath)) return Array.Empty<string>().ToLookup(path => path, comparer);
         using var document = JsonDocument.Parse(File.ReadAllBytes(graphPath));
         return document.RootElement.GetProperty(nodeArray).EnumerateArray()
             .SelectMany(node => readPaths(node).Select(path => (Path: path, Id: readId(node))))
-            .ToLookup(entry => entry.Path, entry => entry.Id, StringComparer.Ordinal);
+            .ToLookup(entry => entry.Path, entry => entry.Id, comparer);
     }
 }

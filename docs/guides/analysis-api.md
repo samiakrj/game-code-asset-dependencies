@@ -150,6 +150,7 @@ The response contains these values:
 | `codeNodes` | Code node IDs that have a declaration in a changed file. |
 | `unmatchedPaths` | Changed paths that match no node, for example deleted or new files. |
 
+When git ignores case (`core.ignorecase`), paths match without case. Then a case-only rename still matches its node.
 A removed file matches its node until the next analysis removes the node. Then the file is an unmatched path.
 To include new files in the graphs, run an analysis first.
 

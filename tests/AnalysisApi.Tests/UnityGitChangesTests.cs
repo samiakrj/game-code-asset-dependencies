@@ -184,6 +184,29 @@ public sealed class UnityGitChangesTests
     }
 
     [TestMethod]
+    [DataRow("true", true)]
+    [DataRow("false", false)]
+    public async Task CaseOnlyRename_MatchesTheNodeWhenGitIgnoresCase(string ignoreCase, bool matches)
+    {
+        using var project = new TestUnityProject();
+        using var api = new AnalysisApiFactory(project);
+        using var client = api.CreateClient();
+        await AnalyzeAndCommitAsync(client, project);
+        Git(project, "config", "core.ignorecase", ignoreCase);
+        // After a rename of Consumer.cs to consumer.cs, a new analysis gives the new capitals. Git keeps the old ones.
+        var dataDirectory = UnityProjectPaths.GetDataDirectory(project.ProjectPath);
+        var codeGraphPath = Path.Combine(dataDirectory, "graphs", File.ReadAllText(Path.Combine(dataDirectory, "current-graphs.txt")).Trim(),
+            "code-graph.json");
+        File.WriteAllText(codeGraphPath, File.ReadAllText(codeGraphPath).Replace("Assets/Consumer.cs", "Assets/consumer.cs"));
+        File.AppendAllText(Path.Combine(project.ProjectPath, "Assets", "Consumer.cs"), " ");
+
+        var changes = await GetChangesAsync(client, project, "uncommitted");
+
+        CollectionAssert.AreEqual(new[] { "Assets/Consumer.cs" }, changes.Paths.ToArray());
+        CollectionAssert.AreEqual(matches ? new[] { ConsumerId } : [], changes.CodeNodes.ToArray());
+    }
+
+    [TestMethod]
     public async Task GitFailure_ReportsTheGitError()
     {
         using var project = new TestUnityProject();
