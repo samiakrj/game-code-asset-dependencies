@@ -24,10 +24,25 @@ public sealed class CodeAssetAdapterTests
         CollectionAssert.AreEquivalent(new[] { "data", "DataScript", "prefab" }, Ids(selection.TransitiveDependencies));
         CollectionAssert.AreEquivalent(new[] { "prefab", "DataScript", "data" }, Ids(selection.ImpactSet));
         CollectionAssert.AreEquivalent(new[] {
-            new ViewEdge("prefab", "Controller", "UsesScript"),
-            new ViewEdge("Controller", "data", "ReferencesAsset"),
-            new ViewEdge("Controller", "data", "LoadsAsset")
-        }, selection.View.Edges.ToArray());
+            ("prefab", "Controller", "UsesScript"),
+            ("Controller", "data", "ReferencesAsset"),
+            ("Controller", "data", "LoadsAsset")
+        }, selection.View.Edges.Select(edge => (edge.Source, edge.Target, edge.Relationship)).ToArray());
+        foreach (var edge in selection.View.Edges)
+        {
+            Assert.IsTrue(edge.IsPotential);
+            Assert.AreEqual("Assets/Controller.cs", edge.CodeFilePath);
+
+            Assert.IsNotNull(edge.Sites);
+            Assert.HasCount(1, edge.Sites);
+
+            var site = edge.Sites.Single();
+
+            Assert.AreEqual("Resources.Load", site.Kind);
+            Assert.AreEqual(8, site.Line);
+            Assert.AreEqual(4, site.Column);
+            Assert.IsTrue(site.IsPotential);
+        }
         Assert.HasCount(3, selection.View.Nodes);
         Assert.HasCount(4, graph.Select("Controller", includeTransitive: true).View.Nodes);
         Assert.HasCount(4, graph.Select("Controller", includeImpact: true).View.Nodes);
@@ -42,6 +57,10 @@ public sealed class CodeAssetAdapterTests
         Assert.IsFalse(graph.Nodes.Any(n => n.Id == "Controller.cs"));
         CollectionAssert.AreEquivalent(new[] { "prefab", "unrelated" }, loaded.Asset.NodesWithConnections.ToArray());
         CollectionAssert.AreEquivalent(new[] { "prefab", "Controller", "data", "DataScript" }, graph.NodesWithConnections.ToArray());
+        Assert.HasCount(1, graph.Diagnostics);
+        var diagnostic = graph.Diagnostics.Single();
+        Assert.AreEqual("unresolved", diagnostic.Code);
+        Assert.AreEqual("Dynamic load key", diagnostic.Message);
     }
 
     [TestMethod]
