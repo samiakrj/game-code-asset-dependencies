@@ -22,5 +22,6 @@ public sealed record NodeSelection(NodeInfo Node, IReadOnlyList<NodeInfo> Depend
 public interface IGraphQueryService
 {
     IReadOnlyList<NodeInfo> Nodes { get; }
+    IReadOnlySet<string> NodesWithConnections { get; }
     NodeSelection Select(string id, bool includeTransitive = false, bool includeImpact = false);
 }

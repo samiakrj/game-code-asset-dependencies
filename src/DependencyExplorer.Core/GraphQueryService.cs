@@ -61,6 +61,7 @@ public sealed class EngineGraphAdapter<TNode> : IGraphQueryService where TNode :
     private readonly Dictionary<string, NodeInfo> _metadata;
     private readonly Func<string, IEnumerable<ViewEdge>> _outgoingEdges;
     public IReadOnlyList<NodeInfo> Nodes { get; }
+    public IReadOnlySet<string> NodesWithConnections { get; }
 
     public EngineGraphAdapter(IGraph<TNode> graph, Func<TNode, NodeInfo> describe,
         Func<string, IEnumerable<ViewEdge>>? outgoingEdges = null)
@@ -69,6 +70,9 @@ public sealed class EngineGraphAdapter<TNode> : IGraphQueryService where TNode :
         _outgoingEdges = outgoingEdges ?? (source => graph.GetDependencies(source).Select(target => new ViewEdge(source, target.Id)));
         Nodes = graph.GetNodes().Select(describe).OrderBy(n => n.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(n => n.Id, StringComparer.Ordinal).ToArray();
+        NodesWithConnections = Nodes.Where(node =>
+            graph.GetDependencies(node.Id).Any() || graph.GetDependents(node.Id).Any())
+            .Select(node => node.Id).ToHashSet(StringComparer.Ordinal);
         _metadata = Nodes.ToDictionary(n => n.Id, StringComparer.Ordinal);
     }
 
