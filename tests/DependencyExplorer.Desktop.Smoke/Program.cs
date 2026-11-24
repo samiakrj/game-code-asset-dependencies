@@ -96,7 +96,9 @@ internal sealed class SmokeApp : Application
             await UntilAsync(async () => await renderer.InvokeScript("cy.nodes().length") == "0", 10);
             var graphs = Field<Dictionary<GraphMode, IGraphQueryService>>(window, "_graphs");
             var graph = graphs[mode];
-            var root = graph.Nodes.First(n => graph.Select(n.Id).View.Nodes.Count > 1);
+            // The node list hides the exporter package by default.
+            var root = graph.Nodes.First(n => !n.Path.StartsWith("Packages/com.gamedev.asset-dependency-visualizer/", StringComparison.Ordinal)
+                && graph.Select(n.Id).View.Nodes.Count > 1);
             Field<TextBox>(window, "_search").Text = root.Name;
             var list = Field<ListBox>(window, "_nodes");
             await UntilAsync(() => Task.FromResult(list.Items.Cast<NodeInfo>().Any(n => n.Id == root.Id)), 10);

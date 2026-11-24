@@ -9,7 +9,7 @@ public sealed class CodeAssetAdapterTests
     [TestMethod]
     public void UsesCrossGraphDirectionsAndSharedTraversal()
     {
-        var assets = GraphAdapterTests.Assets(("prefab", ["unrelated"]), ("data", []), ("unrelated", []));
+        var assets = GraphAdapterTests.Assets(("prefab", ["unrelated"]), ("data", []), ("unrelated", []), ("Controller.cs", []));
         var loaded = GraphQueryService.BuildAll(assets, Code("Controller", "DataScript"), Document([
             new("prefab", "Controller", "UsesScript"),
             new("Controller", "data", "ReferencesAsset"),
@@ -37,6 +37,11 @@ public sealed class CodeAssetAdapterTests
         Assert.AreEqual("Assets/Controller.cs:7", selection.Node.Path);
         Assert.AreEqual("unrelated", loaded.Asset.Select("prefab").Dependencies.Single().Id);
         Assert.AreEqual("DataScript", loaded.Code.Select("Controller").Dependencies.Single().Id);
+        // Script assets repeat their code nodes, so only the asset graph lists them.
+        Assert.IsTrue(loaded.Asset.Nodes.Any(n => n.Id == "Controller.cs"));
+        Assert.IsFalse(graph.Nodes.Any(n => n.Id == "Controller.cs"));
+        CollectionAssert.AreEquivalent(new[] { "prefab", "unrelated" }, loaded.Asset.NodesWithConnections.ToArray());
+        CollectionAssert.AreEquivalent(new[] { "prefab", "Controller", "data", "DataScript" }, graph.NodesWithConnections.ToArray());
     }
 
     [TestMethod]

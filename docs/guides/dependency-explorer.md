@@ -66,6 +66,16 @@ The canvas stays empty until you select a node.
 The result list shows the first 500 matches.
 Use a more specific search to find other nodes.
 
+### Filter the node list
+
+| Control | Action |
+| --- | --- |
+| **Show connected nodes only** | Hide nodes that have no dependency and no dependent in the current mode. |
+| **Packages** | Show or hide the nodes of each package under `Packages/`. |
+
+The list hides the exporter package `com.gamedev.asset-dependency-visualizer` by default.
+The filters change only the node list. Query lists and the canvas show all related nodes.
+
 ## Focus and readability
 
 The canvas shows at most **60 nodes** and **180 directed edges**.
@@ -147,6 +157,7 @@ The desktop application builds the Asset and Code graphs first.
 | `LoadsAsset` | Code → asset |
 
 Search results and node details identify each node as Asset or Code.
+Each script appears as its code node. This mode lists a `.cs` asset only when a relationship names it.
 Dependency queries follow outgoing cross-graph edges. Dependents and impact queries
 follow incoming cross-graph edges. Asset-only and code-only edges are available
 in their respective modes.
