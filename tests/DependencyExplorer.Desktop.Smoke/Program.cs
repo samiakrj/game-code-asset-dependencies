@@ -131,7 +131,7 @@ internal sealed class SmokeApp : Application
             var list = Field<ListBox>(window, "_nodes");
             var info = Field<TextBlock>(window, "_changesInfo");
             // Wait for the API result. Before it arrives, the list still shows all nodes.
-            await UntilAsync(() => Task.FromResult((info.Text ?? "").Contains("changed files", StringComparison.Ordinal)
+            await UntilAsync(() => Task.FromResult((info.Text ?? "").Contains("changed file", StringComparison.Ordinal)
                 && list.Items.Cast<NodeInfo>().Any(n => n.Path.StartsWith(file + ":", StringComparison.Ordinal))), 30);
             var listed = list.Items.Cast<NodeInfo>().ToArray();
             if (listed.Any(n => !n.Path.Contains(file, StringComparison.Ordinal)))

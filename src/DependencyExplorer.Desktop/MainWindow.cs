@@ -50,6 +50,7 @@ public sealed class MainWindow : Window
     // Asset and code node IDs that the selected git changes match. Null shows all nodes.
     private HashSet<string>? _changedNodes;
     private int _changesVersion;
+    private readonly SemaphoreSlim _changesGate = new(1, 1);
     private Dictionary<string, string> _commitShas = [];  // Commit list text to full SHA.
     private string? _commitsPath;  // The project whose history fills _commit.
     private string? _commitSha;  // The commit for Commit… and Since commit….
@@ -354,15 +355,22 @@ public sealed class MainWindow : Window
         _changesInfo.Text = _changes.SelectedIndex >= 2 && source is null ? "Select a commit, or type a SHA and press Enter." : "";
         if (source is not null)
         {
+            _changesInfo.Text = "Reading git changes…";
+            // The API answers one request for a project at a time and rejects the others with 409.
+            // Wait for the running request. Skip this one if a newer selection replaced it.
+            await _changesGate.WaitAsync();
             try
             {
-                _changesInfo.Text = "Reading git changes…";
+                if (_closed || version != _changesVersion) return;
                 var changes = await new AnalysisApiClient(_http).GetChangesAsync(_path.Text ?? "", source, CancellationToken.None);
                 if (_closed || version != _changesVersion) return;
                 _changedNodes = changes.AssetNodes.Concat(changes.CodeNodes).ToHashSet(StringComparer.Ordinal);
                 var scope = _changes.SelectedIndex switch { 2 => $"In {changes.Commit?[..8]}: ", 3 => $"Since {changes.Commit?[..8]}: ", _ => "" };
-                _changesInfo.Text = $"{scope}{changes.Paths.Count:N0} changed files, {_changedNodes.Count:N0} nodes. " +
-                    $"{changes.UnmatchedPaths.Count:N0} files match no node.";
+                // Each mode lists only its own nodes, so give the asset and code counts apart.
+                static string Count(int count, string noun) => $"{count:N0} {noun}{(count == 1 ? "" : "s")}";
+                _changesInfo.Text = $"{scope}{Count(changes.Paths.Count, "changed file")}: {Count(changes.AssetNodes.Count, "asset")}, " +
+                    $"{Count(changes.CodeNodes.Count, "code type")}. {changes.UnmatchedPaths.Count:N0} " +
+                    $"{(changes.UnmatchedPaths.Count == 1 ? "file matches" : "files match")} no node.";
                 if (changes.UnmatchedPaths.Count > 0)
                     ToolTip.SetTip(_changesInfo, "Files that match no node:\n" + string.Join("\n", changes.UnmatchedPaths.Take(40)));
             }
@@ -372,6 +380,7 @@ public sealed class MainWindow : Window
                 _changedNodes = [];
                 _changesInfo.Text = "Could not read git changes: " + error.Message;
             }
+            finally { _changesGate.Release(); }
         }
         RefreshNodes();
         if (_selected is { } id) await SelectAsync(id);
