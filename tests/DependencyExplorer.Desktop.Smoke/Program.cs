@@ -64,31 +64,34 @@ internal sealed class SmokeApp : Application
         }
         Field<TextBox>(window, "_path").Text = Program.ProjectPath;
         var analyze = Field<Button>(window, "_analyze");
+        var statusText = Field<TextBlock>(window, "_status");
         var status = "";
         // The first import of a new project writes .meta files and settings, so analyze twice before the reuse checks.
         for (var run = 0; run < 2; run++)
         {
             analyze.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (analyze.IsEnabled) throw new Exception("Analyze did not enter busy state.");
+            if (Field<Button>(window, "_cleanup").IsEnabled) throw new Exception("Clean up must be disabled during analysis.");
             await UntilAsync(() => Task.FromResult(analyze.IsEnabled), 600);
-            status = Field<TextBlock>(window, "_status").Text ?? "";
+            status = statusText.Text ?? "";
             Console.WriteLine(status);
             if (!status.StartsWith("Analysis completed") && !status.StartsWith("The graphs are current")) throw new Exception(status);
         }
         await AssertCountAsync(renderer, 0);
-        // Opening a project loads its published graphs without an analysis.
+        // Typing or pasting a project root loads its published graphs without an analysis or a click.
         Field<TextBox>(window, "_path").Text = "";
+        var pasted = DateTime.UtcNow;
         Field<TextBox>(window, "_path").Text = Program.ProjectPath;
-        var loadSaved = typeof(MainWindow).GetMethod("LoadSavedGraphsAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        await (Task)loadSaved.Invoke(window, [Program.ProjectPath])!;
-        status = Field<TextBlock>(window, "_status").Text ?? "";
-        if (!status.StartsWith("Loaded saved graphs") || Field<Dictionary<GraphMode, IGraphQueryService>>(window, "_graphs").Count != 3)
-            throw new Exception(status);
-        Console.WriteLine("PASS: " + status);
+        await UntilAsync(() => Task.FromResult((statusText.Text ?? "").StartsWith("Loaded saved graphs")), 15);
+        status = statusText.Text ?? "";
+        if (Field<Dictionary<GraphMode, IGraphQueryService>>(window, "_graphs").Count != 3) throw new Exception(status);
+        Console.WriteLine($"PASS: after {(DateTime.UtcNow - pasted).TotalSeconds:N1} s: {status}");
         analyze.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await UntilAsync(() => Task.FromResult(analyze.IsEnabled), 600);
-        status = Field<TextBlock>(window, "_status").Text ?? "";
+        status = statusText.Text ?? "";
         if (!status.StartsWith("The graphs are current")) throw new Exception("An unchanged project must reuse the loaded graphs: " + status);
+        if (ToolTip.GetTip(statusText) is not string checkTimes || !checkTimes.Contains("fingerprint: "))
+            throw new Exception("The status tooltip must list the stage times.");
         Console.WriteLine("PASS: " + status);
         foreach (var mode in Enum.GetValues<GraphMode>())
         {
@@ -113,6 +116,30 @@ internal sealed class SmokeApp : Application
             await renderer.FitAsync();
             Console.WriteLine($"PASS: {mode}: initial empty canvas, search, {expected} focused nodes, graph click, details, fit");
         }
+        await CheckChangesAsync(window, analyze, statusText);
+    }
+
+    // Adding a type to an existing script changes only C# contents, so Roslyn runs without Unity.
+    private static async Task CheckChangesAsync(MainWindow window, Button analyze, TextBlock statusText)
+    {
+        var script = Directory.EnumerateFiles(Path.Combine(Program.ProjectPath, "Assets"), "*.cs", SearchOption.AllDirectories)
+            .Order(StringComparer.Ordinal).First();
+        var addedType = "ExplorerSmokeAdded" + Guid.NewGuid().ToString("N")[..8];
+        File.AppendAllText(script, $"\npublic class {addedType} {{ }}\n");
+        Field<ComboBox>(window, "_mode").SelectedIndex = (int)GraphMode.Code;
+        analyze.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await UntilAsync(() => Task.FromResult(analyze.IsEnabled), 600);
+        var status = statusText.Text ?? "";
+        if (!status.StartsWith("Analysis completed") || !status.Contains("+1 / −0 code nodes"))
+            throw new Exception("Adding a type must report one added code node: " + status);
+        if (ToolTip.GetTip(statusText) is not string stageTimes || !stageTimes.Contains("roslyn.codeGraph: "))
+            throw new Exception("The status tooltip must list the Roslyn stages.");
+        var changes = Field<TabControl>(window, "_queries").Items.OfType<TabItem>().SingleOrDefault(tab => Equals(tab.Tag, "changes"))
+            ?? throw new Exception("The Changes tab is missing after Analyze.");
+        var list = ((Panel)changes.Content!).Children.OfType<ListBox>().Single();
+        list.SelectedItem = list.Items.Cast<object>().Single(item => item.ToString()!.Contains(addedType));
+        await UntilAsync(() => Task.FromResult((Field<TextBlock>(window, "_metadata").Text ?? "").StartsWith(addedType)), 15);
+        Console.WriteLine($"PASS: Changes tab lists and selects {addedType}. {status}");
     }
 
     private static async Task CheckCodeAssetSelectionAsync(MainWindow window, GraphRenderer renderer)

@@ -65,6 +65,22 @@ public static class UnityEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        unity.MapDelete("/project/data", (string projectPath, UnityProjectAnalyzer analyzer) =>
+                RunWithoutContent(() => analyzer.DeleteProjectData(projectPath)))
+            .WithName("DeleteUnityProjectData")
+            .WithSummary("Deletes Library/CodeGraphExtractor/ with the saved graphs, snapshots, and Editor bridge files, and the cached Roslyn results.")
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+        unity.MapDelete("/exporter", (string projectPath, UnityProjectAnalyzer analyzer) =>
+                RunWithoutContent(() => analyzer.RemoveExporterPackage(projectPath)))
+            .WithName("RemoveUnityExporter")
+            .WithSummary("Deletes the exporter folder that the API installed under Packages/. A package that manifest.json declares returns 409.")
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
         return endpoints;
     }
 
@@ -101,6 +117,12 @@ public static class UnityEndpoints
     private static Results<Ok<T>, ProblemHttpResult> Run<T>(Func<T> operation)
     {
         try { return TypedResults.Ok(operation()); }
+        catch (Exception exception) when (TryCreateProblem(exception) is { } problem) { return problem; }
+    }
+
+    private static Results<NoContent, ProblemHttpResult> RunWithoutContent(Action operation)
+    {
+        try { operation(); return TypedResults.NoContent(); }
         catch (Exception exception) when (TryCreateProblem(exception) is { } problem) { return problem; }
     }
 

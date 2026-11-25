@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using AnalysisApi.Shared;
@@ -36,6 +37,35 @@ public sealed class AnalysisApiClient(HttpClient http)
         using var response = await http.GetAsync($"api/unity/{kind}?projectPath={Uri.EscapeDataString(path)}", token);
         await CheckAsync(response, token);
         return await response.Content.ReadAsStringAsync(token);
+    }
+
+    /// <summary>
+    /// Reads the nodes and edges that the published graph added or removed compared with the graph set it replaced.
+    /// Returns null when the API has no replaced set to compare with, for example after the first analysis.
+    /// </summary>
+    public async Task<GraphDiff?> GetGraphDiffAsync(string projectPath, GraphFileKind kind, CancellationToken token)
+    {
+        using var response = await http.GetAsync($"api/unity/diff?projectPath={Uri.EscapeDataString(projectPath)}&kind={kind}", token);
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        await CheckAsync(response, token);
+        return await response.Content.ReadFromJsonAsync<GraphDiff>(token)
+            ?? throw new InvalidDataException("The API returned an empty graph comparison.");
+    }
+
+    /// <summary>Deletes <c>Library/CodeGraphExtractor/</c> and the Roslyn results that the API keeps for the project.</summary>
+    public async Task DeleteProjectDataAsync(string projectPath, CancellationToken token)
+    {
+        using var response = await http.DeleteAsync($"api/unity/project/data?projectPath={Uri.EscapeDataString(projectPath)}", token);
+        await CheckAsync(response, token);
+    }
+
+    /// <summary>Deletes the exporter folder that the API installed. Returns false when the project has no exporter.</summary>
+    public async Task<bool> RemoveExporterAsync(string projectPath, CancellationToken token)
+    {
+        using var response = await http.DeleteAsync($"api/unity/exporter?projectPath={Uri.EscapeDataString(projectPath)}", token);
+        if (response.StatusCode == HttpStatusCode.NotFound) return false;
+        await CheckAsync(response, token);
+        return true;
     }
 
     private static async Task CheckAsync(HttpResponseMessage response, CancellationToken token)
