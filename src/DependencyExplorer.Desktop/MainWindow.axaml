@@ -1,0 +1,329 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="using:FluentAvalonia.UI.Controls"
+        xmlns:core="using:DependencyExplorer.Core"
+        xmlns:vm="using:DependencyExplorer.Core.ViewModels"
+        xmlns:local="using:DependencyExplorer.Desktop"
+        xmlns:renderer="using:DependencyExplorer.Desktop.Renderer"
+        x:Class="DependencyExplorer.Desktop.MainWindow" x:DataType="vm:MainViewModel"
+        Title="{Binding Title}"
+        MinWidth="960" MinHeight="600" WindowStartupLocation="CenterScreen">
+  <Window.KeyBindings>
+    <KeyBinding Gesture="Ctrl+O" Command="{Binding BrowseCommand}" />
+    <KeyBinding Gesture="F5" Command="{Binding AnalyzeCommand}" />
+    <KeyBinding Gesture="Ctrl+F5" Command="{Binding RebuildCommand}" />
+    <KeyBinding Gesture="Escape" Command="{Binding CancelCommand}" />
+  </Window.KeyBindings>
+
+  <Window.Resources>
+    <!-- One label and value of a details panel. The value is selectable, so the user can copy it. -->
+    <DataTemplate x:Key="DetailRowTemplate" x:DataType="vm:DetailRow">
+      <Grid ColumnDefinitions="104,*" Margin="0,2">
+        <TextBlock Classes="muted caption" Text="{Binding Label}" />
+        <SelectableTextBlock Grid.Column="1" Classes="mono" Text="{Binding Value}" TextWrapping="Wrap" />
+      </Grid>
+    </DataTemplate>
+  </Window.Resources>
+
+  <DockPanel>
+    <Menu DockPanel.Dock="Top" Padding="4,0" Background="{DynamicResource ChromeBackgroundBrush}">
+      <MenuItem Header="_File">
+        <MenuItem Header="_Open project…" InputGesture="Ctrl+O" Command="{Binding BrowseCommand}" />
+        <MenuItem Header="_Clean up project…" Command="{Binding CleanUpCommand}" />
+        <Separator />
+        <MenuItem Header="E_xit" Click="OnExit" />
+      </MenuItem>
+      <MenuItem Header="_View">
+        <MenuItem Header="_Assets graph" InputGesture="Ctrl+1" Tag="0" Click="OnShowMode" />
+        <MenuItem Header="_Code graph" InputGesture="Ctrl+2" Tag="1" Click="OnShowMode" />
+        <MenuItem Header="Code ↔ Assets _graph" InputGesture="Ctrl+3" Tag="2" Click="OnShowMode" />
+        <Separator />
+        <MenuItem Header="_Explorer" InputGesture="Ctrl+B" Click="OnToggleExplorer" />
+        <MenuItem Header="_Inspector" InputGesture="Ctrl+Alt+B" Click="OnToggleInspector" />
+        <Separator />
+        <MenuItem Header="_Find node" InputGesture="Ctrl+F" Click="OnFind" />
+        <MenuItem Header="_Fit graph" InputGesture="Ctrl+0" Click="OnFit" />
+        <Separator />
+        <MenuItem Header="_Theme">
+          <MenuItem Header="_System" Tag="Default" ToggleType="Radio" GroupName="Theme" IsChecked="True" Click="OnTheme" />
+          <MenuItem Header="_Light" Tag="Light" ToggleType="Radio" GroupName="Theme" Click="OnTheme" />
+          <MenuItem Header="_Dark" Tag="Dark" ToggleType="Radio" GroupName="Theme" Click="OnTheme" />
+        </MenuItem>
+      </MenuItem>
+      <MenuItem Header="_Analysis">
+        <MenuItem Header="_Analyze" InputGesture="F5" Command="{Binding AnalyzeCommand}" />
+        <MenuItem Header="_Rebuild all graphs" InputGesture="Ctrl+F5" Command="{Binding RebuildCommand}" />
+        <MenuItem Header="_Cancel" InputGesture="Escape" Command="{Binding CancelCommand}" />
+      </MenuItem>
+      <MenuItem Header="_Help">
+        <MenuItem Header="_Documentation" Tag="blob/main/docs/guides/dependency-explorer.md" Click="OnOpenLink" />
+        <MenuItem Header="_Report an issue" Tag="issues" Click="OnOpenLink" />
+      </MenuItem>
+    </Menu>
+
+    <!-- Toolbar: the project, the analysis, and the graph mode. -->
+    <Border Classes="toolbar" DockPanel.Dock="Top">
+      <StackPanel Orientation="Horizontal" Spacing="6">
+        <Button Command="{Binding BrowseCommand}" ToolTip.Tip="Open a Unity project folder (Ctrl+O)">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <ui:FASymbolIcon Symbol="OpenFolder" />
+            <TextBlock Text="Open" />
+          </StackPanel>
+        </Button>
+        <TextBox Width="360" Text="{Binding ProjectPath}" IsEnabled="{Binding !IsPathLocked}"
+                 PlaceholderText="Unity project folder" AutomationProperties.Name="Project folder" />
+        <Rectangle Classes="separator" />
+        <Button Classes="accent" Command="{Binding AnalyzeCommand}"
+                ToolTip.Tip="Update the graphs. Reuses saved graphs when the project did not change. (F5)">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <ui:FASymbolIcon Symbol="Play" />
+            <TextBlock Text="Analyze" />
+          </StackPanel>
+        </Button>
+        <Button Command="{Binding RebuildCommand}" ToolTip.Tip="Run Unity and Roslyn again for every graph. (Ctrl+F5)">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <ui:FASymbolIcon Symbol="Refresh" />
+            <TextBlock Text="Rebuild" />
+          </StackPanel>
+        </Button>
+        <Button Command="{Binding CancelCommand}" ToolTip.Tip="Stop the running request. (Esc)">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <ui:FASymbolIcon Symbol="Stop" />
+            <TextBlock Text="Cancel" />
+          </StackPanel>
+        </Button>
+        <Rectangle Classes="separator" />
+        <TextBlock Classes="muted" Text="Graph" VerticalAlignment="Center" />
+        <ComboBox Width="160" ItemsSource="{x:Static vm:MainViewModel.Modes}" SelectedIndex="{Binding ModeIndex}"
+                  IsEnabled="{Binding IsIdle}" AutomationProperties.Name="Graph mode" />
+      </StackPanel>
+    </Border>
+
+    <!-- Status bar: the API, the last result, the graph counts, and the progress. -->
+    <Border Classes="statusbar" DockPanel.Dock="Bottom">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Left" Classes="muted caption" VerticalAlignment="Center" Margin="0,0,16,0"
+                   Text="{Binding ApiAddress, StringFormat='API {0}'}" />
+        <TextBlock DockPanel.Dock="Right" Classes="muted caption" VerticalAlignment="Center" Margin="16,0,0,0"
+                   Text="{Binding GraphSummary}" />
+        <ui:FASymbolIcon DockPanel.Dock="Right" Symbol="Clock" FontSize="14" Margin="8,0,0,0"
+                         IsVisible="{Binding StageTimes, Converter={x:Static ObjectConverters.IsNotNull}}"
+                         ToolTip.Tip="{Binding StageTimes}" AutomationProperties.Name="Stage times" />
+        <ProgressBar DockPanel.Dock="Right" Width="120" MinWidth="0" IsIndeterminate="True" IsVisible="{Binding IsBusy}"
+                     VerticalAlignment="Center" Margin="8,0,0,0" />
+        <TextBlock Classes="caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                   Text="{Binding StatusText}" ToolTip.Tip="{Binding StatusText}" />
+      </DockPanel>
+    </Border>
+
+    <!-- A problem that needs action. Hidden when there is none. -->
+    <!-- The code-behind shows the bar. Its close button sets IsOpen itself, which would replace a binding. -->
+    <ui:FAInfoBar x:Name="NoticeBar" DockPanel.Dock="Top" Margin="8,8,8,0" IsVisible="False" Closed="OnNoticeClosed"
+                  Title="{Binding Notice.Title}" Message="{Binding Notice.Message}"
+                  Severity="{Binding Notice.Severity, Converter={x:Static local:MainWindow.SeverityConverter}}" />
+
+    <!-- A side pane dragged narrower than its minimum collapses to a tab. A click on the tab or a drag of the splitter opens it again. -->
+    <Grid x:Name="Workspace" ColumnDefinitions="300,*,420">
+      <!-- Explorer: the searchable node list and its filters. -->
+      <Border x:Name="ExplorerPane" Classes="panel" BorderThickness="0,0,1,0">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Classes="panel-header" Text="EXPLORER" Margin="12,10,12,6" />
+          <TextBox x:Name="SearchBox" DockPanel.Dock="Top" Margin="8,0" Text="{Binding Explorer.Search}"
+                   PlaceholderText="Search name, path, type or ID" AutomationProperties.Name="Search nodes" />
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="8,6">
+            <ToggleButton Content="Connected only" IsChecked="{Binding Explorer.ConnectedOnly}"
+                          ToolTip.Tip="Hide the nodes that have no dependencies and no dependents." />
+            <Button Content="Packages" ToolTip.Tip="Select the packages whose nodes the list shows.">
+              <Button.Flyout>
+                <Flyout Opening="OnPackagesOpening">
+                  <ScrollViewer MaxHeight="480">
+                    <ItemsControl x:Name="PackageList">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PackageToggle">
+                          <CheckBox Content="{Binding Name}" IsChecked="{Binding IsVisible}" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+          </StackPanel>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Margin="8,0,8,6">
+            <TextBlock Classes="muted" Text="Git changes" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:GitChangesViewModel.Sources}"
+                      SelectedIndex="{Binding GitChanges.SourceIndex}" IsEnabled="{Binding IsIdle}"
+                      ToolTip.Tip="Show only the nodes whose files git reports as changed. Uses the current graphs."
+                      AutomationProperties.Name="Git changes" />
+            <Button Grid.Column="2" Classes="icon" Command="{Binding GitChanges.RefreshCommand}" IsEnabled="{Binding IsIdle}"
+                    IsVisible="{Binding GitChanges.CanRefresh}" ToolTip.Tip="Read the commit history and the git changes again."
+                    AutomationProperties.Name="Refresh git changes">
+              <ui:FASymbolIcon Symbol="Refresh" />
+            </Button>
+          </Grid>
+          <!-- Lists the commit history. The user can also type a SHA or another revision and press Enter. -->
+          <ComboBox x:Name="CommitBox" DockPanel.Dock="Top" Margin="8,0,8,6" HorizontalAlignment="Stretch"
+                    IsEditable="True" MaxDropDownHeight="420" PlaceholderText="Select a commit or type a SHA"
+                    IsVisible="{Binding GitChanges.NeedsCommit}" IsEnabled="{Binding IsIdle}"
+                    ItemsSource="{Binding GitChanges.Commits}" SelectedItem="{Binding GitChanges.SelectedCommit}"
+                    Text="{Binding GitChanges.CommitText}" IsDropDownOpen="{Binding GitChanges.IsCommitListOpen}"
+                    AutomationProperties.Name="Commit">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <TextBlock Text="{Binding}" MaxWidth="560" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBlock DockPanel.Dock="Top" Classes="muted caption" TextWrapping="Wrap" Margin="12,0,12,6"
+                     Text="{Binding GitChanges.Info}" ToolTip.Tip="{Binding GitChanges.InfoDetails}"
+                     IsVisible="{Binding GitChanges.Info, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <TextBlock DockPanel.Dock="Bottom" Classes="muted caption" Margin="12,6" Text="{Binding Explorer.Summary}" />
+          <Panel>
+            <ListBox x:Name="NodeList" Classes="nodes" ItemsSource="{Binding Explorer.Nodes}"
+                     SelectedItem="{Binding Explorer.SelectedNode}" AutomationProperties.Name="Nodes">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="core:NodeInfo">
+                  <StackPanel ToolTip.Tip="{Binding Path}">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="muted caption" Text="{Binding Kind}" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Classes="empty-state" Text="Open a Unity project. Its saved graphs load at once. Click Analyze to create or update them."
+                       IsVisible="{Binding GraphSummary, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
+          </Panel>
+        </DockPanel>
+      </Border>
+      <Button x:Name="ExplorerTab" Grid.Column="0" Classes="pane-tab" IsVisible="False" Click="OnToggleExplorer"
+              ToolTip.Tip="Show the explorer" AutomationProperties.Name="Show the explorer">
+        <LayoutTransformControl>
+          <LayoutTransformControl.LayoutTransform>
+            <RotateTransform Angle="-90" />
+          </LayoutTransformControl.LayoutTransform>
+          <TextBlock Classes="panel-header" Text="EXPLORER" />
+        </LayoutTransformControl>
+      </Button>
+
+
+      <!-- Graph: the focused graph of the selected node. Avalonia controls cannot overlay the web view, so its controls sit above it. -->
+      <DockPanel Grid.Column="1">
+        <Border Classes="toolbar" DockPanel.Dock="Top" Padding="8,4">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="6">
+              <Button Classes="icon" Click="OnFit" ToolTip.Tip="Fit the graph to the view. (Ctrl+0)" AutomationProperties.Name="Fit graph">
+                <ui:FASymbolIcon Symbol="FullScreenMaximize" />
+              </Button>
+              <ToggleButton Content="Transitive" IsChecked="{Binding IncludeTransitive}"
+                            ToolTip.Tip="Also show the dependencies of the dependencies." />
+              <ToggleButton Content="Impact" IsChecked="{Binding IncludeImpact}"
+                            ToolTip.Tip="Also show every node that a change to the selected node can affect." />
+            </StackPanel>
+            <TextBlock Classes="muted caption" Margin="12,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Right"
+                       TextTrimming="CharacterEllipsis" Text="{Binding ViewStatus}" ToolTip.Tip="{Binding ViewStatus}" />
+          </DockPanel>
+        </Border>
+        <renderer:GraphRenderer x:Name="Renderer" />
+      </DockPanel>
+
+
+      <!-- Inspector: the selected node or edge, its relations, and the diagnostics. -->
+      <Border x:Name="InspectorPane" Grid.Column="2" Classes="panel" BorderThickness="1,0,0,0">
+        <TabControl Classes="compact" Padding="0" SelectedIndex="{Binding Inspector.Section}">
+          <TabItem Header="Node">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Top" Margin="12,8" Spacing="6" IsVisible="{Binding Inspector.HasNode}">
+                <SelectableTextBlock Classes="title" Text="{Binding Inspector.Node.Name}" />
+                <ItemsControl ItemsSource="{Binding Inspector.NodeDetails}" ItemTemplate="{StaticResource DetailRowTemplate}" />
+              </StackPanel>
+              <TextBlock DockPanel.Dock="Top" Classes="empty-state" Text="Select a node in the list or the graph."
+                         IsVisible="{Binding !Inspector.HasNode}" />
+              <TabControl Classes="compact" Padding="0" ItemsSource="{Binding Inspector.Tabs}" SelectedIndex="{Binding Inspector.TabIndex}">
+                <TabControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:RelationTab">
+                    <TextBlock Text="{Binding Header}" />
+                  </DataTemplate>
+                </TabControl.ItemTemplate>
+                <TabControl.ContentTemplate>
+                  <DataTemplate x:DataType="vm:RelationTab">
+                    <DockPanel>
+                      <TextBlock DockPanel.Dock="Top" Classes="muted caption" TextWrapping="Wrap" Margin="12,6"
+                                 Text="{Binding Summary}" IsVisible="{Binding Summary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                      <ListBox Classes="nodes" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}">
+                        <ListBox.DataTemplates>
+                          <DataTemplate x:DataType="core:NodeInfo">
+                            <StackPanel ToolTip.Tip="{Binding Path}">
+                              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Classes="muted caption" Text="{Binding Kind}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                          </DataTemplate>
+                          <!-- A removed node is not in the loaded graph. It shows muted, and a click on it selects nothing. -->
+                          <DataTemplate x:DataType="core:ChangeItem">
+                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap"
+                                       Classes.muted="{Binding NodeId, Converter={x:Static ObjectConverters.IsNull}}" />
+                          </DataTemplate>
+                        </ListBox.DataTemplates>
+                      </ListBox>
+                    </DockPanel>
+                  </DataTemplate>
+                </TabControl.ContentTemplate>
+              </TabControl>
+            </DockPanel>
+          </TabItem>
+          <TabItem Header="Edge">
+            <ScrollViewer>
+              <StackPanel Margin="12,8" Spacing="10">
+                <TextBlock Classes="empty-state" Margin="0" Text="Select an edge in the graph to see its details."
+                           IsVisible="{Binding !Inspector.HasEdge}" />
+                <ItemsControl ItemsSource="{Binding Inspector.EdgeRows}" ItemTemplate="{StaticResource DetailRowTemplate}" />
+                <ItemsControl ItemsSource="{Binding Inspector.EdgeSites}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:DetailGroup">
+                      <StackPanel Margin="0,6,0,0" Spacing="2">
+                        <TextBlock FontWeight="SemiBold" Text="{Binding Title}" />
+                        <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource DetailRowTemplate}" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </ScrollViewer>
+          </TabItem>
+          <TabItem Header="{Binding Inspector.DiagnosticsHeader}" IsVisible="{Binding Inspector.HasDiagnostics}">
+            <ScrollViewer>
+              <ItemsControl Margin="12,8" ItemsSource="{Binding Inspector.Diagnostics}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:DiagnosticItem">
+                    <StackPanel Margin="0,0,0,12" Spacing="2">
+                      <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Open file" Padding="8,2" Click="OnOpenDiagnosticFile"
+                                IsVisible="{Binding CodeFilePath, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                                   VerticalAlignment="Center" Text="{Binding Code}" />
+                      </DockPanel>
+                      <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource DetailRowTemplate}" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </TabItem>
+        </TabControl>
+      </Border>
+      <Button x:Name="InspectorTab" Grid.Column="2" Classes="pane-tab" IsVisible="False" Click="OnToggleInspector"
+              ToolTip.Tip="Show the inspector" AutomationProperties.Name="Show the inspector">
+        <LayoutTransformControl>
+          <LayoutTransformControl.LayoutTransform>
+            <RotateTransform Angle="-90" />
+          </LayoutTransformControl.LayoutTransform>
+          <TextBlock Classes="panel-header" Text="INSPECTOR" />
+        </LayoutTransformControl>
+      </Button>
+      <!-- The splitters lie on the pane borders, so no gap shows between the panes. Each is above the pane it resizes,
+           because the graph web view hides any control drawn on top of it. -->
+      <GridSplitter Grid.Column="0" HorizontalAlignment="Right" Width="6" Background="Transparent" ResizeDirection="Columns"
+                    DragCompleted="OnSplitterDragCompleted" />
+      <GridSplitter Grid.Column="2" HorizontalAlignment="Left" Width="6" Background="Transparent" ResizeDirection="Columns"
+                    DragCompleted="OnSplitterDragCompleted" />
+    </Grid>
+  </DockPanel>
+</Window>

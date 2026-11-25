@@ -5,6 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>Refscope</AssemblyName>
+    <RootNamespace>DependencyExplorer.Desktop</RootNamespace>
     <!-- ponytail: the hosted AnalysisApi is built with and without the runtime identifier. Only its apphost,
          deps.json and runtimeconfig.json collide, and the desktop application uses none of them. -->
     <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
@@ -15,5 +17,6 @@
     <PackageReference Include="FluentAvaloniaUI" Version="3.1.0" />
     <ProjectReference Include="../DependencyExplorer.Core/DependencyExplorer.Core.csproj" />
     <Content Include="Renderer/Web/**/*" CopyToOutputDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="DependencyExplorer.Desktop.Smoke" />
   </ItemGroup>
 </Project>

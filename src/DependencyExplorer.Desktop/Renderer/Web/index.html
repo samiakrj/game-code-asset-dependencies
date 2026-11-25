@@ -10,7 +10,14 @@
 <body>
   <div id="graph"></div>
   <div id="hint">Select or search for a node to explore its dependency graph.</div>
-  <div id="legend">Blue: selected · Green: dependency · Orange: dependent · Grey: transitive / impact · Gold border: git change<br>Arrows point from a node to its dependency. Scroll to zoom; drag to pan.</div>
+  <div id="legend" title="Arrows point from a node to its dependency. Scroll to zoom. Drag to pan.">
+    <span class="key"><i class="swatch selected"></i>Selected</span>
+    <span class="key"><i class="swatch dependency"></i>Dependency</span>
+    <span class="key"><i class="swatch dependent"></i>Dependent</span>
+    <span class="key"><i class="swatch"></i>Transitive / impact</span>
+    <span class="key"><i class="swatch changed"></i>Git change</span>
+    <span class="note">Arrows point to dependencies</span>
+  </div>
   <script src="vendor/cytoscape.min.js"></script>
   <script src="graph.js"></script>
 </body>

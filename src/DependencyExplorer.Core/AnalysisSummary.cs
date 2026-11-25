@@ -7,6 +7,9 @@ namespace DependencyExplorer.Core;
 public static class AnalysisSummary
 {
     /// <summary>Describes when a graph set was created and from which commit, for example <c> (25/11/2026 14:02, commit abc12345)</c>.</summary>
+    /// <summary>Writes a count and its noun, for example "1 node" or "2,048 nodes".</summary>
+    internal static string Count(int count, string noun) => $"{count:N0} {noun}{(count == 1 ? "" : "s")}";
+
     public static string DescribeSnapshot(GraphSnapshot snapshot)
     {
         var git = snapshot.Git is { } state
