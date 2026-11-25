@@ -10,24 +10,19 @@ See [Getting started](docs/getting-started.md) for the full requirements.
 
 1. Save all changes in the Unity project.
 2. If the exporter package is absent, close Unity. The API installs the package on the first analysis request.
-3. From this repository, start the API:
-
-   ```sh
-   dotnet run --project src/AnalysisApi
-   ```
-
-4. In a second terminal, start the desktop application:
+3. From this repository, start the desktop application. It starts the Analysis API in its own process.
 
    ```sh
    dotnet run --project src/DependencyExplorer.Desktop
    ```
 
-5. Select the Unity project folder.
-6. Click **Analyze**. If the exporter package is absent, click **Install package**.
-7. Select a graph mode.
-8. Select a node to see its dependencies.
+4. Select the Unity project folder.
+5. Click **Analyze**. If the exporter package is absent, click **Install package**.
+6. Select a graph mode.
+7. Select a node to see its dependencies.
 
-The API also provides a request form at `http://127.0.0.1:5288/swagger`.
+To use the API without the desktop application, run `dotnet run --project src/AnalysisApi`.
+The API then provides a request form at `http://127.0.0.1:5288/swagger`.
 See the [Analysis API guide](docs/guides/analysis-api.md) for direct HTTP requests.
 
 ## How it works
