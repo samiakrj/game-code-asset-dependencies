@@ -38,3 +38,4 @@ The project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Window shortcuts such as Ctrl+F and F5 work when the graph has the keyboard focus. The browser find bar and page reload do not open.
 - The **View** menu shows Ctrl+1, Ctrl+2, Ctrl+3, and Ctrl+0. Before, it showed Ctrl+Cancel, Ctrl+Backspace, Ctrl+Tab, and Ctrl.
+- The commit box draws its text once.
