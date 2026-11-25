@@ -7,12 +7,16 @@ namespace DependencyExplorer.Core.ViewModels;
 /// <param name="select">Selects a node from a relation list. The flag is true for the Changes list.</param>
 public sealed partial class InspectorViewModel(Func<string, bool, Task> select) : ObservableObject
 {
+    private IReadOnlyList<CodeAssetDiagnostic> _allDiagnostics = [];
+
     /// <summary>The <see cref="Section"/> values.</summary>
     public const int NodeSection = 0, EdgeSection = 1, DiagnosticsSection = 2;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NodeDetails), nameof(HasNode))]
     public partial NodeInfo? Node { get; private set; }
+
+    partial void OnNodeChanged(NodeInfo? value) => FilterDiagnostics();
 
     [ObservableProperty] public partial IReadOnlyList<RelationTab> Tabs { get; private set; } = [];
     [ObservableProperty] public partial int TabIndex { get; set; }
@@ -82,7 +86,17 @@ public sealed partial class InspectorViewModel(Func<string, bool, Task> select) 
     /// <summary>Shows the diagnostics of a Code-Asset graph. Other graphs have none.</summary>
     public void ShowDiagnostics(IGraphQueryService? graph)
     {
-        Diagnostics = graph is CodeAssetGraphAdapter codeAsset ? codeAsset.Diagnostics.Select(DiagnosticItem.From).ToArray() : [];
+        _allDiagnostics = graph is CodeAssetGraphAdapter codeAsset ? codeAsset.Diagnostics : [];
+        FilterDiagnostics();
+    }
+
+    // A selected node shows only the diagnostics of its asset GUID or code node. No selection shows all of them.
+    private void FilterDiagnostics()
+    {
+        var id = Node?.Id;
+        Diagnostics = _allDiagnostics.Where(diagnostic => id is null || diagnostic.CodeNodeId == id
+                || string.Equals(diagnostic.AssetGuid, id, StringComparison.OrdinalIgnoreCase))
+            .Select(DiagnosticItem.From).ToArray();
         if (!HasDiagnostics && Section == DiagnosticsSection) Section = NodeSection;
     }
 
