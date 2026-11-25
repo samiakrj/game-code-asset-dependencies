@@ -54,6 +54,7 @@ See [Testing](guides/testing.md) for the additional Unity checks.
 8. Click **Execute**.
 
 The API installs its bundled exporter when the project has no exporter package.
+The API does not ask first. The desktop application asks before it starts an analysis.
 It preserves existing installations. It uses a connected Editor or starts Unity in the background.
 The first import can take several minutes.
 
