@@ -257,10 +257,11 @@ public sealed partial class MainWindow : Window
     {
         foreach (var (column, pane, tab) in new[] { (0, ExplorerPane, ExplorerTab), (2, InspectorPane, InspectorTab) })
         {
+            // Also applied when the state does not change: a collapsed pane dragged a little must snap back to its tab.
             var width = Workspace.ColumnDefinitions[column].ActualWidth;
-            if (pane.IsVisible != width < MinPaneWidth) continue;
-            if (!pane.IsVisible) _paneWidths[column] = width;
-            ShowPane(column, pane, tab, !pane.IsVisible);
+            var open = width >= MinPaneWidth;
+            if (open && !pane.IsVisible) _paneWidths[column] = width;
+            ShowPane(column, pane, tab, open);
         }
     }
 
