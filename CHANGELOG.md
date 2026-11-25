@@ -40,3 +40,4 @@ The project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The **View** menu shows Ctrl+1, Ctrl+2, Ctrl+3, and Ctrl+0. Before, it showed Ctrl+Cancel, Ctrl+Backspace, Ctrl+Tab, and Ctrl.
 - The commit box draws its text once.
 - The **Diagnostics** tab shows only the diagnostics of the selected node. Without a selection, it shows all of them.
+- The graphs stay current after an analysis that installs the exporter or runs Unity. Before, files that Unity changed, such as a deleted `link.xml`, made the next analysis run Unity again.
