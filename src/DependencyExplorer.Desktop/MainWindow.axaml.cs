@@ -273,6 +273,8 @@ public sealed partial class MainWindow : Window
     }
 
     private void OnAbout(object? sender, RoutedEventArgs args) => _ = _dialogs.ShowAboutAsync(RepositoryUrl);
+    private void OnCheckForUpdates(object? sender, RoutedEventArgs args) =>
+        _ = Updater.CheckAsync(RepositoryUrl, _dialogs, notice => ViewModel.Notice = notice);
 
     private void OnOpenLink(object? sender, RoutedEventArgs args) =>
         Process.Start(new ProcessStartInfo(RepositoryUrl + (sender as MenuItem)?.Tag) { UseShellExecute = true })?.Dispose();

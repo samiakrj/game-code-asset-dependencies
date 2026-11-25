@@ -17,6 +17,8 @@ The project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The application saves the theme, the window size, the side panes, and the recent projects in `%AppData%\Refscope\settings.json`.
 - **Help** > **About Refscope** shows the version, the license, and links to the repository.
 - The window uses the Refscope icon.
+- A `Release` workflow. A `v*` tag publishes the installer, the portable archive, the update packages, and the Unity exporter tarball to GitHub Releases.
+- **Help** > **Check for updates** downloads a newer release and restarts the application.
 
 ### Changed
 

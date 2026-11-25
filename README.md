@@ -7,6 +7,14 @@ Dependency explorer for game projects.
 Find dependencies in a Unity project. The tool reads saved assets and C# source code.
 It creates an asset graph, a code graph, and edges that connect code to assets.
 
+## Install
+
+1. Open the [Releases](https://github.com/samiakrj/game-code-asset-dependencies/releases) page.
+2. Download `Refscope-win-Setup.exe` and start it.
+3. If Windows SmartScreen shows a warning, click **More info**, then click **Run anyway**. The installer has no code signature.
+
+Refscope starts after the installation. To update it, select **Help** > **Check for updates**.
+
 ## Analyze a project
 
 Use Windows, the .NET 10 SDK, and the Unity Editor version required by your project.
