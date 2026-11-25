@@ -21,7 +21,7 @@ public sealed partial class MainViewModel : ObservableObject
     private ChangesView? _changesView;
     private int _selectionVersion;
     private bool _closed;
-    // ponytail: a list with a cursor, like browser history. A new selection after Back drops the forward entries.
+    // A list with a cursor, like browser history. A new selection after Back drops the forward entries.
     private readonly List<string> _history = [];
     private int _historyIndex = -1;
 
