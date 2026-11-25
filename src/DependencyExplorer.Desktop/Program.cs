@@ -1,24 +1,29 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Themes.Fluent;
+using DependencyExplorer.Desktop.Services;
 
 namespace DependencyExplorer.Desktop;
 
 internal static class Program
 {
     [STAThread]
-    public static void Main(string[] args) => AppBuilder.Configure<App>()
-        .UsePlatformDetect().LogToTrace().StartWithClassicDesktopLifetime(args);
+    public static int Main(string[] args)
+    {
+        using var api = ApiHost.Start();
+        return AppBuilder.Configure(() => new App(api.Http))
+            .UsePlatformDetect().LogToTrace().StartWithClassicDesktopLifetime(args);
+    }
 }
 
-public sealed class App : Application
+public sealed class App(HttpClient http) : Application
 {
     public override void Initialize() => Styles.Add(new FluentTheme());
 
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            desktop.MainWindow = new MainWindow();
+            desktop.MainWindow = new MainWindow(http);
         base.OnFrameworkInitializationCompleted();
     }
 }

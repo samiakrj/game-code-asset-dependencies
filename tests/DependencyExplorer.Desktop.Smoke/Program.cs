@@ -11,18 +11,22 @@ using Avalonia.VisualTree;
 using DependencyExplorer.Core;
 using DependencyExplorer.Desktop;
 using DependencyExplorer.Desktop.Renderer;
+using DependencyExplorer.Desktop.Services;
 
 // Opt-in real desktop/API/Unity smoke check. Never runs in the ordinary unit suite.
 internal static class Program
 {
     internal static string ProjectPath = "";
     internal static bool RendererOnly;
+    internal static HttpClient Api = null!;
     [STAThread]
     public static int Main(string[] args)
     {
-        if (args.Length != 1) { Console.Error.WriteLine("Pass --renderer-only or a disposable Unity project path. Start AnalysisApi for project analysis."); return 2; }
+        if (args.Length != 1) { Console.Error.WriteLine("Pass --renderer-only or a disposable Unity project path."); return 2; }
         RendererOnly = args[0] == "--renderer-only";
         if (!RendererOnly) ProjectPath = UnityProjectValidator.Validate(args[0]);
+        using var api = ApiHost.Start();
+        Api = api.Http;
         return AppBuilder.Configure<SmokeApp>().UsePlatformDetect().StartWithClassicDesktopLifetime([]);
     }
 }
@@ -33,7 +37,7 @@ internal sealed class SmokeApp : Application
     public override void OnFrameworkInitializationCompleted()
     {
         var desktop = (IClassicDesktopStyleApplicationLifetime)ApplicationLifetime!;
-        var window = new MainWindow();
+        var window = new MainWindow(Program.Api);
         desktop.MainWindow = window;
         window.Opened += async (_, _) =>
         {
