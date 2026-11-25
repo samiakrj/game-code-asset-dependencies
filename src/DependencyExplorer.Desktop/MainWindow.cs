@@ -251,12 +251,8 @@ public sealed class MainWindow : Window
                 status = "No saved graphs. Analyze to create them. Save Unity changes before continuing.";
             // Keep the changes of this session's analysis only while they describe the loaded set.
             else if (await LoadGraphsAsync(api, path, snapshot.Id, _analysisChanges?.SnapshotId == snapshot.Id ? _analysisChanges : null, _analysis.Token) is { } counts)
-                status = $"Loaded saved graphs{DescribeSnapshot(snapshot)}: {counts}. " + info.Changes switch
-                {
-                    ProjectChanges.None => "They are current.",
-                    ProjectChanges.Code => "C# files changed. Analyze updates the code graph without Unity.",
-                    _ => "The project changed. Analyze to update the graphs."
-                };
+                status = $"Loaded saved graphs{AnalysisSummary.DescribeSnapshot(snapshot)}: {counts}. " +
+                    AnalysisSummary.DescribeFreshness(info.Changes);
         }
         catch (OperationCanceledException) { status = "Loading cancelled."; }
         catch (HttpRequestException error) { status = $"Could not read saved graphs: {error.Message}"; }
@@ -266,13 +262,6 @@ public sealed class MainWindow : Window
         // The path can change while the requests run. A result for an earlier path is discarded, and the new path loads.
         if (status is not null && IsCurrentProject(path)) _status.Text = status;
         else await ResetProjectAsync();
-    }
-
-    private static string DescribeSnapshot(GraphSnapshot snapshot)
-    {
-        var git = snapshot.Git is { } state
-            ? $", commit {state.Commit[..8]}{(state.IsDirty ? " with uncommitted changes" : "")}" : "";
-        return $" ({snapshot.CreatedUtc.ToLocalTime():g}{git})";
     }
 
     // Applies the graphs and their changes together. Returns null and applies nothing when the path changed meanwhile.
@@ -298,8 +287,7 @@ public sealed class MainWindow : Window
         ShowUnselectedQueries();
         RefreshNodes();
         RefreshDiagnostics();
-        return $"{loaded.Asset.Nodes.Count:N0} assets, {loaded.Code.Nodes.Count:N0} code nodes, " +
-            $"{loaded.CodeAsset.Relationships.Count:N0} Code-Asset relationships";
+        return AnalysisSummary.DescribeCounts(loaded.Asset, loaded.Code, loaded.CodeAsset);
     }
 
     private async Task AnalyzeAsync(bool rebuild)
@@ -335,13 +323,13 @@ public sealed class MainWindow : Window
             }
             _status.Text = "Extraction completed. Loading graph engines…";
             // Read the changes before the graphs. A cancellation then leaves the previous graphs and changes in place.
-            var changes = PublishedNewGraphSet(result) ? await ReadChangesAsync(api, path, result.SnapshotId, _analysis.Token) : null;
+            var changes = AnalysisSummary.PublishedNewGraphSet(result) ? await GraphChanges.ReadAsync(api, path, result.SnapshotId, _analysis.Token) : null;
             var counts = await LoadGraphsAsync(api, path, result.SnapshotId, changes, _analysis.Token);
             if (_closed) return;
             if (counts is null) { await ResetProjectAsync(); return; }
             var reused = result.ReusedGraphs.Count > 0 ? $" Reused: {string.Join(", ", result.ReusedGraphs)}." : "";
-            _status.Text = $"Analysis completed in {result.DurationSeconds:N1} s{DescribeLargestStages(result)}: {counts}.{reused}"
-                + $"{DescribeChanges(changes)} Select or search for a node to explore.";
+            _status.Text = $"Analysis completed in {result.DurationSeconds:N1} s{AnalysisSummary.DescribeLargestStages(result)}: {counts}.{reused}"
+                + $"{changes?.Describe()} Select or search for a node to explore.";
             ShowStageTimes(result);
         }
         catch (OperationCanceledException) { _status.Text = "Analysis cancelled or timed out. No new graph is displayed."; }
@@ -399,66 +387,7 @@ public sealed class MainWindow : Window
         return dialog.ShowDialog<bool>(this);
     }
 
-    // A request that reuses every graph publishes no set. The API's comparison then describes an earlier analysis.
-    private static bool PublishedNewGraphSet(ExtractionResult result) =>
-        !Enum.GetValues<GraphFileKind>().All(result.ReusedGraphs.Contains);
-
-    // The API takes the project lock for each request, so the comparisons run one after another.
-    // A failed comparison does not fail the analysis. The Changes tab reports the error instead.
-    private static async Task<GraphChanges> ReadChangesAsync(AnalysisApiClient api, string path, string snapshotId, CancellationToken token)
-    {
-        try
-        {
-            return new GraphChanges(snapshotId,
-                await api.GetGraphDiffAsync(path, GraphFileKind.AssetGraph, token),
-                await api.GetGraphDiffAsync(path, GraphFileKind.CodeGraph, token),
-                await api.GetGraphDiffAsync(path, GraphFileKind.CodeAssetEdges, token), null);
-        }
-        catch (Exception error) when (error is HttpRequestException or InvalidDataException or System.Text.Json.JsonException)
-        {
-            return new GraphChanges(snapshotId, null, null, null, error.Message);
-        }
-    }
-
-    private static string DescribeChanges(GraphChanges? changes)
-    {
-        if (changes is null) return "";
-        if (changes.Error is { } error) return $" Changes could not be read: {error}";
-        if (changes.Asset is null && changes.Code is null) return "";
-        var parts = new List<string>();
-        if (changes.Asset is { } asset && HasChanges(asset))
-            parts.Add($"{Count(asset.AddedNodes, asset.RemovedNodes)} assets, {Count(asset.AddedEdges, asset.RemovedEdges)} asset edges");
-        if (changes.Code is { } code && HasChanges(code))
-            parts.Add($"{Count(code.AddedNodes, code.RemovedNodes)} code nodes, {Count(code.AddedEdges, code.RemovedEdges)} code edges");
-        return " Changes: " + (parts.Count == 0 ? "none" : string.Join(", ", parts)) + ".";
-    }
-
-    private static bool HasChanges(GraphDiff diff) =>
-        diff.AddedNodes.Count + diff.RemovedNodes.Count + diff.AddedEdges.Count + diff.RemovedEdges.Count > 0;
-
-    private static string Count<T>(IReadOnlyCollection<T> added, IReadOnlyCollection<T> removed) => $"+{added.Count:N0} / −{removed.Count:N0}";
-
-    // Groups the roslyn.* stages as Roslyn, and git and fingerprint as Checks. Shows each group that took at least 10 % of the time and 0.1 s.
-    private static string DescribeLargestStages(ExtractionResult result)
-    {
-        var groups = result.Stages.GroupBy(stage => stage.Stage switch
-            {
-                "unity" => "Unity",
-                "write" => "Write",
-                "git" or "fingerprint" => "Checks",
-                var name when name.StartsWith("roslyn.", StringComparison.Ordinal) => "Roslyn",
-                var name => name
-            })
-            .Select(group => (Name: group.Key, Seconds: group.Sum(stage => stage.Seconds)))
-            .Where(group => group.Seconds >= Math.Max(0.1, result.DurationSeconds * 0.1))
-            .OrderByDescending(group => group.Seconds).ToArray();
-        return groups.Length == 0 ? "" : $" ({string.Join(", ", groups.Select(group => $"{group.Name} {group.Seconds:N1} s"))})";
-    }
-
-    // Lists each stage in the order it finished. Publication is not a stage, so the stages add up to slightly less than the total.
-    private void ShowStageTimes(ExtractionResult result) => ToolTip.SetTip(_status, result.Stages.Count == 0 ? null : string.Join(
-        Environment.NewLine, result.Stages.Select(stage => $"{stage.Stage}: {stage.Seconds:N2} s")
-            .Append($"Total: {result.DurationSeconds:N2} s (stages {result.Stages.Sum(stage => stage.Seconds):N2} s)")));
+    private void ShowStageTimes(ExtractionResult result) => ToolTip.SetTip(_status, AnalysisSummary.DescribeStageTimes(result));
 
     private async Task CleanUpAsync()
     {
@@ -510,38 +439,16 @@ public sealed class MainWindow : Window
 
     private void RefreshNodes()
     {
-        var term = _search.Text?.Trim() ?? "";
-        var graph = ActiveGraph;
-
-        var matches = (ActiveGraph?.Nodes ?? [])
-            .Where(n =>
-                $"{n.Name} {n.Path} {n.Kind} {n.Id} {n.QualifiedName}".Contains(term, StringComparison.OrdinalIgnoreCase))
-            .Where(n =>
-                _showConnected.IsChecked != true || graph!.NodesWithConnections.Contains(n.Id))
-            .Where(n => _changedNodes is null || _changedNodes.Contains(n.Id))
-            .Where(IsPackageVisible).ToArray();
-        _nodes.ItemsSource = matches.Take(500).ToArray();
-        _matches.Text = $"{matches.Length:N0} matches · showing {Math.Min(matches.Length, 500):N0}";
-    }
-
-    private static string? GetPackageName(string path)
-    {
-        const string prefix = "Packages/";
-
-        if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            return null;
-
-        var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-
-        return parts.Length >= 2 ? parts[1] : null;
+        var matches = ActiveGraph is { } graph
+            ? new NodeFilter(_search.Text ?? "", _showConnected.IsChecked == true, _changedNodes, _hiddenPackages).Apply(graph) : [];
+        _nodes.ItemsSource = matches.Take(NodeFilter.DisplayLimit).ToArray();
+        _matches.Text = $"{matches.Count:N0} matches · showing {Math.Min(matches.Count, NodeFilter.DisplayLimit):N0}";
     }
 
     private void RefreshPackages()
     {
         _packagesList.Children.Clear();
-        var packages = (ActiveGraph?.Nodes ?? []).Select(node => GetPackageName(node.Path)).OfType<string>()
-            .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
-        foreach (var package in packages)
+        foreach (var package in ActiveGraph is { } graph ? NodeFilter.GetPackages(graph) : [])
         {
             var checkBox = new CheckBox { Content = package, IsChecked = !_hiddenPackages.Contains(package) };
             checkBox.IsCheckedChanged += (_, _) =>
@@ -552,12 +459,6 @@ public sealed class MainWindow : Window
             };
             _packagesList.Children.Add(checkBox);
         }
-    }
-
-    private bool IsPackageVisible(NodeInfo node)
-    {
-        var package = GetPackageName(node.Path);
-        return package is null || !_hiddenPackages.Contains(package);
     }
 
     private async Task ShowChangesAsync()
@@ -971,41 +872,6 @@ public sealed class MainWindow : Window
             },
             RoutingStrategies.Tunnel
         );
-    }
-
-    /// <summary>Holds the comparisons for the graph set that an analysis published. A null comparison has no replaced set.</summary>
-    private sealed record GraphChanges(string SnapshotId, GraphDiff? Asset, GraphDiff? Code, GraphDiff? CodeAsset, string? Error);
-
-    private sealed record ChangeItem(string Text, string? NodeId)
-    {
-        public override string ToString() => Text;
-    }
-
-    /// <summary>Lists the changed nodes of one mode. Code-Asset mode lists asset and code nodes and counts its cross-graph edges.</summary>
-    private sealed record ChangesView(string Header, string Summary, IReadOnlyList<ChangeItem> Items)
-    {
-        public static ChangesView Create(GraphChanges changes, GraphMode mode, IGraphQueryService graph)
-        {
-            if (changes.Error is { } error) return new("Changes", "Could not read the changes: " + error, []);
-            GraphDiff?[] nodeDiffs = mode switch { GraphMode.Asset => [changes.Asset], GraphMode.Code => [changes.Code], _ => [changes.Asset, changes.Code] };
-            var edgeDiff = mode switch { GraphMode.Asset => changes.Asset, GraphMode.Code => changes.Code, _ => changes.CodeAsset };
-            var diffs = nodeDiffs.OfType<GraphDiff>().ToArray();
-            if (diffs.Length == 0 && edgeDiff is null)
-                return new("Changes", "No earlier graph set to compare with. The next analysis that changes the graphs lists its changes here.", []);
-            var added = diffs.SelectMany(diff => diff.AddedNodes).ToHashSet(StringComparer.Ordinal);
-            var removed = diffs.SelectMany(diff => diff.RemovedNodes).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-            // The graph lists its nodes by name, so the added nodes keep that order.
-            var listed = graph.Nodes.Where(node => added.Contains(node.Id)).ToArray();
-            var unlisted = added.Except(listed.Select(node => node.Id)).Order(StringComparer.Ordinal);
-            var items = listed.Select(node => new ChangeItem("+ " + node, node.Id))
-                .Concat(unlisted.Select(id => new ChangeItem($"+ {id} (not in this mode)", null)))
-                .Concat(removed.Select(id => new ChangeItem("− " + id, null))).ToArray();
-            var nodes = diffs.Length == 0 ? "Nodes: not compared" : $"Nodes: {Count(added, removed)}";
-            var edges = edgeDiff is null ? "Edges: not compared" : $"Edges: {Count(edgeDiff.AddedEdges, edgeDiff.RemovedEdges)}";
-            // Same header form as the query tabs. A longer header would narrow the list beside the tab strip.
-            return new($"Changes ({added.Count + removed.Length})",
-                $"{nodes} · {edges}\nCompared with the graph set that the analysis replaced.", items);
-        }
     }
 
     private sealed record CleanupChoice(bool DeleteData, bool RemoveExporter);
