@@ -46,7 +46,9 @@ If the project has saved graphs, Refscope loads them. The status bar tells you i
 
    1. Click **Cancel**, or press Esc, to stop the analysis.
    2. The status bar shows the current step.
-   3. The progress bar moves until the analysis is complete.
+   3. The progress bar shows the running stage, the elapsed time, and the time left, for example **Running Unity · 0:42 · about 2 min left**.
+
+   Refscope estimates the time left from the last analysis of the project. The first analysis has no estimate, so the bar only moves.
 
 The first analysis imports the project in Unity. This can take several minutes.
 The next analyses run Unity only when assets, settings, or the C# file list change.

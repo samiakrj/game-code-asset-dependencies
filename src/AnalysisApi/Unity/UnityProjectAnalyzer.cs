@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
 using AnalysisApi.Shared;
@@ -162,6 +163,15 @@ public sealed class UnityProjectAnalyzer(
         }
     }
 
+    // The analyses that run now, by project root. The progress route reads them without the project lock.
+    private readonly ConcurrentDictionary<string, RunningAnalysis> running = new(UnityProjectPaths.ProjectPathComparer);
+
+    private sealed class Unregister(Action action) : IDisposable { public void Dispose() => action(); }
+
+    /// <summary>Reports the running analysis of a project, or null when none runs.</summary>
+    public AnalysisProgress? GetProgress(string projectPath) =>
+        running.TryGetValue(OpenProject(projectPath).RootPath, out var analysis) ? analysis.Report() : null;
+
     /// <summary>Creates the asset graph, code graph, and code-to-asset edges. Reuses current graphs unless the request sets rebuild.</summary>
     public async Task<ExtractionResult> AnalyzeProjectAsync(UnityProjectRequest request, CancellationToken cancellationToken)
     {
@@ -177,6 +187,11 @@ public sealed class UnityProjectAnalyzer(
         var compatible = publishedDirectory is null ? null : GraphSnapshots.Reusable(GraphSnapshots.Read(publishedDirectory), project.UnityVersion);
         var plan = AnalysisPlan.Create(request.Rebuild ? null : compatible, publishedDirectory, fingerprint, project.RootPath);
         if (plan.IsCurrent) return CreateResult(project, editorPath, compatible!, plan, stopwatch, stageTimer);
+        var history = StageEstimate.ReadHistory(project.RootPath);
+        var planned = (plan.UnityExports != UnityBatchExports.None ? StageEstimate.UnityStages : [])
+            .Concat(plan.RunsRoslyn ? StageEstimate.RoslynStages : []).ToArray();
+        running[project.RootPath] = new RunningAnalysis(stageTimer, planned, history);
+        using var _ = new Unregister(() => running.TryRemove(project.RootPath, out RunningAnalysis? __));
 
         if (plan.UnityExports != UnityBatchExports.None && unityEditorRunner.ReadEditorStatus(project.RootPath).IsPlaying)
             throw new ApiProblemException(409, "The Editor is playing.", "Stop Play Mode before starting analysis.");
@@ -210,6 +225,7 @@ public sealed class UnityProjectAnalyzer(
                 : compatible?.CodeAssetReferencesSha256);
         GraphSnapshots.Write(pendingFiles.DirectoryPath, snapshot);
         pendingFiles.Publish(cancellationToken);
+        StageEstimate.WriteHistory(project.RootPath, history, stageTimer.Stages);
         return CreateResult(project, editorPath, snapshot, plan, stopwatch, stageTimer);
     }
 
