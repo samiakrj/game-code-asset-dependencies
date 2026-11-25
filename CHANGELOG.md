@@ -1,0 +1,20 @@
+# Changelog
+
+All notable changes to Refscope are in this file.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+The project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- The Apache-2.0 license in `LICENSE`, and a `NOTICE` file.
+- `THIRD-PARTY-NOTICES.md` with the licenses of the shipped NuGet packages and Cytoscape.js. Run `pwsh tools/update-third-party-notices.ps1` to update it.
+- A root `Directory.Build.props` with version 0.1.0 and the Refscope product metadata.
+- The Refscope logo in `assets/logo.svg`, a monochrome variant in `assets/logo-mono.svg`, and `assets/refscope.ico`. Run `dotnet run tools/make-icon.cs` to create the icon again.
+- A `LICENSE.md` file in the Unity exporter package.
+
+### Changed
+
+- The Unity exporter package shows the name "Refscope Exporter", the author "Refscope contributors", and the license `Apache-2.0`. The package ID and version do not change.
+- The README shows the Refscope name, logo, tagline, and license.

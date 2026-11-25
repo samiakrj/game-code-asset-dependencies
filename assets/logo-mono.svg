@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Refscope">
+  <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="13" cy="13" r="10" stroke-width="2"/>
+    <path d="M21 21 28 28" stroke-width="4"/>
+    <path d="M13 7 9 17H17Z" stroke-width="2"/>
+  </g>
+  <g fill="currentColor">
+    <circle cx="13" cy="7" r="2.5"/>
+    <circle cx="9" cy="17" r="2.5"/>
+    <circle cx="17" cy="17" r="2.5"/>
+  </g>
+</svg>
