@@ -65,6 +65,7 @@ public sealed partial class MainWindow : Window
         Renderer.KeyPressed += OnRendererKey;
         _ = Renderer.SetThemeAsync(RendererTheme);
         ActualThemeVariantChanged += (_, _) => _ = Renderer.SetThemeAsync(RendererTheme);
+        ScalingChanged += (_, _) => Renderer.SetScale(RenderScaling);
 
         // Browsing the open list sends no request. The selected commit applies when the list closes.
         CommitBox.SelectionChanged += async (_, _) =>

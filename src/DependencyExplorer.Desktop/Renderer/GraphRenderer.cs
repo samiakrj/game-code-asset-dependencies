@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -99,6 +100,27 @@ public sealed class GraphRenderer : NativeWebView
         if (!_ready) return;
         try { await InvokeScript($"window.setTheme({JsonSerializer.Serialize(theme)})"); }
         catch (Exception error) { Failed?.Invoke("Renderer error: " + error.Message); }
+    }
+
+    // ICoreWebView2Controller3. put_RasterizationScale is slot 29 of its table: IUnknown 3, Controller 23, Controller2 2, then the getter.
+    private static readonly Guid Controller3Id = new("f9614724-5d2b-41dc-aef7-73d62b51543b");
+    private const int PutRasterizationScaleSlot = 29;
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int PutRasterizationScale(IntPtr controller, double scale);
+
+    /// <summary>Sets the display scale of the graph. WebView2 reads a new scale only when the window moves to another monitor,
+    /// so a scale change on the same monitor leaves the graph at the old size.</summary>
+    public void SetScale(double scale)
+    {
+        if (TryGetPlatformHandle() is not IWindowsWebView2PlatformHandle { CoreWebView2Controller: var controller } || controller == IntPtr.Zero
+            || Marshal.QueryInterface(controller, Controller3Id, out var controller3) < 0) return;
+        try
+        {
+            var put = Marshal.ReadIntPtr(Marshal.ReadIntPtr(controller3), PutRasterizationScaleSlot * IntPtr.Size);
+            Marshal.GetDelegateForFunctionPointer<PutRasterizationScale>(put)(controller3, scale);
+        }
+        finally { Marshal.Release(controller3); }
     }
 
     public async Task FitAsync()
