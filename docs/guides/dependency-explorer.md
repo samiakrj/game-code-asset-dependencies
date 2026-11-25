@@ -160,6 +160,8 @@ The **Changes** tab lists the nodes that the analysis added or removed in the cu
 - Removed nodes are gray. You cannot select them, because the graph does not contain them.
 - The summary gives the number of added and removed edges. The tab does not list edges.
 
+![The Changes tab after a C# change. The status line gives the stage time and the changes. The added class is selected.](../images/dependency-explorer-changes.png)
+
 The tab compares the new graphs with the graphs that they replaced.
 The API keeps only these two graph sets.
 After the first analysis, the tab has no comparison.

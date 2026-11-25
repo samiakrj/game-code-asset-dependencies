@@ -430,7 +430,7 @@ public sealed class MainWindow : Window
         if (changes is not null) _queries.SelectedIndex = 0;
     }
 
-    private async Task SelectAsync(string id)
+    private async Task SelectAsync(string id, bool fromChanges = false)
     {
         var graph = ActiveGraph;
         if (graph is null) return;
@@ -445,14 +445,14 @@ public sealed class MainWindow : Window
             if (_closed || version != _selectionVersion) return;
             var node = selection.Node;
             _metadata.Text = $"{node.Name}\nType: {node.Kind}\nPath: {node.Path}\nID: {node.Id}\n{node.QualifiedName}";
-            // Stay on the Changes tab after a click in it, so the user can step through the changed nodes.
-            var keepChanges = _queries.SelectedItem is TabItem { Tag: ChangesTabTag };
             TabItem[] tabs = [
                 QueryTab("Dependencies", selection.Dependencies), QueryTab("Dependents", selection.Dependents),
                 QueryTab("Transitive", selection.TransitiveDependencies), QueryTab("Impact", selection.ImpactSet) ];
             if (ChangesTab() is { } changes) tabs = [.. tabs, changes];
             _queries.ItemsSource = tabs;
-            _queries.SelectedIndex = keepChanges && tabs.Length == 5 ? 4 : 0;
+            // Stay on the Changes tab after a click in it, so the user can step through the changed nodes.
+            // Other selections show Dependencies, also when Changes was the only tab before the selection.
+            _queries.SelectedIndex = fromChanges && tabs.Length == 5 ? 4 : 0;
             var view = selection.View;
             _viewStatus.Text = $"{view.Nodes.Count} nodes · {view.Edges.Count} edges. Omitted: {view.OmittedNodes} related nodes, {view.OmittedEdges} edges between visible nodes. Limits: 60 / 180.";
             await _renderer.LoadGraphAsync(view);
@@ -480,7 +480,7 @@ public sealed class MainWindow : Window
         list.SelectedItem = view.Items.FirstOrDefault(item => item.NodeId is not null && item.NodeId == _selected);
         list.SelectionChanged += async (_, _) =>
         {
-            if (list.SelectedItem is ChangeItem { NodeId: { } id } && id != _selected) await SelectAsync(id);
+            if (list.SelectedItem is ChangeItem { NodeId: { } id } && id != _selected) await SelectAsync(id, fromChanges: true);
         };
         var summary = new TextBlock { Text = view.Summary, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
         DockPanel.SetDock(summary, Dock.Top);
