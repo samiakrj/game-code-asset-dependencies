@@ -72,9 +72,16 @@ cy.on('tap', 'edge', e => {
 // Synthetic input can have no code, so the key name is the fallback.
 document.addEventListener('keydown', e => {
   const code = e.code || e.key;
-  if (!e.ctrlKey && !e.altKey && !/^F\d+$/.test(code) && code !== 'Escape') return;
+  if (!e.ctrlKey && !e.altKey && !/^(F\d+|Escape|BrowserBack|BrowserForward)$/.test(code)) return;
   e.preventDefault();
   if (typeof window.invokeCSharpAction === 'function')
     window.invokeCSharpAction(JSON.stringify({ type: 'key', code, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey }));
+});
+// The mouse back and forward buttons step through the selected nodes. Send them as the browser keys of the same name.
+document.addEventListener('mouseup', e => {
+  if (e.button !== 3 && e.button !== 4) return;
+  e.preventDefault();
+  if (typeof window.invokeCSharpAction === 'function')
+    window.invokeCSharpAction(JSON.stringify({ type: 'key', code: e.button === 3 ? 'BrowserBack' : 'BrowserForward', ctrl: false, alt: false, shift: false }));
 });
 new ResizeObserver(() => cy.resize()).observe(document.getElementById('graph'));

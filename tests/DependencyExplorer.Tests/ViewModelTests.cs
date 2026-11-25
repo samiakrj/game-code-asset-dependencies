@@ -72,6 +72,53 @@ public sealed class ViewModelTests
     }
 
     [TestMethod]
+    public async Task BackAndForwardStepThroughTheSelectedNodes()
+    {
+        var vm = WithAssets("a", "b", "c");
+        foreach (var id in new[] { "a", "b", "c", "c" }) await vm.SelectNodeAsync(id);
+
+        Assert.AreEqual("b", await Step(vm, vm.GoBackCommand));
+        Assert.AreEqual("a", await Step(vm, vm.GoBackCommand));
+        Assert.IsFalse(vm.GoBackCommand.CanExecute(null));
+        Assert.AreEqual("b", await Step(vm, vm.GoForwardCommand));
+
+        // A new selection after Back drops the forward entries, as in a browser.
+        await vm.SelectNodeAsync("a");
+        Assert.IsFalse(vm.GoForwardCommand.CanExecute(null));
+        Assert.AreEqual("b", await Step(vm, vm.GoBackCommand));
+    }
+
+    [TestMethod]
+    public async Task HistoryKeepsTheLastEntriesAndClearsWithTheMode()
+    {
+        var vm = WithAssets("a", "b");
+        for (var i = 0; i < MainViewModel.MaxHistory + 10; i++) await vm.SelectNodeAsync(i % 2 == 0 ? "a" : "b");
+
+        var steps = 0;
+        while (vm.GoBackCommand.CanExecute(null)) { await Step(vm, vm.GoBackCommand); steps++; }
+        Assert.AreEqual(MainViewModel.MaxHistory - 1, steps);
+
+        vm.ModeIndex = (int)GraphMode.Code;
+        Assert.IsFalse(vm.GoForwardCommand.CanExecute(null));
+    }
+
+    // Runs Back or Forward and returns the node that it selected. The list highlight changes before the query starts.
+    private static Task<string?> Step(MainViewModel vm, System.Windows.Input.ICommand command)
+    {
+        command.Execute(null);
+        return Task.FromResult(vm.Explorer.SelectedNode?.Id);
+    }
+
+    private static MainViewModel WithAssets(params string[] ids)
+    {
+        var vm = new MainViewModel(new HttpClient(), new Dialogs());
+        var items = string.Join(",", ids.Select(id => $$"""{"_guid":"{{id}}","_name":"{{id}}","_path":"Assets/{{id}}","_type":"Asset","_dependencies":[]}"""));
+        vm.Graphs[GraphMode.Asset] = GraphQueryService.BuildAssets($$"""{"items":[{{items}}]}""");
+        vm.Explorer.Show(vm.ActiveGraph, null);
+        return vm;
+    }
+
+    [TestMethod]
     public void HighlightDoesNotSelectAgain()
     {
         var selected = new List<string>();

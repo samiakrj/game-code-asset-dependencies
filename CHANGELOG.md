@@ -22,6 +22,7 @@ The project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The progress bar shows the running stage, the elapsed time, and the estimated time left of an analysis. The estimate uses the stage times of the last analysis. The first analysis of a project has no estimate.
 - `GET /api/unity/analysis/progress` reports the running stage and the estimated time left.
 - A step-by-step user guide with annotated screenshots. Run `dotnet run tools/annotate-screenshots.cs -- <folder>` to draw the numbered boxes again.
+- Back and forward arrows above the graph go to the nodes that you selected before. Alt+Left, Alt+Right, and the mouse back and forward buttons do the same. The history keeps the last 50 nodes.
 
 ### Changed
 
