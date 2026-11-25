@@ -85,7 +85,7 @@ public sealed class WindowDialogs(Window owner) : IShellDialogs
     {
         var dialog = new Window
         {
-            Title = title, Width = 480, SizeToContent = SizeToContent.Height, CanResize = false, ShowInTaskbar = false,
+            Title = title, Width = 480, SizeToContent = SizeToContent.Height, CanResize = false, CanMinimize = false, CanMaximize = false, ShowInTaskbar = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
         var acceptButton = new Button { Content = accept, IsDefault = cancel is null, Classes = { "accent" } };

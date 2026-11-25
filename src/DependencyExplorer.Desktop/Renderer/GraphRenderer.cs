@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Platform;
 using DependencyExplorer.Core;
 
@@ -14,6 +15,8 @@ public sealed class GraphRenderer : NativeWebView
     public event Action<string>? NodeSelected;
     public event Action<ViewEdge>? EdgeSelected;
     public event Action<string>? Failed;
+    /// <summary>A shortcut key that the user pressed while the graph had the focus.</summary>
+    public event Action<Key, KeyModifiers>? KeyPressed;
 
     public GraphRenderer()
     {
@@ -45,6 +48,15 @@ public sealed class GraphRenderer : NativeWebView
                     if (id is not null && _pending.Nodes.Any(n => n.Id == id)) NodeSelected?.Invoke(id);
                 }
 
+                if (type == "key" && ToKey(message.RootElement.GetProperty("code").GetString()) is { } key)
+                {
+                    var root = message.RootElement;
+                    var modifiers = (root.GetProperty("ctrl").GetBoolean() ? KeyModifiers.Control : 0)
+                        | (root.GetProperty("alt").GetBoolean() ? KeyModifiers.Alt : 0)
+                        | (root.GetProperty("shift").GetBoolean() ? KeyModifiers.Shift : 0);
+                    KeyPressed?.Invoke(key, modifiers);
+                }
+
                 if (type == "edgeSelected")
                 {
                     var id = message.RootElement.GetProperty("id").Deserialize<ViewEdge>(JsonOptions);
@@ -56,6 +68,16 @@ public sealed class GraphRenderer : NativeWebView
         };
         Source = new Uri(Path.Combine(AppContext.BaseDirectory, "Renderer", "Web", "index.html"));
     }
+
+    // Converts a browser key code ("KeyF", "Digit1", "F5") or key ("f", "1") to an Avalonia key.
+    private static Key? ToKey(string? code) => code switch
+    {
+        [var c] when char.IsLetter(c) => Enum.TryParse<Key>(char.ToUpperInvariant(c).ToString(), out var key) ? key : null,
+        [var c] when char.IsDigit(c) => Enum.TryParse<Key>("D" + c, out var key) ? key : null,
+        ['K', 'e', 'y', .. var letter] => Enum.TryParse<Key>(letter, out var key) ? key : null,
+        ['D', 'i', 'g', 'i', 't', .. var digit] => Enum.TryParse<Key>("D" + digit, out var key) ? key : null,
+        _ => Enum.TryParse<Key>(code, out var key) ? key : null
+    };
 
     public async Task LoadGraphAsync(GraphViewModel view)
     {

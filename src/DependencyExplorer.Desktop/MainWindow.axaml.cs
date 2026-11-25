@@ -62,6 +62,7 @@ public sealed partial class MainWindow : Window
         Renderer.NodeSelected += id => _ = ViewModel.SelectNodeAsync(id);
         Renderer.EdgeSelected += ViewModel.ShowEdge;
         Renderer.Failed += message => ViewModel.ViewStatus = message;
+        Renderer.KeyPressed += OnRendererKey;
         _ = Renderer.SetThemeAsync(RendererTheme);
         ActualThemeVariantChanged += (_, _) => _ = Renderer.SetThemeAsync(RendererTheme);
 
@@ -142,6 +143,24 @@ public sealed partial class MainWindow : Window
             Trace.WriteLine("Cannot save the settings: " + error.Message);
         }
     }
+
+    // The graph web view keeps the keyboard focus, so the window does not see its keys. Run the same shortcuts here.
+    private void OnRendererKey(Key key, KeyModifiers modifiers)
+    {
+        // Windows keeps the keyboard focus in the web view. Give it back to the window, so a shortcut can focus a control.
+        if (OperatingSystem.IsWindows() && TryGetPlatformHandle() is { } handle) SetFocus(handle.Handle);
+        var args = new KeyEventArgs { RoutedEvent = KeyDownEvent, Key = key, KeyModifiers = modifiers };
+        foreach (var binding in KeyBindings)
+        {
+            if (binding.Gesture?.Matches(args) != true) continue;
+            if (binding.Command?.CanExecute(binding.CommandParameter) == true) binding.Command.Execute(binding.CommandParameter);
+            return;
+        }
+        OnKeyDown(args);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr SetFocus(IntPtr window);
 
     // A size that fits small laptop screens and does not fill large ones.
     private void FitToScreen()
