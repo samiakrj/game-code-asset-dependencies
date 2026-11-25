@@ -30,7 +30,7 @@ The renderer loads its JavaScript files from the application directory.
 1. Install the Editor version required by the project.
 2. Save all scene, prefab, and asset changes.
 3. If the exporter package is absent, close Unity before analysis.
-4. Click **Open** in the toolbar, or press Ctrl+O.
+4. On the start page, click **Open project…**, or press Ctrl+O.
 5. Select the project root folder.
 6. Click **Analyze**.
 7. If the exporter package is absent, click **Install package**.
@@ -41,6 +41,8 @@ The renderer loads its JavaScript files from the application directory.
 
 The project root must contain `Assets`, `Packages`, and `ProjectSettings`.
 You can also type or paste the folder path.
+The start page lists the last 10 projects that you opened. Click a project to open it again.
+If a listed folder is no longer a Unity project root, the application removes it from the list.
 The API installs a missing exporter, as described in the [API guide](analysis-api.md#project-prerequisites).
 
 ### Exporter package consent
@@ -117,6 +119,21 @@ An analysis or a project change sets the selector to **All**.
 
 Select **View** > **Theme** > **System**, **Light**, or **Dark**.
 **System** follows the Windows setting. The graph canvas uses the same theme.
+
+## Settings
+
+The application keeps these settings between sessions:
+
+- The theme.
+- The window size, and if the window is maximized.
+- The width of each side pane, and if it is open.
+- The recent projects.
+
+The settings file is `%AppData%\Refscope\settings.json`.
+To reset all settings, close the application and delete this file.
+If the file is damaged, the application uses the default settings and keeps the damaged file as `settings.json.bak`.
+
+To see the version and the license, select **Help** > **About Refscope**.
 
 ## Side panes
 

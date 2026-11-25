@@ -24,20 +24,34 @@ public sealed partial class MainWindow : Window
     public static readonly IValueConverter SeverityConverter =
         new FuncValueConverter<NoticeSeverity, FAInfoBarSeverity>(severity => Enum.Parse<FAInfoBarSeverity>(severity.ToString()));
 
+    /// <summary>Shows the folder name of a project path.</summary>
+    public static readonly IValueConverter FolderNameConverter =
+        new FuncValueConverter<string, string>(path => Path.GetFileName(path?.TrimEnd('\\', '/')) ?? "");
+
     // A side pane narrower than this collapses to its tab.
     private const double MinPaneWidth = 200;
-    private const double ExplorerWidth = 300, InspectorWidth = 420;
+
+    private readonly WindowDialogs _dialogs;
+    private readonly SettingsStore _store;
+    private readonly AppSettings _settings;
+    // The width that each side pane opens at, by workspace column.
+    private readonly double[] _paneWidths = new double[3];
+    private string _theme = "Default";
 
     /// <summary>For the XAML previewer only.</summary>
-    public MainWindow() : this(new HttpClient()) { }
+    public MainWindow() : this(new HttpClient(), new SettingsStore(null)) { }
 
     /// <param name="http">A client for the Analysis API. The caller owns it.</param>
-    public MainWindow(HttpClient http)
+    /// <param name="store">Restores the theme, window, panes, and recent projects, and saves them on close.</param>
+    public MainWindow(HttpClient http, SettingsStore store)
     {
         InitializeComponent();
-        ViewModel = new MainViewModel(http, new WindowDialogs(this));
+        _dialogs = new WindowDialogs(this);
+        ViewModel = new MainViewModel(http, _dialogs);
         DataContext = ViewModel;
-        FitToScreen();
+        _store = store;
+        _settings = store.Load();
+        RestoreSettings();
 
         ViewModel.PropertyChanged += async (_, args) =>
         {
@@ -63,6 +77,7 @@ public sealed partial class MainWindow : Window
         };
         CommitBox.AddHandler(KeyDownEvent, OnCommitKeyDown, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, OnRightPress, RoutingStrategies.Tunnel);
+        Closing += (_, _) => SaveSettings();
         Closed += (_, _) => ViewModel.Close();
     }
 
@@ -87,6 +102,44 @@ public sealed partial class MainWindow : Window
             case Key.F: FocusSearch(); break;
             case Key.B: ToggleExplorer(); break;
             default: args.Handled = false; break;
+        }
+    }
+
+    private void RestoreSettings()
+    {
+        ApplyTheme(_settings.Theme);
+        foreach (var path in _settings.RecentProjects) ViewModel.RecentProjects.Add(path);
+        if (_settings.WindowWidth > 0 && _settings.WindowHeight > 0) (Width, Height) = (_settings.WindowWidth, _settings.WindowHeight);
+        else FitToScreen();
+        if (_settings.WindowMaximized) WindowState = WindowState.Maximized;
+        _paneWidths[0] = Math.Max(MinPaneWidth, _settings.ExplorerWidth);
+        _paneWidths[2] = Math.Max(MinPaneWidth, _settings.InspectorWidth);
+        ShowPane(0, ExplorerPane, ExplorerTab, _settings.ExplorerOpen);
+        ShowPane(2, InspectorPane, InspectorTab, _settings.InspectorOpen);
+    }
+
+    // A failed save must not stop the window from closing.
+    private void SaveSettings()
+    {
+        var normal = WindowState == WindowState.Normal;
+        try
+        {
+            _store.Save(_settings with
+            {
+                Theme = _theme,
+                RecentProjects = [.. ViewModel.RecentProjects],
+                WindowWidth = normal ? ClientSize.Width : _settings.WindowWidth,
+                WindowHeight = normal ? ClientSize.Height : _settings.WindowHeight,
+                WindowMaximized = WindowState == WindowState.Maximized,
+                ExplorerWidth = PaneWidth(0, ExplorerPane),
+                InspectorWidth = PaneWidth(2, InspectorPane),
+                ExplorerOpen = ExplorerPane.IsVisible,
+                InspectorOpen = InspectorPane.IsVisible
+            });
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Trace.WriteLine("Cannot save the settings: " + error.Message);
         }
     }
 
@@ -177,8 +230,8 @@ public sealed partial class MainWindow : Window
     private void OnFind(object? sender, RoutedEventArgs args) => FocusSearch();
     private void OnToggleExplorer(object? sender, RoutedEventArgs args) => ToggleExplorer();
     private void OnToggleInspector(object? sender, RoutedEventArgs args) => ToggleInspector();
-    private void ToggleExplorer() => ShowPane(0, ExplorerPane, ExplorerTab, !ExplorerPane.IsVisible, ExplorerWidth);
-    private void ToggleInspector() => ShowPane(2, InspectorPane, InspectorTab, !InspectorPane.IsVisible, InspectorWidth);
+    private void ToggleExplorer() => ShowPane(0, ExplorerPane, ExplorerTab, !ExplorerPane.IsVisible);
+    private void ToggleInspector() => ShowPane(2, InspectorPane, InspectorTab, !InspectorPane.IsVisible);
 
     // Collapses a pane dragged below its minimum, and opens a collapsed pane dragged wide enough.
     private void OnSplitterDragCompleted(object? sender, VectorEventArgs args)
@@ -186,22 +239,40 @@ public sealed partial class MainWindow : Window
         foreach (var (column, pane, tab) in new[] { (0, ExplorerPane, ExplorerTab), (2, InspectorPane, InspectorTab) })
         {
             var width = Workspace.ColumnDefinitions[column].ActualWidth;
-            if (pane.IsVisible == width < MinPaneWidth) ShowPane(column, pane, tab, !pane.IsVisible, width);
+            if (pane.IsVisible != width < MinPaneWidth) continue;
+            if (!pane.IsVisible) _paneWidths[column] = width;
+            ShowPane(column, pane, tab, !pane.IsVisible);
         }
     }
 
-    // An open pane gets a fixed width. A collapsed pane is as wide as its tab.
-    private void ShowPane(int column, Control pane, Control tab, bool open, double width)
+    // An open pane gets its last width. A collapsed pane is as wide as its tab.
+    private void ShowPane(int column, Control pane, Control tab, bool open)
     {
+        _paneWidths[column] = PaneWidth(column, pane);
         pane.IsVisible = open;
         tab.IsVisible = !open;
-        Workspace.ColumnDefinitions[column].Width = open ? new GridLength(width) : GridLength.Auto;
+        Workspace.ColumnDefinitions[column].Width = open ? new GridLength(_paneWidths[column]) : GridLength.Auto;
+    }
+
+    // The width of an open pane, or the width that a collapsed pane opens at.
+    private double PaneWidth(int column, Control pane)
+    {
+        var width = Workspace.ColumnDefinitions[column].ActualWidth;
+        return pane.IsVisible && width >= MinPaneWidth ? width : _paneWidths[column];
     }
     private void OnFit(object? sender, RoutedEventArgs args) => _ = Renderer.FitAsync();
     private void OnExit(object? sender, RoutedEventArgs args) => Close();
 
-    private void OnTheme(object? sender, RoutedEventArgs args) => Application.Current!.RequestedThemeVariant =
-        (sender as MenuItem)?.Tag switch { "Light" => ThemeVariant.Light, "Dark" => ThemeVariant.Dark, _ => ThemeVariant.Default };
+    private void OnTheme(object? sender, RoutedEventArgs args) => ApplyTheme((sender as MenuItem)?.Tag as string);
+
+    private void ApplyTheme(string? theme)
+    {
+        _theme = theme is "Light" or "Dark" ? theme : "Default";
+        Application.Current!.RequestedThemeVariant = _theme switch { "Light" => ThemeVariant.Light, "Dark" => ThemeVariant.Dark, _ => ThemeVariant.Default };
+        foreach (var item in ThemeMenu.Items.OfType<MenuItem>()) item.IsChecked = (string?)item.Tag == _theme;
+    }
+
+    private void OnAbout(object? sender, RoutedEventArgs args) => _ = _dialogs.ShowAboutAsync(RepositoryUrl);
 
     private void OnOpenLink(object? sender, RoutedEventArgs args) =>
         Process.Start(new ProcessStartInfo(RepositoryUrl + (sender as MenuItem)?.Tag) { UseShellExecute = true })?.Dispose();

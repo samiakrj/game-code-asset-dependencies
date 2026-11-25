@@ -61,7 +61,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle))]
-    [NotifyCanExecuteChangedFor(nameof(BrowseCommand), nameof(AnalyzeCommand), nameof(RebuildCommand), nameof(CleanUpCommand), nameof(CancelCommand))]
+    [NotifyCanExecuteChangedFor(nameof(BrowseCommand), nameof(AnalyzeCommand), nameof(RebuildCommand), nameof(CleanUpCommand), nameof(CancelCommand), nameof(OpenRecentCommand))]
     public partial bool IsBusy { get; private set; }
 
     /// <summary>True while a request runs that a path change must not interrupt.</summary>
@@ -79,6 +79,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>The node counts of the loaded graphs. Empty before a project loads.</summary>
     [ObservableProperty] public partial string GraphSummary { get; private set; } = "";
+
+    /// <summary>The projects that the user opened, most recent first. The window saves them.</summary>
+    public System.Collections.ObjectModel.ObservableCollection<string> RecentProjects { get; } = [];
 
     public bool IsIdle => !IsBusy;
     public bool HasProject => TryValidateProject(ProjectPath) is not null;
@@ -111,6 +114,20 @@ public sealed partial class MainViewModel : ObservableObject
             else ProjectPath = path;
         }
         catch (Exception error) { Report(NoticeSeverity.Error, "Cannot open the folder", error.Message); }
+    }
+
+    /// <summary>Opens a recent project. A project that is no longer valid leaves the list.</summary>
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    private async Task OpenRecentAsync(string folder)
+    {
+        if (TryValidateProject(folder) is not { } path)
+        {
+            RecentProjects.Remove(folder);
+            Report(NoticeSeverity.Warning, "Project not found", $"{folder} is not a Unity project root. It was removed from the recent projects.");
+            return;
+        }
+        if (path == ProjectPath) await LoadSavedGraphsAsync(path);
+        else ProjectPath = path;
     }
 
     [RelayCommand(CanExecute = nameof(IsIdle))]
@@ -200,6 +217,7 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task LoadSavedGraphsAsync(string path)
     {
         if (_analysis is not null) return;
+        AddRecentProject(path);
         string? status = null;
         try
         {
@@ -397,6 +415,14 @@ public sealed partial class MainViewModel : ObservableObject
 
     // Compares normalized paths, so spaces around a typed path do not make its result stale.
     private bool IsCurrentProject(string path) => TryValidateProject(ProjectPath) == path;
+
+    private void AddRecentProject(string path)
+    {
+        var existing = RecentProjects.FirstOrDefault(item => string.Equals(item, path, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null) RecentProjects.Remove(existing);
+        RecentProjects.Insert(0, path);
+        while (RecentProjects.Count > AppSettings.MaxRecentProjects) RecentProjects.RemoveAt(RecentProjects.Count - 1);
+    }
 
     private static string? TryValidateProject(string? path)
     {
