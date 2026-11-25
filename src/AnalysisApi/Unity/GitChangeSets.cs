@@ -94,9 +94,8 @@ internal static class GitChangeSets
     private static string[] GraphFolderPaths(string projectRootPath, params string[] arguments) =>
         Git(projectRootPath, [.. arguments, "--", "Assets", "Packages", "ProjectSettings"]);
 
-    // ponytail: fixed 60 s limit for one git command. Make it a setting when a repository needs more.
     private static string[] Git(string projectRootPath, params string[] arguments) =>
-        (GraphSnapshots.RunGit(projectRootPath, TimeSpan.FromSeconds(60), arguments, out var error)
+        (GraphSnapshots.RunGit(projectRootPath, GraphSnapshots.GitTimeout, arguments, out var error)
             ?? throw new InvalidOperationException($"git {arguments[0]} failed in '{projectRootPath}': {error}"))
         .Split('\0', StringSplitOptions.RemoveEmptyEntries);
 

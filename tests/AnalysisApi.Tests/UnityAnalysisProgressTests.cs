@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using AnalysisApi.Shared;
 using AnalysisApi.Tests.TestSupport;
 using AnalysisApi.Unity;
+using CodeGraphExtractor;
 
 namespace AnalysisApi.Tests;
 
@@ -25,7 +26,19 @@ public sealed class UnityAnalysisProgressTests
     }
 
     [TestMethod]
-    public async Task Progress_ReportsTheRunningStageAndUsesTheLastDurations()
+    public void WriteHistory_AveragesTheNewDurationWithTheRecordedOne()
+    {
+        using var project = new TestUnityProject();
+        Directory.CreateDirectory(UnityProjectPaths.GetDataDirectory(project.ProjectPath));
+
+        StageEstimate.WriteHistory(project.ProjectPath, StageEstimate.ReadHistory(project.ProjectPath), [new("unity", 10)]);
+        StageEstimate.WriteHistory(project.ProjectPath, StageEstimate.ReadHistory(project.ProjectPath), [new("unity", 30)]);
+
+        Assert.AreEqual(20, StageEstimate.ReadHistory(project.ProjectPath)["unity"]);
+    }
+
+    [TestMethod]
+    public async Task Progress_ReportsTheRunningStageAndUsesTheRecordedDurations()
     {
         using var project = new TestUnityProject();
         using var api = new AnalysisApiFactory(project);

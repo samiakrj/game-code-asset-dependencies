@@ -31,7 +31,6 @@ public static class StageEstimate
         return (remaining, total <= 0 ? 0 : Math.Min(0.99, elapsedSeconds / total));
     }
 
-    // ponytail: one duration per stage, from the last run that ran it. Average several runs if the estimates jump.
     private static string HistoryPath(string projectRoot) => Path.Combine(UnityProjectPaths.GetDataDirectory(projectRoot), "stage-times.json");
 
     public static Dictionary<string, double> ReadHistory(string projectRoot)
@@ -43,7 +42,9 @@ public static class StageEstimate
     /// <summary>Keeps the durations of the stages that did not run, so a C#-only analysis keeps the Unity estimate.</summary>
     public static void WriteHistory(string projectRoot, Dictionary<string, double> history, IEnumerable<StageTiming> stages)
     {
-        foreach (var stage in stages) history[stage.Stage] = stage.Seconds;
+        // An exponential average of the runs. One slow or fast run moves the estimate only half the way.
+        foreach (var stage in stages)
+            history[stage.Stage] = history.TryGetValue(stage.Stage, out var earlier) ? (earlier + stage.Seconds) / 2 : stage.Seconds;
         try { File.WriteAllText(HistoryPath(projectRoot), JsonSerializer.Serialize(history)); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { /* The estimate is optional. */ }
     }

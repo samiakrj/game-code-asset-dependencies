@@ -8,7 +8,7 @@
     <AssemblyName>Refscope</AssemblyName>
     <RootNamespace>DependencyExplorer.Desktop</RootNamespace>
     <ApplicationIcon>../../assets/refscope.ico</ApplicationIcon>
-    <!-- ponytail: the hosted AnalysisApi is built with and without the runtime identifier. Only its apphost,
+    <!-- The hosted AnalysisApi is built with and without the runtime identifier. Only its apphost,
          deps.json and runtimeconfig.json collide, and the desktop application uses none of them. -->
     <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
   </PropertyGroup>

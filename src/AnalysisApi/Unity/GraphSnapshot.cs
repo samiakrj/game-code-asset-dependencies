@@ -43,9 +43,11 @@ internal static class GraphSnapshots
     }
 
     /// <summary>Runs git in <paramref name="workingDirectory"/>. Returns null when git fails, times out, or is absent.</summary>
-    // ponytail: fixed 10 s limit. A very large repository without fsmonitor can exceed it and then gets no git label.
+    /// <summary>The time limit for one git command. The <c>Unity:GitTimeoutSeconds</c> setting sets it.</summary>
+    internal static TimeSpan GitTimeout { get; set; } = TimeSpan.FromSeconds(60);
+
     internal static string? RunGit(string workingDirectory, params string[] arguments) =>
-        RunGit(workingDirectory, TimeSpan.FromSeconds(10), arguments, out _);
+        RunGit(workingDirectory, GitTimeout, arguments, out _);
 
     /// <summary>Runs git. Returns null when git fails, times out, or is absent. <paramref name="error"/> gives the cause.</summary>
     internal static string? RunGit(string workingDirectory, TimeSpan timeout, string[] arguments, out string error)

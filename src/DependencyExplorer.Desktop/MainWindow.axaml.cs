@@ -208,7 +208,7 @@ public sealed partial class MainWindow : Window
     }
 
     // Opens the node menu on a right click in any node list. An item of the Changes list has no node, so it opens no menu.
-    // ponytail: FluentAvalonia 3.1 has no ContextMenu theme, so a ContextMenu shows empty. Its menu flyout replaces it.
+    // FluentAvalonia 3.1 has no ContextMenu theme, so a ContextMenu shows empty. Its menu flyout replaces it.
     private void OnRightPress(object? sender, PointerPressedEventArgs args)
     {
         if (!args.GetCurrentPoint(this).Properties.IsRightButtonPressed

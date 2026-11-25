@@ -9,11 +9,11 @@ namespace CodeGraphExtractor;
 /// <summary>
 /// Keeps Roslyn results for each Unity assembly in memory. A later extraction reuses the results of an assembly
 /// whose sources, settings, and references did not change. Package assemblies usually do not change between runs.
+/// The cache keeps the results of the most recently analyzed project only.
 /// </summary>
 /// <remarks>Results depend only on an assembly and the assemblies that it references, so the reuse keeps the output identical.</remarks>
 public sealed class CodeGraphCache
 {
-    // ponytail: unbounded, one entry per project assembly; add eviction if one API process serves many projects.
     private readonly ConcurrentDictionary<(string Project, string Assembly), AssemblyResults> entries = new();
 
     /// <summary>Returns the results for each compilation. Results from an earlier run are kept only when the inputs match.</summary>
@@ -24,6 +24,9 @@ public sealed class CodeGraphCache
         var results = new Dictionary<CSharpCompilation, AssemblyResults>();
         // Package paths map physical files to the paths in the results, so a different mapping invalidates every assembly.
         var packagePaths = UnityProjectPackagePaths.Describe(unityProjectRootPath);
+        // Keep the results of one project only. A switch to another project releases the memory of the previous one.
+        foreach (var other in entries.Keys)
+            if (!UnityProjectPaths.ProjectPathComparer.Equals(other.Project, unityProjectRootPath)) entries.TryRemove(other, out _);
         foreach (var compilation in compilations)
         {
             var key = packagePaths + "\n" + GetKey(compilation, keys);

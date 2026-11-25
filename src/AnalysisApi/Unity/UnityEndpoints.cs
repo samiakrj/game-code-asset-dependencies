@@ -13,6 +13,7 @@ public static class UnityEndpoints
     public static IServiceCollection AddUnityAnalysis(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<UnityAnalysisOptions>(configuration.GetSection("Unity"));
+        GraphSnapshots.GitTimeout = TimeSpan.FromSeconds(Math.Max(1, configuration.GetValue("Unity:GitTimeoutSeconds", 60)));
         services.AddSingleton<UnityEditorLocator>();
         services.AddSingleton<UnityEditorCommandClient>();
         services.AddSingleton<IUnityEditorRunner, UnityEditorRunner>();

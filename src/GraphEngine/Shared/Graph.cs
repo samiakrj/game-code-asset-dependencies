@@ -4,6 +4,7 @@ namespace GraphEngine;
 public abstract class Graph<TNode> : IGraph<TNode> where TNode : IGraphNode
 {
     private readonly Dictionary<string, TNode> _nodes = [];
+    private readonly HashSet<(string From, string To)> _edges = [];
 
     /// <summary>Adds a node. Returns false when a node with the same ID exists.</summary>
     public bool AddNode(TNode node) => _nodes.TryAdd(node.Id, node);
@@ -25,12 +26,13 @@ public abstract class Graph<TNode> : IGraph<TNode> where TNode : IGraphNode
         GraphTraversal.Traverse(id, GetDependents(id), GetDependents);
 
     /// <summary>Records that <paramref name="fromId"/> depends on <paramref name="toId"/> once. Returns false when a node is missing.</summary>
-    // ponytail: List.Contains is linear per edge. Use a HashSet per node if a node gets thousands of dependencies.
     protected bool Link(string fromId, string toId)
     {
         if (!_nodes.TryGetValue(fromId, out var from) || !_nodes.TryGetValue(toId, out var to)) return false;
-        if (!from.Dependencies.Contains(toId)) from.Dependencies.Add(toId);
-        if (!to.Dependents.Contains(fromId)) to.Dependents.Add(fromId);
+        // The set finds a duplicate edge in constant time. The lists keep the insertion order.
+        if (!_edges.Add((fromId, toId))) return true;
+        from.Dependencies.Add(toId);
+        to.Dependents.Add(fromId);
         return true;
     }
 }
