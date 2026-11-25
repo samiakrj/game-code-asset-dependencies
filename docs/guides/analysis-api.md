@@ -45,6 +45,7 @@ It uses existing embedded or declared installations.
 Unity updates package data during import.
 
 The installed package stays in the project after extraction.
+To remove it, see [Remove the exporter and saved data](#remove-the-exporter-and-saved-data).
 
 An open Editor must compile the exporter and finish importing before it can accept a request.
 The API returns 409 when an open Editor has no active connection.
@@ -92,6 +93,8 @@ Invoke-RestMethod "http://127.0.0.1:5288/api/unity/code-graph?projectPath=$([uri
 | `GET /api/unity/code-graph?projectPath=` | Download the code graph. |
 | `GET /api/unity/code-asset-edges?projectPath=` | Download code-to-asset edges and diagnostics. |
 | `GET /api/unity/diff?projectPath=&kind=` | Added and removed nodes and edges. `kind` is `AssetGraph`, `CodeGraph`, or `CodeAssetEdges`. |
+| `DELETE /api/unity/project/data?projectPath=` | Delete the saved graphs and the cached Roslyn results. Returns 204. |
+| `DELETE /api/unity/exporter?projectPath=` | Delete the exporter that the API installed. Returns 204. |
 
 All extraction routes accept the project body shown above.
 See the [extractor guide](code-extraction.md#cross-graph-json-contract) for graph formats and supported references.
@@ -131,7 +134,7 @@ A request that reuses all requested graphs does not publish a generation.
 
 Each download reads from the current generation.
 
-Graph and project-information requests return 409 during extraction.
+Graph, project-information, and cleanup requests return 409 during extraction.
 Downloads that already started can finish.
 Run only one API instance for each project.
 
@@ -146,6 +149,38 @@ Cancellation depends on Editor ownership:
 The ten-minute command deadline applies only while the command waits in the queue.
 An accepted export runs to completion.
 
+### Remove the exporter and saved data
+
+`DELETE /api/unity/project/data` deletes `Library/CodeGraphExtractor/`.
+This folder contains the graphs, the snapshots, and the Editor bridge files.
+The route also removes the Roslyn results that the API keeps in memory for the project.
+It returns 204 when the folder does not exist.
+
+`DELETE /api/unity/exporter` deletes `Packages/com.gamedev.asset-dependency-visualizer/`.
+It deletes only a folder that the API installed:
+
+| Exporter | Status | Next step |
+| --- | --- | --- |
+| Folder that the API installed | 204 | None. |
+| Package that `Packages/manifest.json` declares | 409 | Remove the package in Unity Package Manager. |
+| Symbolic link or junction | 409 | Remove the link manually. |
+| No exporter | 404 | None. |
+
+Both routes also return 409 in these conditions:
+
+- An analysis of the project is in progress.
+- The Unity Editor has the project open. Close the Editor, then send the request again.
+- Another program locks a file in the folder.
+
+After you delete the data, the next analysis runs Unity.
+The next analysis that runs Unity installs a removed exporter again.
+
+For example, run this PowerShell command:
+
+```powershell
+Invoke-RestMethod -Method Delete "http://127.0.0.1:5288/api/unity/project/data?projectPath=$([uri]::EscapeDataString($project))"
+```
+
 ## Errors
 
 Errors use problem-details JSON.
@@ -155,13 +190,14 @@ Read `title` for the error summary and `detail` for the cause.
 | --- | --- |
 | 400 | Invalid request or missing Editor. |
 | 403 | Browser-origin restriction. |
-| 404 | Missing graph or replaced generation. |
+| 404 | Missing graph, replaced generation, or exporter. |
 | 409 | Project-state conflict. |
 | 422 | Unity or extraction failed. Read `detail` and the named log file. |
 | 500 | Unexpected server error. |
 
 A 409 response identifies a busy project, unsaved changes, active Play Mode, or an Editor connection failure.
 It can also indicate a missing asset graph or an initial package installation that requires Unity to close.
+For cleanup routes, it can indicate a declared or linked exporter, an open Editor, or a locked file.
 An Editor-version mismatch returns 422.
 
 ## Configuration

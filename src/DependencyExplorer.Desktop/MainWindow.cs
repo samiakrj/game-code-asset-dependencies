@@ -162,7 +162,8 @@ public sealed class MainWindow : Window
         try
         {
             _analysis = new CancellationTokenSource();
-            SetBusy(true);
+            // Keep the path box usable, so the load does not take focus from the user. A changed path discards this result below.
+            SetBusy(true, lockPath: false);
             _status.Text = "Reading saved graphs…";
             var api = new AnalysisApiClient(_http);
             var info = await api.GetProjectInfoAsync(path, _analysis.Token);
@@ -294,7 +295,7 @@ public sealed class MainWindow : Window
 
     private static string Count<T>(IReadOnlyCollection<T> added, IReadOnlyCollection<T> removed) => $"+{added.Count:N0} / −{removed.Count:N0}";
 
-    // Groups the roslyn.* stages as Roslyn, and git and fingerprint as Checks. Shows each group that took at least 10 % of the time.
+    // Groups the roslyn.* stages as Roslyn, and git and fingerprint as Checks. Shows each group that took at least 10 % of the time and 0.1 s.
     private static string DescribeLargestStages(ExtractionResult result)
     {
         var groups = result.Stages.GroupBy(stage => stage.Stage switch
@@ -306,7 +307,7 @@ public sealed class MainWindow : Window
                 var name => name
             })
             .Select(group => (Name: group.Key, Seconds: group.Sum(stage => stage.Seconds)))
-            .Where(group => group.Seconds >= result.DurationSeconds * 0.1)
+            .Where(group => group.Seconds >= Math.Max(0.1, result.DurationSeconds * 0.1))
             .OrderByDescending(group => group.Seconds).ToArray();
         return groups.Length == 0 ? "" : $" ({string.Join(", ", groups.Select(group => $"{group.Name} {group.Seconds:N1} s"))})";
     }
@@ -353,9 +354,10 @@ public sealed class MainWindow : Window
         _status.Text = ((removed.Count > 0 ? $"Removed {string.Join(" and ", removed)}." : "") + notes).Trim();
     }
 
-    private void SetBusy(bool busy)
+    private void SetBusy(bool busy, bool lockPath = true)
     {
-        _analyze.IsEnabled = _rebuild.IsEnabled = _browse.IsEnabled = _cleanup.IsEnabled = _path.IsEnabled = _mode.IsEnabled = !busy;
+        _analyze.IsEnabled = _rebuild.IsEnabled = _browse.IsEnabled = _cleanup.IsEnabled = _mode.IsEnabled = !busy;
+        _path.IsEnabled = !busy || !lockPath;
         _cancel.IsEnabled = busy;
         // A started request replaces a pending saved-graph load.
         if (busy) _pathDebounce.Stop();
