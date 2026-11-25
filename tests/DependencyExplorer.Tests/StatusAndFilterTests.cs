@@ -76,6 +76,15 @@ public sealed class StatusAndFilterTests
     }
 
     [TestMethod]
+    public void AnalysisSummary_DescribesTheStageAndTheTimeLeft()
+    {
+        Assert.AreEqual("Running Unity · 1:02 · about 2 min left", AnalysisSummary.DescribeProgress(new("unity", 62, 61, 0.5)));
+        Assert.AreEqual("Reading C# code · 0:09 · about 15 s left", AnalysisSummary.DescribeProgress(new("roslyn.load", 9, 11, 0.4)));
+        Assert.AreEqual("Writing graphs · 0:30 · almost done", AnalysisSummary.DescribeProgress(new("write", 30, 0, 0.99)));
+        Assert.AreEqual("Analyzing · 0:03", AnalysisSummary.DescribeProgress(new(null, 3, null, null)), "No estimate, no time left.");
+    }
+
+    [TestMethod]
     public void AnalysisSummary_GroupsLargeStagesAndListsAllStageTimes()
     {
         var result = Result(10, [], ("unity", 6), ("roslyn.load", 1.5), ("roslyn.codeGraph", 1.5), ("git", 0.05), ("write", 0.5));

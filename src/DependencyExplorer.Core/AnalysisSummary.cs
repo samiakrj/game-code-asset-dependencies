@@ -51,6 +51,30 @@ public static class AnalysisSummary
         Environment.NewLine, result.Stages.Select(stage => $"{stage.Stage}: {stage.Seconds:N2} s")
             .Append($"Total: {result.DurationSeconds:N2} s (stages {result.Stages.Sum(stage => stage.Seconds):N2} s)"));
 
+    /// <summary>
+    /// Describes a running analysis, for example <c>Running Unity · 0:42 · about 2 min left</c>.
+    /// Leaves out the time left when the API has no estimate.
+    /// </summary>
+    public static string DescribeProgress(AnalysisProgress progress)
+    {
+        var stage = progress.Stage switch
+        {
+            "unity" => "Running Unity",
+            "write" => "Writing graphs",
+            { } name when name.StartsWith("roslyn.", StringComparison.Ordinal) => "Reading C# code",
+            _ => "Analyzing"
+        };
+        var elapsed = TimeSpan.FromSeconds(progress.ElapsedSeconds);
+        var left = progress.RemainingSeconds switch
+        {
+            null => "",
+            < 5 => " · almost done",
+            < 60 and var seconds => $" · about {Math.Ceiling(seconds / 5) * 5:N0} s left",
+            var seconds => $" · about {Math.Ceiling(seconds.Value / 60):N0} min left"
+        };
+        return $"{stage} · {(int)elapsed.TotalMinutes}:{elapsed.Seconds:00}{left}";
+    }
+
     /// <summary>False when the API reused every graph. Its comparison then describes an earlier analysis.</summary>
     public static bool PublishedNewGraphSet(ExtractionResult result) =>
         !Enum.GetValues<GraphFileKind>().All(result.ReusedGraphs.Contains);
