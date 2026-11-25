@@ -55,8 +55,8 @@ public sealed partial class MainWindow : Window
 
         ViewModel.PropertyChanged += async (_, args) =>
         {
-            // A closed bar keeps its margin, so hide it too.
-            if (args.PropertyName == nameof(MainViewModel.Notice)) NoticeBar.IsVisible = NoticeBar.IsOpen = ViewModel.Notice is not null;
+            // A closed bar keeps its border and shadow, so close the popup too.
+            if (args.PropertyName == nameof(MainViewModel.Notice)) NoticePopup.IsOpen = NoticeBar.IsOpen = ViewModel.Notice is not null;
             else if (args.PropertyName == nameof(MainViewModel.GraphView)) await Renderer.LoadGraphAsync(ViewModel.GraphView);
         };
         Renderer.NodeSelected += id => _ = ViewModel.SelectNodeAsync(id);
