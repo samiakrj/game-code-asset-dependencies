@@ -16,6 +16,10 @@ public sealed class UnityProjectAnalyzer(
 {
     public const string ExporterPackageName = "com.gamedev.asset-dependency-visualizer";
 
+    /// <summary>The 409 detail when the exporter must be installed and the project's Editor is open. The desktop application matches it.</summary>
+    public const string CloseEditorForSetupDetail =
+        "Close this project's Editor and retry. The API will install its exporter automatically before launching Unity.";
+
     public UnityProjectInfo GetProjectInfo(string projectPath)
     {
         var project = OpenProject(projectPath);
@@ -308,8 +312,7 @@ public sealed class UnityProjectAnalyzer(
         try { UnityEditorCommandClient.ThrowIfProjectIsOpen(projectPath); }
         catch (ApiProblemException exception) when (exception.StatusCode == StatusCodes.Status409Conflict)
         {
-            throw new ApiProblemException(409, "Close Unity for initial exporter setup.",
-                "Close this project's Editor and retry. The API will install its exporter automatically before launching Unity.");
+            throw new ApiProblemException(409, "Close Unity for initial exporter setup.", CloseEditorForSetupDetail);
         }
         var sourcePath = Path.Combine(AppContext.BaseDirectory, "UnityExporter");
         if (!File.Exists(Path.Combine(sourcePath, "package.json")))
