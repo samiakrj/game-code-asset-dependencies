@@ -13,6 +13,10 @@ The project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A root `Directory.Build.props` with version 0.1.0 and the Refscope product metadata.
 - The Refscope logo in `assets/logo.svg`, a monochrome variant in `assets/logo-mono.svg`, and `assets/refscope.ico`. Run `dotnet run tools/make-icon.cs` to create the icon again.
 - A `LICENSE.md` file in the Unity exporter package.
+- A start page with the recent projects. It shows while no project is open.
+- The application saves the theme, the window size, the side panes, and the recent projects in `%AppData%\Refscope\settings.json`.
+- **Help** > **About Refscope** shows the version, the license, and links to the repository.
+- The window uses the Refscope icon.
 
 ### Changed
 

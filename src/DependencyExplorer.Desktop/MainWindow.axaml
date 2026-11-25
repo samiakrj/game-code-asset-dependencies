@@ -5,7 +5,7 @@
         xmlns:local="using:DependencyExplorer.Desktop"
         xmlns:renderer="using:DependencyExplorer.Desktop.Renderer"
         x:Class="DependencyExplorer.Desktop.MainWindow" x:DataType="vm:MainViewModel"
-        Title="{Binding Title}"
+        Title="{Binding Title}" Icon="avares://Refscope/Assets/refscope.ico"
         MinWidth="960" MinHeight="600" WindowStartupLocation="CenterScreen">
   <Window.KeyBindings>
     <KeyBinding Gesture="Ctrl+O" Command="{Binding BrowseCommand}" />
@@ -43,8 +43,8 @@
         <MenuItem Header="_Find node" InputGesture="Ctrl+F" Click="OnFind" />
         <MenuItem Header="_Fit graph" InputGesture="Ctrl+0" Click="OnFit" />
         <Separator />
-        <MenuItem Header="_Theme">
-          <MenuItem Header="_System" Tag="Default" ToggleType="Radio" GroupName="Theme" IsChecked="True" Click="OnTheme" />
+        <MenuItem x:Name="ThemeMenu" Header="_Theme">
+          <MenuItem Header="_System" Tag="Default" ToggleType="Radio" GroupName="Theme" Click="OnTheme" />
           <MenuItem Header="_Light" Tag="Light" ToggleType="Radio" GroupName="Theme" Click="OnTheme" />
           <MenuItem Header="_Dark" Tag="Dark" ToggleType="Radio" GroupName="Theme" Click="OnTheme" />
         </MenuItem>
@@ -57,6 +57,8 @@
       <MenuItem Header="_Help">
         <MenuItem Header="_Documentation" Tag="blob/main/docs/guides/dependency-explorer.md" Click="OnOpenLink" />
         <MenuItem Header="_Report an issue" Tag="issues" Click="OnOpenLink" />
+        <Separator />
+        <MenuItem Header="_About Refscope" Click="OnAbout" />
       </MenuItem>
     </Menu>
 
@@ -187,7 +189,7 @@
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
-            <TextBlock Classes="empty-state" Text="Open a Unity project. Its saved graphs load at once. Click Analyze to create or update them."
+            <TextBlock Classes="empty-state" Text="No graphs loaded."
                        IsVisible="{Binding GraphSummary, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
           </Panel>
         </DockPanel>
@@ -204,7 +206,7 @@
 
 
       <!-- Graph: the focused graph of the selected node. Avalonia controls cannot overlay the web view, so its controls sit above it. -->
-      <DockPanel Grid.Column="1">
+      <DockPanel x:Name="GraphArea" Grid.Column="1" IsVisible="{Binding HasProject}">
         <Border Classes="toolbar" DockPanel.Dock="Top" Padding="8,4">
           <DockPanel>
             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="6">
@@ -222,6 +224,39 @@
         </Border>
         <renderer:GraphRenderer x:Name="Renderer" />
       </DockPanel>
+
+      <!-- Start page: shown in place of the graph while no project is open. -->
+      <ScrollViewer x:Name="StartPage" Grid.Column="1" IsVisible="{Binding !HasProject}">
+        <StackPanel Width="480" Margin="0,64" Spacing="12" HorizontalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="14">
+            <Image Source="avares://Refscope/Assets/refscope.ico" Width="48" Height="48" />
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Classes="title" FontSize="24" Text="Refscope" />
+              <TextBlock Classes="muted" Text="Dependency explorer for game projects" />
+            </StackPanel>
+          </StackPanel>
+          <Button Classes="accent" Margin="0,12,0,8" Command="{Binding BrowseCommand}" ToolTip.Tip="Open a Unity project folder (Ctrl+O)">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <ui:FASymbolIcon Symbol="OpenFolder" />
+              <TextBlock Text="Open project…" />
+            </StackPanel>
+          </Button>
+          <TextBlock Classes="panel-header" Text="RECENT" IsVisible="{Binding RecentProjects.Count}" />
+          <ItemsControl ItemsSource="{Binding RecentProjects}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <Button Classes="recent" CommandParameter="{Binding}" ToolTip.Tip="{Binding}"
+                        Command="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).OpenRecentCommand}">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Converter={x:Static local:MainWindow.FolderNameConverter}}" />
+                    <TextBlock Classes="muted caption" Text="{Binding}" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </ScrollViewer>
 
 
       <!-- Inspector: the selected node or edge, its relations, and the diagnostics. -->
