@@ -355,6 +355,12 @@ internal static class Smoke
             list.SelectedItem = list.Items.Cast<NodeInfo>().Single(n => n.Id == "root");
             await UntilAsync(async () => await renderer.InvokeScript("cy.nodes('[category=\"selected\"]').id()") == "\"root\"", 15);
         }
+        // Alt+Left and the mouse forward button in the graph step through the history: root, dep, root.
+        await renderer.InvokeScript("document.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowLeft', altKey: true, cancelable: true }))");
+        await UntilAsync(async () => await renderer.InvokeScript("cy.nodes('[category=\"selected\"]').id()") == "\"dep\"", 15);
+        await renderer.InvokeScript("document.dispatchEvent(new MouseEvent('mouseup', { button: 4, cancelable: true }))");
+        await UntilAsync(async () => await renderer.InvokeScript("cy.nodes('[category=\"selected\"]').id()") == "\"root\"", 15);
+        Console.WriteLine("PASS: Alt+Left and the mouse forward button in the graph go back and forward");
         // A path change clears the graphs and the canvas. The empty start path is not a change, so use another one.
         vm.ProjectPath = "not a project";
         await UntilAsync(async () => await renderer.InvokeScript("cy.nodes().length") == "0", 10);
