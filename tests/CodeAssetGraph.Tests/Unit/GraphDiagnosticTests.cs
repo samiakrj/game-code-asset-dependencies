@@ -32,7 +32,7 @@ public class GraphDiagnosticTests
         }
         """;
 
-        Assert.IsTrue(engine.Build(json));
+        engine.Build(json);
 
         var diagnostics = engine.GetGraph().GetDiagnostics().ToList();
 
@@ -64,29 +64,10 @@ public class GraphDiagnosticTests
         }
         """;
 
-        Assert.IsTrue(engine.Build(json));
+        engine.Build(json);
         Assert.IsEmpty(engine.GetGraph().GetDiagnostics());
     }
 
-    [TestMethod]
-    public void AddDiagnostic_StoresMultipleDiagnostics()
-    {
-        var graph = new CodeAssetGraph();
-
-        graph.AddDiagnostic(new CodeAssetDiagnostic
-        {
-            Code = "PotentialAssetLoad",
-            Message = "Possible dependency"
-        });
-
-        graph.AddDiagnostic(new CodeAssetDiagnostic
-        {
-            Code = "UnresolvedAsset",
-            Message = "Could not resolve asset"
-        });
-
-        Assert.HasCount(2, graph.GetDiagnostics());
-    }
 
     [TestMethod]
     public void Build_WithPotentialSite_PreservesUncertainty()
@@ -118,7 +99,7 @@ public class GraphDiagnosticTests
         }
         """;
 
-        Assert.IsTrue(engine.Build(json));
+        engine.Build(json);
 
         var edge = engine.GetGraph().GetEdges().Single();
 

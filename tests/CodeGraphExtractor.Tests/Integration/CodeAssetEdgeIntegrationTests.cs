@@ -24,8 +24,8 @@ public sealed class CodeAssetEdgeIntegrationTests
         var codeGraphJson = CodeGraphJsonSerializer.SerializeCodeGraph(codeGraph);
         Assert.AreEqual(CodeGraphJsonSerializer.SerializeCodeGraph(extractor.ExtractCodeGraph(projectPath)), codeGraphJson,
             "Edge export must not change the code graph.");
-        Assert.IsTrue(new CodeGraphBuilder().Build(codeGraphJson), "CodeGraphEngine rejected the code graph.");
-        Assert.IsTrue(new AssetGraphBuilder().Build(File.ReadAllText(assetGraphPath)), "AssetGraphEngine rejected the asset graph.");
+        new CodeGraphBuilder().Build(codeGraphJson);
+        new AssetGraphBuilder().Build(File.ReadAllText(assetGraphPath));
 
         var assetPathsByGuid = CodeAssetEdgeExtractor.ReadAssetIdentities(File.ReadAllBytes(assetGraphPath))
             .ToDictionary(asset => asset.Guid, asset => asset.Path, StringComparer.OrdinalIgnoreCase);

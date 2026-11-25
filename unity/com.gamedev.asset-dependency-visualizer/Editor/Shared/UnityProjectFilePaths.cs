@@ -23,14 +23,6 @@ namespace GameCodeAssetDependencies.Editor
             return relative;
         }
 
-        internal static string GetPhysicalPath(string assetPath)
-        {
-            if (!assetPath.StartsWith("Packages/", StringComparison.Ordinal)) return Path.GetFullPath(assetPath, ProjectRoot);
-            var package = PackageInfo.FindForAssetPath(assetPath);
-            return package == null ? Path.GetFullPath(assetPath, ProjectRoot)
-                : Path.GetFullPath(assetPath[(package.assetPath.Length + 1)..], package.resolvedPath);
-        }
-
         private static bool IsContainedPath(string path) => !Path.IsPathRooted(path) && path != ".."
             && !path.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
             && !path.StartsWith(".." + Path.AltDirectorySeparatorChar, StringComparison.Ordinal);

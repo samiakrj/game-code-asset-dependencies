@@ -18,14 +18,10 @@ public static class GraphQueryService
         var assets = LoadAssets(assetJson);
         var code = LoadCode(codeJson);
         var engine = new CodeAssetGraphEngine(assets, code);
-        try
+        try { engine.Build(codeAssetJson); }
+        catch (Exception error) when (error is JsonException or ArgumentException or InvalidDataException)
         {
-            if (!engine.Build(codeAssetJson))
-                throw new InvalidDataException("Code-Asset graph validation failed. Check the schema version, relationships and endpoints in code-asset-edges.json.");
-        }
-        catch (Exception error) when (error is JsonException or ArgumentException)
-        {
-            throw new InvalidDataException("Could not read code-asset-edges.json as a valid Code-Asset graph.", error);
+            throw new InvalidDataException($"code-asset-edges.json is not a valid Code-Asset graph. {error.Message}", error);
         }
         return (AdaptAssets(assets), AdaptCode(code), new CodeAssetGraphAdapter(assets, code, engine.GetGraph()));
     }
@@ -33,14 +29,14 @@ public static class GraphQueryService
     private static AssetGraph LoadAssets(string json)
     {
         var engine = new AssetGraphEngine();
-        if (!engine.Build(json)) throw new InvalidDataException("AssetGraphEngine rejected the asset graph.");
+        engine.Build(json);
         return engine.GetGraph();
     }
 
     private static CodeGraph LoadCode(string json)
     {
         var engine = new CodeGraphEngine();
-        if (!engine.Build(json)) throw new InvalidDataException("CodeGraphEngine rejected the code graph.");
+        engine.Build(json);
         return engine.GetGraph();
     }
 

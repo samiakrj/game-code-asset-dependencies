@@ -25,7 +25,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
 var guiCorsPolicy = new CorsPolicyBuilder()
     .WithOrigins(builder.Configuration.GetSection("Gui:AllowedOrigins").Get<string[]>() ?? [])
-    .WithMethods("GET", "POST").WithHeaders("Content-Type").Build();
+    .WithMethods("GET", "POST", "DELETE").WithHeaders("Content-Type").Build();
 builder.Services.AddCors(options => options.AddDefaultPolicy(guiCorsPolicy));
 builder.Services.AddSingleton<ProjectAnalysisLocks>();
 builder.Services.AddUnityAnalysis(builder.Configuration);

@@ -2,17 +2,20 @@ using System.Diagnostics;
 
 namespace DependencyExplorer.Desktop.Services;
 
-public sealed class FileService
+/// <summary>Opens project files and their folders with the operating system.</summary>
+public static class FileService
 {
-    public void Open(string projectPath, string filePath)
+    public static void Open(string projectPath, string filePath)
     {
         Launch(ResolvePath(projectPath, filePath));
     }
 
-    public void ShowInFolder(string projectPath, string filePath)
+    /// <summary>Opens the folder of the file. On Windows, Explorer also selects the file.</summary>
+    public static void ShowInFolder(string projectPath, string filePath)
     {
         var fullPath = ResolvePath(projectPath, filePath);
-        Launch(Path.GetDirectoryName(fullPath)!);
+        if (OperatingSystem.IsWindows()) Process.Start("explorer.exe", $"/select,\"{fullPath}\"")?.Dispose();
+        else Launch(Path.GetDirectoryName(fullPath)!);
     }
 
     private static void Launch(string path)
@@ -21,7 +24,7 @@ public sealed class FileService
         {
             FileName = path,
             UseShellExecute = true
-        });
+        })?.Dispose();
     }
 
     public static string GetFilePath(string path)
@@ -37,7 +40,7 @@ public sealed class FileService
         return path;
     }
 
-    public string ResolvePath(string projectPath, string filePath)
+    public static string ResolvePath(string projectPath, string filePath)
     {
         filePath = GetFilePath(filePath);
 

@@ -167,7 +167,7 @@ For each tested Editor and Addressables combination, record:
 | Record | Required information |
 | --- | --- |
 | Environment | Git commit, Windows version, .NET SDK, exact Editor version, and resolved Addressables version. |
-| Normal checks | Restore, build, .NET tests, Python tests, and DocFX with warnings treated as errors. |
+| Normal checks | Restore, build, .NET tests, and DocFX with warnings treated as errors. |
 | Unity checks | All three fixture markers and non-skipped extractor and API test results. |
 | Saved files | Hash comparisons for `Assets/`, `Packages/`, and `ProjectSettings/` after fixture setup. |
 | Failure paths | Saved-file and dirty-state checks after rejected, canceled, and failed exports. |

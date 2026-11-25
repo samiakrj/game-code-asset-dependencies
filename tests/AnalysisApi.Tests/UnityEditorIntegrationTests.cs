@@ -99,7 +99,8 @@ public sealed class UnityEditorIntegrationTests
             await WaitForEditorAsync(projectPath, editor);
             var scenePath = Path.Combine(projectPath, "Assets/ExtendedCodeAssetLinks/Data/ApiOriginal.unity");
             var savedScene = await File.ReadAllBytesAsync(scenePath);
-            var response = await client.PostAsJsonAsync("/api/unity/analysis", new UnityProjectRequest(projectPath, editorPath));
+            // Reused graphs need no export, so only a rebuild reaches the Editor's unsaved-change check.
+            var response = await client.PostAsJsonAsync("/api/unity/analysis", new UnityProjectRequest(projectPath, editorPath, Rebuild: true));
             Assert.AreEqual(HttpStatusCode.Conflict, response.StatusCode, await response.Content.ReadAsStringAsync());
             StringAssert.Contains(await response.Content.ReadAsStringAsync(), "unsaved");
             using var scene = ReadSceneState(projectPath);

@@ -7,7 +7,7 @@ using GraphEngine.Tests.TestSupport;
 public class GraphBuildTests
 {
     [TestMethod]
-    public void Build_ValidRelationship_ReturnsTrue()
+    public void Build_ValidRelationship_Succeeds()
     {
         var assetGraph = TestGraphs.BuildAssetGraph();
         var codeGraph = TestGraphs.BuildCodeGraph();
@@ -30,14 +30,12 @@ public class GraphBuildTests
         }
         """;
 
-        bool result = engine.Build(json);
-
-        Assert.IsTrue(result);
+        engine.Build(json);
         Assert.AreEqual(1, engine.GetGraph().GetEdges().Count());
     }
 
     [TestMethod]
-    public void Build_ValidReferencesAsset_ReturnsTrue()
+    public void Build_ValidReferencesAsset_Succeeds()
     {
         var assetGraph = TestGraphs.BuildAssetGraph();
         var codeGraph = TestGraphs.BuildCodeGraph();
@@ -60,14 +58,12 @@ public class GraphBuildTests
         }
         """;
 
-        bool result = engine.Build(json);
-
-        Assert.IsTrue(result);
+        engine.Build(json);
         Assert.HasCount(1, engine.GetGraph().GetEdges());
     }
 
     [TestMethod]
-    public void Build_InvalidRelationship_ReturnsFalse()
+    public void Build_InvalidRelationship_Throws()
     {
         var assetGraph = TestGraphs.BuildAssetGraph();
         var codeGraph = TestGraphs.BuildCodeGraph();
@@ -89,14 +85,12 @@ public class GraphBuildTests
         }
         """;
 
-        bool result = engine.Build(json);
-
-        Assert.IsFalse(result);
+        Assert.ThrowsExactly<InvalidDataException>(() => engine.Build(json));
         Assert.HasCount(0, engine.GetGraph().GetEdges());
     }
 
     [TestMethod]
-    public void Build_MissingNode_ReturnsFalse()
+    public void Build_MissingNode_Throws()
     {
         var assetGraph = TestGraphs.BuildAssetGraph();
         var codeGraph = TestGraphs.BuildCodeGraph();
@@ -118,14 +112,12 @@ public class GraphBuildTests
         }
         """;
 
-        bool result = engine.Build(json);
-
-        Assert.IsFalse(result);
+        Assert.ThrowsExactly<InvalidDataException>(() => engine.Build(json));
         Assert.HasCount(0, engine.GetGraph().GetEdges());
     }
 
     [TestMethod]
-    public void Build_ValidLoadsAsset_ReturnsTrue()
+    public void Build_ValidLoadsAsset_Succeeds()
     {
         var assetGraph = TestGraphs.BuildAssetGraph();
         var codeGraph = TestGraphs.BuildCodeGraph();
@@ -156,9 +148,7 @@ public class GraphBuildTests
         }
         """;
 
-        bool result = engine.Build(json);
-
-        Assert.IsTrue(result);
+        engine.Build(json);
         Assert.HasCount(1, engine.GetGraph().GetEdges());
 
         var edge = engine.GetGraph().GetEdges().Single();

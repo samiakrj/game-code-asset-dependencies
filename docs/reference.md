@@ -12,5 +12,5 @@ The navigation lists public types and methods for extraction, graph queries, and
 
 The running API also provides request forms at `/swagger`.
 
-The Unity Editor package and the Python toolkit have their own guides.
+The Unity Editor package has its own guides.
 The architecture and linking guides explain internal behavior.

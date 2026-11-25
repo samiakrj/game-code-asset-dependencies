@@ -2,7 +2,6 @@
 
 Use the API and desktop application to analyze a Unity project.
 Use the CLI to create graph files from a terminal.
-The separate Python toolkit creates project reports.
 
 ## Prerequisites
 
@@ -10,9 +9,8 @@ The separate Python toolkit creates project reports.
 | --- | --- |
 | .NET | .NET 10 SDK. |
 | Unity | Unity 2022.3 or later. Use the exact Editor version in `ProjectSettings/ProjectVersion.txt`. |
-| Windows | Required for the full solution build and the WinForms graph viewer. |
+| Windows | Required for the desktop application. |
 | WebView2 | Required for the desktop application on Windows. |
-| Python | Python 3.10 or later for the optional report toolkit. It uses the Python standard library. |
 
 Unity imports and Editor initialization run project code.
 Source generators run inside the extractor process.
@@ -25,10 +23,8 @@ Run these commands from the repository root:
 dotnet restore GraphEngine.slnx
 dotnet build GraphEngine.slnx --no-restore
 dotnet test --solution GraphEngine.slnx --no-build
-python -m unittest discover -s tools/unity-analysis-toolkit/tests
 ```
 
-On Windows, use `py -3` if the `python` command is unavailable.
 The normal .NET tests include a controlled fixture with a portable compilation manifest.
 See [Testing](guides/testing.md) for the additional Unity checks.
 
@@ -85,14 +81,6 @@ dotnet run --project src/DependencyExplorer.Desktop
 
 See the [Dependency Explorer guide](guides/dependency-explorer.md) for controls and screenshots.
 
-The Windows graph viewer also supports code-to-asset edges:
-
-```sh
-dotnet run --project src/GraphViewer
-```
-
-See the [viewer guide](guides/viewer.md) for the order in which to load its three graph files.
-
 ## Scan a Unity project
 
 Use the Unity scan window when you need only an asset graph.
@@ -120,8 +108,7 @@ The [contribution guide](../CONTRIBUTING.md) explains branch, test, and PR requi
 | `src/GraphExtraction/` | Code graph extraction, code-to-asset edges, and shared extraction code. |
 | `src/GraphEngine/` | Graph loaders and dependency queries. |
 | `src/AnalysisApi/`, `src/CodeGraph.Cli/` | HTTP and command-line entry points. |
-| `src/DependencyExplorer.*`, `src/GraphViewer/` | Desktop applications. |
+| `src/DependencyExplorer.*` | The desktop application. |
 | `unity/` | Unity Editor scanners and exporters. |
 | `docs/` | Guides and documentation site configuration. |
 | `tests/` | Unit tests, integration tests, expected results, and Unity fixtures. |
-| `tools/` | The independent Python report toolkit. |

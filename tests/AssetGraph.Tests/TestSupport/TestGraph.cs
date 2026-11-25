@@ -40,17 +40,5 @@ internal static class TestGraphs
         return graph;
     }
 
-    /// <summary>
-    /// A two-node cycle: <c>a &lt;-&gt; b</c>.
-    /// </summary>
-    internal static AssetGraph BuildTwoNodeCycleGraph()
-    {
-        var graph = new AssetGraph();
-        graph.AddNode(new AssetNode { Id = "a" });
-        graph.AddNode(new AssetNode { Id = "b" });
-        graph.AddEdge("a", "b");
-        graph.AddEdge("b", "a");
-        return graph;
-    }
 
 }

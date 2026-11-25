@@ -68,10 +68,7 @@ public sealed class UnityRequestValidationTests
     }
 
     [TestMethod]
-    [DataRow("asset-graph")]
-    [DataRow("code-graph")]
-    [DataRow("analysis")]
-    public async Task InstallsTheMissingExporterOnceWithoutChangingTheManifest(string route)
+    public async Task InstallsTheMissingExporterOnceWithoutChangingTheManifest()
     {
         using var project = new TestUnityProject(installExporterPackage: false);
         using var api = new AnalysisApiFactory(project);
@@ -84,7 +81,7 @@ public sealed class UnityRequestValidationTests
         var packagePath = Path.Combine(project.ProjectPath, "Packages", UnityProjectAnalyzer.ExporterPackageName);
         Assert.IsFalse(Directory.Exists(packagePath), "Reading project info must not install packages.");
         var request = new UnityProjectRequest(project.ProjectPath);
-        using var response = await client.PostAsJsonAsync("/api/unity/" + route, request);
+        using var response = await client.PostAsJsonAsync("/api/unity/analysis", request);
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
         var sourcePath = Path.Combine(AppContext.BaseDirectory, "UnityExporter");
         foreach (var source in Directory.EnumerateFiles(sourcePath, "*", SearchOption.AllDirectories))
@@ -95,7 +92,7 @@ public sealed class UnityRequestValidationTests
         var packageJson = Path.Combine(packagePath, "package.json");
         var customizedPackage = await File.ReadAllTextAsync(packageJson) + "\n";
         await File.WriteAllTextAsync(packageJson, customizedPackage);
-        using var repeated = await client.PostAsJsonAsync("/api/unity/" + route, request);
+        using var repeated = await client.PostAsJsonAsync("/api/unity/analysis", request);
         Assert.AreEqual(HttpStatusCode.OK, repeated.StatusCode);
         Assert.AreEqual(customizedPackage, await File.ReadAllTextAsync(packageJson), "Existing packages must not be overwritten.");
     }
@@ -138,7 +135,7 @@ public sealed class UnityRequestValidationTests
         using var api = new AnalysisApiFactory(project);
         using var client = api.CreateClient();
 
-        var problem = await PostExpectingProblemAsync(client, "/api/unity/code-graph",
+        var problem = await PostExpectingProblemAsync(client, "/api/unity/analysis",
             new UnityProjectRequest(project.ProjectPath), HttpStatusCode.BadRequest);
 
         StringAssert.Contains(problem.Detail, TestUnityProject.UnityVersion);
@@ -186,7 +183,7 @@ public sealed class UnityRequestValidationTests
         while (api.UnityRunner.Calls.Count == 0) await Task.Delay(10);
         try
         {
-            using var secondExtraction = await client.PostAsJsonAsync("/api/unity/asset-graph", request);
+            using var secondExtraction = await client.PostAsJsonAsync("/api/unity/analysis", request);
             Assert.AreEqual(HttpStatusCode.Conflict, secondExtraction.StatusCode);
             foreach (var route in new[] { "project", "asset-graph", "code-graph", "code-asset-edges" })
             {

@@ -32,7 +32,8 @@ public static class UnityProjectPaths
         return projectVersion;
     }
 
-    internal static StringComparer ProjectPathComparer => OperatingSystem.IsWindows()
+    /// <summary>Compares file paths without case on Windows and with case elsewhere.</summary>
+    public static StringComparer ProjectPathComparer => OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     internal static bool IsProjectSourceFile(string sourceFilePath, string unityProjectRootPath)

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using CodeGraphExtractor;
 using Microsoft.Extensions.Options;
 
 namespace AnalysisApi.Unity;
@@ -21,7 +22,7 @@ public sealed class UnityEditorLocator(IOptions<UnityAnalysisOptions> options)
         .Select(versionDirectory => (Version: Path.GetFileName(versionDirectory), ExecutablePath: FindEditorExecutable(versionDirectory)))
         .Where(editor => editor.ExecutablePath is not null)
         .Select(editor => new UnityEditorInstallation(editor.Version, editor.ExecutablePath!))
-        .DistinctBy(editor => editor.ExecutablePath, OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+        .DistinctBy(editor => editor.ExecutablePath, UnityProjectPaths.ProjectPathComparer)
         .OrderBy(editor => editor.Version, StringComparer.Ordinal)
         .ToArray();
 

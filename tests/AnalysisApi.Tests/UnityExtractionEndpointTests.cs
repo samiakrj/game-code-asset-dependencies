@@ -61,66 +61,6 @@ public sealed class UnityExtractionEndpointTests
     }
 
     [TestMethod]
-    public async Task ExtractUnityAssetGraph_RunsOnlyTheAssetScan()
-    {
-        using var project = new TestUnityProject();
-        using var api = new AnalysisApiFactory(project);
-        using var client = api.CreateClient();
-
-        var response = await client.PostAsJsonAsync("/api/unity/asset-graph", new UnityProjectRequest(project.ProjectPath));
-        var result = (await response.Content.ReadFromJsonAsync<ExtractionResult>())!;
-
-        Assert.AreEqual(UnityBatchExports.AssetGraph, api.UnityRunner.Calls.Single().Exports);
-        // Graphs a call did not generate are explicit nulls, as the OpenAPI schema requires.
-        StringAssert.Contains(await response.Content.ReadAsStringAsync(), "\"codeGraph\":null");
-        Assert.AreEqual(1, result.AssetGraph!.AssetCount);
-        Assert.IsNull(result.CodeGraph);
-        Assert.IsNull(result.CodeAssetEdges);
-        var codeGraphResponse = await client.GetAsync($"/api/unity/code-graph?projectPath={Uri.EscapeDataString(project.ProjectPath)}");
-        Assert.AreEqual(HttpStatusCode.NotFound, codeGraphResponse.StatusCode);
-    }
-
-    [TestMethod]
-    public async Task ExtractUnityCodeGraph_RefreshesOnlyTheCompilationManifest()
-    {
-        using var project = new TestUnityProject();
-        using var api = new AnalysisApiFactory(project);
-        using var client = api.CreateClient();
-
-        var result = (await (await client.PostAsJsonAsync("/api/unity/code-graph", new UnityProjectRequest(project.ProjectPath)))
-            .Content.ReadFromJsonAsync<ExtractionResult>())!;
-
-        Assert.AreEqual(UnityBatchExports.CompilationManifest, api.UnityRunner.Calls.Single().Exports);
-        Assert.AreEqual(2, result.CodeGraph!.NodeCount);
-        Assert.AreEqual(1, result.CodeGraph.EdgeCount);
-        Assert.IsNull(result.AssetGraph);
-    }
-
-    [TestMethod]
-    public async Task ExtractUnityCodeAssetEdges_LinksTheStoredAssetGraphAndRewritesTheCodeGraph()
-    {
-        using var project = new TestUnityProject();
-        using var api = new AnalysisApiFactory(project);
-        using var client = api.CreateClient();
-        var request = new UnityProjectRequest(project.ProjectPath);
-
-        var missingAssetGraph = await client.PostAsJsonAsync("/api/unity/code-asset-edges", request);
-        Assert.AreEqual(HttpStatusCode.Conflict, missingAssetGraph.StatusCode);
-        Assert.IsEmpty(api.UnityRunner.Calls);
-
-        var assetGraph = (await (await client.PostAsJsonAsync("/api/unity/asset-graph", request)).Content.ReadFromJsonAsync<ExtractionResult>())!;
-        var result = (await (await client.PostAsJsonAsync("/api/unity/code-asset-edges", request)).Content.ReadFromJsonAsync<ExtractionResult>())!;
-
-        var edgeExport = api.UnityRunner.Calls[^1];
-        Assert.AreEqual(UnityBatchExports.CompilationManifest | UnityBatchExports.CodeAssetReferences, edgeExport.Exports);
-        Assert.IsNotNull(assetGraph.AssetGraph);
-        Assert.AreEqual(Path.GetDirectoryName(result.CodeGraph!.FilePath), Path.GetDirectoryName(edgeExport.AssetGraphPath));
-        Assert.AreEqual(1, result.CodeAssetEdges!.EdgeCount);
-        Assert.IsNotNull(result.CodeGraph);
-        Assert.IsNull(result.AssetGraph);
-    }
-
-    [TestMethod]
     public async Task GetUnityProjectInfo_ReportsEditorPackageAndGeneratedGraphs()
     {
         using var project = new TestUnityProject();
@@ -129,7 +69,7 @@ public sealed class UnityExtractionEndpointTests
         var infoRoute = $"/api/unity/project?projectPath={Uri.EscapeDataString(project.ProjectPath)}";
 
         var before = (await client.GetFromJsonAsync<UnityProjectInfo>(infoRoute))!;
-        await client.PostAsJsonAsync("/api/unity/asset-graph", new UnityProjectRequest(project.ProjectPath));
+        await client.PostAsJsonAsync("/api/unity/analysis", new UnityProjectRequest(project.ProjectPath));
         var after = (await client.GetFromJsonAsync<UnityProjectInfo>(infoRoute))!;
 
         Assert.AreEqual(TestUnityProject.UnityVersion, before.UnityVersion);
@@ -137,7 +77,7 @@ public sealed class UnityExtractionEndpointTests
         Assert.IsTrue(before.IsExporterPackageInstalled);
         Assert.IsNull(before.AssetGraph);
         Assert.IsNotNull(after.AssetGraph);
-        Assert.IsNull(after.CodeGraph);
+        Assert.IsNotNull(after.CodeGraph);
     }
 
     [TestMethod]
