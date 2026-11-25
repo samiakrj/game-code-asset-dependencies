@@ -36,6 +36,10 @@ public sealed class TestUnityProject : IDisposable
 
     public void Dispose()
     {
-        if (Directory.Exists(rootDirectory)) Directory.Delete(rootDirectory, recursive: true);
+        if (!Directory.Exists(rootDirectory)) return;
+        // Git writes read-only object files, and a recursive delete fails on them on Windows.
+        foreach (var file in Directory.EnumerateFiles(rootDirectory, "*", SearchOption.AllDirectories))
+            File.SetAttributes(file, FileAttributes.Normal);
+        Directory.Delete(rootDirectory, recursive: true);
     }
 }

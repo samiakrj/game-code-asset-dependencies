@@ -4,8 +4,10 @@ using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Themes.Fluent;
+using Avalonia.VisualTree;
 using DependencyExplorer.Core;
 using DependencyExplorer.Desktop;
 using DependencyExplorer.Desktop.Renderer;
@@ -112,6 +114,60 @@ internal sealed class SmokeApp : Application
             await UntilAsync(async () => await renderer.InvokeScript("cy.nodes('[category=\"selected\"]').id()") == JsonSerializer.Serialize(next), 15);
             await renderer.FitAsync();
             Console.WriteLine($"PASS: {mode}: initial empty canvas, search, {expected} focused nodes, graph click, details, fit");
+        }
+        await CheckUncommittedChangesAsync(window, renderer);
+    }
+
+    // Prepare-Fixture.ps1 commits the fixture. An edit to a committed C# file must show its code node.
+    private static async Task CheckUncommittedChangesAsync(MainWindow window, GraphRenderer renderer)
+    {
+        const string file = "Assets/ExplorerSmokeComponent.cs";
+        var path = Path.Combine(Program.ProjectPath, file);
+        var original = File.ReadAllBytes(path);
+        File.AppendAllText(path, "\n// Changed by the desktop smoke test.\n");
+        try
+        {
+            Field<TextBox>(window, "_search").Text = "";
+            Field<ComboBox>(window, "_mode").SelectedIndex = (int)GraphMode.Code;
+            Field<ComboBox>(window, "_changes").SelectedIndex = 1;
+            var list = Field<ListBox>(window, "_nodes");
+            var info = Field<TextBlock>(window, "_changesInfo");
+            // Wait for the API result. Before it arrives, the list still shows all nodes.
+            await UntilAsync(() => Task.FromResult((info.Text ?? "").Contains("changed file", StringComparison.Ordinal)
+                && list.Items.Cast<NodeInfo>().Any(n => n.Path.StartsWith(file + ":", StringComparison.Ordinal))), 30);
+            var listed = list.Items.Cast<NodeInfo>().ToArray();
+            if (listed.Any(n => !n.Path.Contains(file, StringComparison.Ordinal)))
+                throw new Exception("Uncommitted lists unchanged code nodes: " + string.Join(", ", listed.Select(n => n.Name)));
+            var changed = listed.First();
+            list.SelectedItem = changed;
+            await UntilAsync(async () => await renderer.InvokeScript(
+                $"cy.getElementById({JsonSerializer.Serialize(changed.Id)}).data('changed') === true") == "true", 15);
+            Console.WriteLine($"PASS: Uncommitted lists and marks {changed.Name} after an edit to {file}");
+
+            // Commit… opens the history. The fixture commit added the file, so it lists the same node.
+            Field<ComboBox>(window, "_changes").SelectedIndex = 2;
+            var commits = Field<ComboBox>(window, "_commit");
+            await UntilAsync(() => Task.FromResult(commits.IsVisible && commits.IsDropDownOpen && commits.ItemCount > 0), 15);
+            // Select the oldest commit with the keyboard. The text box keeps the focus, as after a click in the box.
+            var box = commits.GetVisualDescendants().OfType<TextBox>().First();
+            box.Focus();
+            void Press(Key key) => box.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, Source = box });
+            var requests = Field<int>(window, "_changesVersion");
+            for (var i = 0; i <= commits.ItemCount; i++) Press(Key.Down);
+            await Task.Delay(300);
+            if (Field<int>(window, "_changesVersion") != requests)
+                throw new Exception("Browsing the open commit list must not read git changes.");
+            Press(Key.Enter);
+            await UntilAsync(() => Task.FromResult((info.Text ?? "").StartsWith("In ", StringComparison.Ordinal)
+                && list.Items.Cast<NodeInfo>().Any(n => n.Id == changed.Id)), 15);
+            if (commits.SelectedIndex != commits.ItemCount - 1 || commits.IsDropDownOpen || Field<int>(window, "_changesVersion") != requests + 1)
+                throw new Exception($"Down and Enter must select the last commit and close the list: index {commits.SelectedIndex}");
+            Console.WriteLine($"PASS: Commit… history picker selects with Down and Enter (one request), and lists {changed.Name}: {info.Text}");
+        }
+        finally
+        {
+            File.WriteAllBytes(path, original);
+            Field<ComboBox>(window, "_changes").SelectedIndex = 0;
         }
     }
 

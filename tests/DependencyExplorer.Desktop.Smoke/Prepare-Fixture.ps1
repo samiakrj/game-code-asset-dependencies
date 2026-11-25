@@ -54,4 +54,10 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   message: Dependency Explorer smoke fixture
 '@ | Set-Content "$fixture/Assets/ExplorerSmoke.prefab" -Encoding UTF8
+# A repository lets the smoke test check the Changes selector. Unity output stays ignored.
+"Library/`nTemp/`nLogs/`nUserSettings/`n" | Set-Content "$fixture/.gitignore" -Encoding UTF8
+git -C $fixture init --quiet
+git -C $fixture add -A
+git -C $fixture -c user.name=Smoke -c user.email=smoke@example.invalid -c commit.gpgsign=false commit --quiet -m fixture
+if ($LASTEXITCODE -ne 0) { throw 'git could not commit the fixture.' }
 Write-Output $fixture

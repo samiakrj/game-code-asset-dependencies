@@ -65,6 +65,25 @@ public static class UnityEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        unity.MapGet("/changes", (string projectPath, string source, UnityProjectAnalyzer analyzer, string? snapshotId = null) =>
+                Run(() => analyzer.GetGitChanges(projectPath, source, snapshotId)))
+            .WithName("GetUnityGitChanges")
+            .WithSummary("Lists the files that a git source changed and the matching nodes of one graph set. " +
+                "The source is uncommitted, commit:<sha>, or since:<sha>. The snapshot ID selects the graph set. " +
+                "The default is the published set. Runs no analysis and does not block one.")
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        unity.MapGet("/commits", (string projectPath, UnityProjectAnalyzer analyzer) =>
+                Run(() => analyzer.GetGitCommits(projectPath)))
+            .WithName("ListUnityGitCommits")
+            .WithSummary("Lists the newest 100 commits that changed files in the project folder, newest first.")
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
         return endpoints;
     }
 
@@ -81,10 +100,10 @@ public static class UnityEndpoints
 
     private static void MapGeneratedFile<TDocument>(RouteGroupBuilder unity, string route, string operationName,
         GraphFileKind graphFileKind, string summary) =>
-        unity.MapGet(route, (string projectPath, UnityProjectAnalyzer analyzer) =>
-                ReturnGeneratedFile(() => analyzer.OpenGeneratedGraph(projectPath, graphFileKind)))
+        unity.MapGet(route, (string projectPath, UnityProjectAnalyzer analyzer, string? snapshotId = null) =>
+                ReturnGeneratedFile(() => analyzer.OpenGeneratedGraph(projectPath, graphFileKind, snapshotId)))
             .WithName(operationName)
-            .WithSummary(summary)
+            .WithSummary(summary + " The snapshot ID selects the graph set. The default is the published set.")
             .Produces<TDocument>(StatusCodes.Status200OK, "application/json")
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
