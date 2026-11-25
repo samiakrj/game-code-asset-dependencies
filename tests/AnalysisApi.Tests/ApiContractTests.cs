@@ -60,8 +60,10 @@ public sealed class ApiContractTests
         {
             "GET /api/health GetHealth",
             "GET /api/unity/asset-graph GetUnityAssetGraph",
+            "GET /api/unity/changes GetUnityGitChanges",
             "GET /api/unity/code-asset-edges GetUnityCodeAssetEdges",
             "GET /api/unity/code-graph GetUnityCodeGraph",
+            "GET /api/unity/commits ListUnityGitCommits",
             "GET /api/unity/diff GetUnityGraphDiff",
             "GET /api/unity/editors ListUnityEditors",
             "GET /api/unity/project GetUnityProjectInfo",
