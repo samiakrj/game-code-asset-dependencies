@@ -1,4 +1,8 @@
-# Game Code Asset Dependencies
+<p align="center"><img src="assets/logo.svg" alt="Refscope logo" width="200"></p>
+
+# Refscope
+
+Dependency explorer for game projects.
 
 Find dependencies in a Unity project. The tool reads saved assets and C# source code.
 It creates an asset graph, a code graph, and edges that connect code to assets.
@@ -60,3 +64,8 @@ DocFX writes the site to `docs/_site/`.
 CI creates a `documentation` artifact for download.
 
 For contribution instructions, read [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+Refscope uses the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE).
+For the licenses of the third-party software, see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
