@@ -83,6 +83,10 @@ public sealed class CodeAssetAdapterTests
         Assert.AreEqual("code", inspector.Diagnostics.Single().Code);
         inspector.ShowNode(graph.Select("data"), null, keepTab: false, fromChanges: false);
         Assert.AreEqual("asset", inspector.Diagnostics.Single().Code);
+        // A node without diagnostics keeps the tab and shows the empty state.
+        inspector.ShowNode(new NodeSelection(new NodeInfo("none", "None", "", "Class"), [], [], [], [], GraphViewModel.Empty), null, false, false);
+        Assert.IsTrue(inspector.HasDiagnostics);
+        Assert.IsFalse(inspector.HasNodeDiagnostics);
         inspector.Clear(null);
         Assert.HasCount(3, inspector.Diagnostics);
     }

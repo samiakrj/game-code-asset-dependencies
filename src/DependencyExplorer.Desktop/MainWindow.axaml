@@ -358,6 +358,9 @@
           </TabItem>
           <TabItem Header="{Binding Inspector.DiagnosticsHeader}" IsVisible="{Binding Inspector.HasDiagnostics}">
             <ScrollViewer>
+              <StackPanel>
+              <TextBlock Classes="empty-state" Text="The selected node has no diagnostics. Clear the selection to see all of them."
+                         IsVisible="{Binding !Inspector.HasNodeDiagnostics}" />
               <ItemsControl Margin="12,8" ItemsSource="{Binding Inspector.Diagnostics}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:DiagnosticItem">
@@ -373,6 +376,7 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
+              </StackPanel>
             </ScrollViewer>
           </TabItem>
         </TabControl>

@@ -29,12 +29,14 @@ public sealed partial class InspectorViewModel(Func<string, bool, Task> select) 
     [ObservableProperty] public partial IReadOnlyList<DetailGroup> EdgeSites { get; private set; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasDiagnostics), nameof(DiagnosticsHeader))]
+    [NotifyPropertyChangedFor(nameof(HasNodeDiagnostics), nameof(DiagnosticsHeader))]
     public partial IReadOnlyList<DiagnosticItem> Diagnostics { get; private set; } = [];
 
     public bool HasNode => Node is not null;
     public bool HasEdge => EdgeRows.Count > 0;
-    public bool HasDiagnostics => Diagnostics.Count > 0;
+    /// <summary>True when the graph has diagnostics. The tab stays visible when the selected node has none.</summary>
+    [ObservableProperty] public partial bool HasDiagnostics { get; private set; }
+    public bool HasNodeDiagnostics => Diagnostics.Count > 0;
     public string DiagnosticsHeader => $"Diagnostics ({Diagnostics.Count})";
 
     /// <summary>The type, path, ID, and qualified name of the selected node.</summary>
@@ -97,6 +99,7 @@ public sealed partial class InspectorViewModel(Func<string, bool, Task> select) 
         Diagnostics = _allDiagnostics.Where(diagnostic => id is null || diagnostic.CodeNodeId == id
                 || string.Equals(diagnostic.AssetGuid, id, StringComparison.OrdinalIgnoreCase))
             .Select(DiagnosticItem.From).ToArray();
+        HasDiagnostics = _allDiagnostics.Count > 0;
         if (!HasDiagnostics && Section == DiagnosticsSection) Section = NodeSection;
     }
 
