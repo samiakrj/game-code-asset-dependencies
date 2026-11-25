@@ -4,7 +4,7 @@
 const token = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const graphStyle = () => [
   // A zero-width space before each capital and dot lets a long name wrap between words, not inside one.
-  { selector: 'node', style: { 'label': n => n.data('label').replace(/(?<=[a-z0-9])(?=[A-Z.])/g, '\u200b'), 'shape': 'roundrectangle', 'width': 128,
+  { selector: 'node', style: { 'label': n => n.data('label').replace(/([a-z0-9])(?=[A-Z.])/g, '$1\u200b'), 'shape': 'roundrectangle', 'width': 128,
     'height': 48, 'background-color': token('--node'), 'color': token('--node-text'), 'font-size': 13,
     'font-family': '"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif', 'font-weight': 600, 'corner-radius': 8,
     'text-valign': 'center', 'text-wrap': 'wrap', 'text-overflow-wrap': 'whitespace', 'text-max-width': 116, 'line-height': 1.15 } },
