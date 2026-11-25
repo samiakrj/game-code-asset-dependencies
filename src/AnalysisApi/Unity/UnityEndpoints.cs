@@ -42,6 +42,18 @@ public static class UnityEndpoints
             .WithSummary("Creates the asset graph, code graph, and code-to-asset edges through a connected or background Unity Editor.")
             .ProducesProjectProblems();
 
+        // Reads no project lock, so it answers while the analysis request runs.
+        unity.MapGet("/analysis/progress", Results<Ok<AnalysisProgress>, NoContent, ProblemHttpResult> (string projectPath,
+                UnityProjectAnalyzer analyzer) =>
+            {
+                try { return analyzer.GetProgress(projectPath) is { } progress ? TypedResults.Ok(progress) : TypedResults.NoContent(); }
+                catch (Exception exception) when (TryCreateProblem(exception) is { } problem) { return problem; }
+            })
+            .WithName("GetUnityAnalysisProgress")
+            .WithSummary("Reports the running stage and the estimated time left of the project's running analysis. " +
+                "Returns 204 when no analysis runs. The estimate uses the last duration of each stage.")
+            .ProducesProjectProblems();
+
         MapGeneratedFile<UnityAssetGraph>(unity, "/asset-graph", "GetUnityAssetGraph", GraphFileKind.AssetGraph,
             "Returns the stored asset graph in the Unity scan format.");
         MapGeneratedFile<CodeGraph>(unity, "/code-graph", "GetUnityCodeGraph", GraphFileKind.CodeGraph,

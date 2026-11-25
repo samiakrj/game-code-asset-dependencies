@@ -86,6 +86,7 @@ Invoke-RestMethod "http://127.0.0.1:5288/api/unity/code-graph?projectPath=$([uri
 | `GET /api/unity/editors` | Installed Editor versions and paths. |
 | `GET /api/unity/project?projectPath=` | Project requirements, output files, `snapshot`, and `changes`. |
 | `POST /api/unity/analysis` | Create all three graphs. |
+| `GET /api/unity/analysis/progress?projectPath=` | The stage and the estimated time left of the running analysis. See [Progress](#progress). |
 | `GET /api/unity/asset-graph?projectPath=&snapshotId=` | Download the asset graph. |
 | `GET /api/unity/code-graph?projectPath=&snapshotId=` | Download the code graph. |
 | `GET /api/unity/code-asset-edges?projectPath=&snapshotId=` | Download code-to-asset edges and diagnostics. |
@@ -117,6 +118,21 @@ Use `rebuild` after you rename a serialized field.
 
 `reusedGraphs` lists the graphs that the API did not create again.
 `stages` gives the time of each stage in seconds.
+
+### Progress
+
+While `POST /api/unity/analysis` runs, `GET /api/unity/analysis/progress` returns:
+
+| Field | Value |
+| --- | --- |
+| `stage` | The running stage, for example `unity` or `roslyn.load`. `null` between stages. |
+| `elapsedSeconds` | The time since the work started. |
+| `remainingSeconds` | The estimated time left. |
+| `fraction` | The completed part, from 0 to 0.99. |
+
+The estimate uses the last duration of each planned stage. The API keeps these durations in `Library/CodeGraphExtractor/stage-times.json`.
+If a planned stage has no recorded duration, `remainingSeconds` and `fraction` are `null`. This occurs in the first analysis of a project.
+When no analysis runs, the route returns 204.
 
 `GET /api/unity/project` returns `changes` and `snapshot`.
 `snapshot` gives the ID, creation time, git commit, and fingerprints of the published graphs.
