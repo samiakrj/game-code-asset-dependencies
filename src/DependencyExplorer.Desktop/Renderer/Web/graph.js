@@ -84,4 +84,8 @@ document.addEventListener('mouseup', e => {
   if (typeof window.invokeCSharpAction === 'function')
     window.invokeCSharpAction(JSON.stringify({ type: 'key', code: e.button === 3 ? 'BrowserBack' : 'BrowserForward', ctrl: false, alt: false, shift: false }));
 });
-new ResizeObserver(() => cy.resize()).observe(document.getElementById('graph'));
+// A display scale change resizes the page. Cytoscape reads its pixel ratio option only at start, so set the new one here.
+new ResizeObserver(() => {
+  cy.renderer().forcedPixelRatio = Math.max(2, window.devicePixelRatio || 1);
+  cy.resize();
+}).observe(document.getElementById('graph'));
