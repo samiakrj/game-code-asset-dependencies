@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/logo.svg" alt="Refscope logo" width="96"></p>
+<p align="center"><img src="assets/logo.svg" alt="Refscope logo" width="200"></p>
 
 # Refscope
 
