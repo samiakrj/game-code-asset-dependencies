@@ -8,13 +8,11 @@ It reads saved data and source code.
 | Task | Guide |
 | --- | --- |
 | Install the tools and analyze a project | [Getting started](getting-started.md) |
-| Explore asset and code dependencies in the desktop application | [Unity Dependency Explorer](guides/dependency-explorer.md) |
-| View asset, code, and code-to-asset graphs in the Windows viewer | [Graph viewer](guides/viewer.md) |
+| Explore asset, code, and code-to-asset dependencies in the desktop application | [Unity Dependency Explorer](guides/dependency-explorer.md) |
 | Send analysis requests through HTTP | [Analysis API](guides/analysis-api.md) |
 | Create graphs through the CLI or .NET library | [Code extraction](guides/code-extraction.md) |
 | Understand how the tool finds code-to-asset edges | [Asset linking](guides/asset-linking.md) |
 | Read the component and folder descriptions | [Architecture](architecture.md) |
-| Create independent Python reports | [Python toolkit](guides/python-toolkit.md) |
 | Run tests and Unity fixtures | [Testing](guides/testing.md) |
 | Look up public .NET types and methods | [.NET API reference](reference.md) |
 

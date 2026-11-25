@@ -70,9 +70,6 @@ public sealed class ApiContractTests
             "GET /api/unity/editors ListUnityEditors",
             "GET /api/unity/project GetUnityProjectInfo",
             "POST /api/unity/analysis AnalyzeUnityProject",
-            "POST /api/unity/asset-graph ExtractUnityAssetGraph",
-            "POST /api/unity/code-asset-edges ExtractUnityCodeAssetEdges",
-            "POST /api/unity/code-graph ExtractUnityCodeGraph",
         }, operationIds);
         var schemas = openApiDocument.RootElement.GetProperty("components").GetProperty("schemas");
         Assert.AreEqual("Game Code Asset Dependencies Analysis API", openApiDocument.RootElement.GetProperty("info").GetProperty("title").GetString());

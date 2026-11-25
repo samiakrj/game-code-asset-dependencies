@@ -5,21 +5,15 @@
     <Project Path="src/AnalysisApi/AnalysisApi.csproj" />
     <Project Path="src/CodeGraph.Cli/CodeGraph.Cli.csproj" />
     <Project Path="src/GraphExtraction/CodeGraphExtractor.csproj" />
-    <Project Path="src/GraphEngine/AssetGraphEngine/AssetGraphEngine.csproj" />
-    <Project Path="src/GraphEngine/CodeGraphEngine/CodeGraphEngine.csproj" />
-    <Project Path="src/GraphEngine/CodeAssetGraphEngine/CodeAssetGraphEngine.csproj" />
-    <Project Path="src/GraphEngine/Shared/Shared.csproj" />
-    <Project Path="src/GraphViewer/GraphViewer.csproj" />
+    <Project Path="src/GraphEngine/GraphEngine.csproj" />
   </Folder>
-  <Folder Name="/src/GraphEngine/" />
   <Folder Name="/tests/">
     <Project Path="tests/DependencyExplorer.Tests/DependencyExplorer.Tests.csproj" />
     <Project Path="tests/CodeGraphExtractor.Tests/CodeGraphExtractor.Tests.csproj" />
     <Project Path="tests/AnalysisApi.Tests/AnalysisApi.Tests.csproj" />
     <Project Path="tests/AssetGraph.Tests/AssetGraphEngine.Tests.csproj" />
     <Project Path="tests/CodeGraph.Tests/CodeGraphEngine.Tests.csproj" />
-  </Folder>
-  <Folder Name="/tests/CodeAssetGraph.Tests/">
+    <Project Path="tests/DependencyExplorer.Desktop.Smoke/DependencyExplorer.Desktop.Smoke.csproj" />
     <Project Path="tests/CodeAssetGraph.Tests/CodeAssetGraphEngine.Tests.csproj" />
   </Folder>
 </Solution>

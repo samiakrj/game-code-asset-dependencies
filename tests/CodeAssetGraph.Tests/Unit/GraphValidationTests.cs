@@ -6,40 +6,10 @@ using GraphEngine.Tests.TestSupport;
 [TestClass]
 public class GraphValidationTests
 {
-    [TestMethod]
-    public void AddEdge_MissingSource_ReturnsFalse()
-    {
-        var graph = new CodeAssetGraph();
 
-        var edge = new CodeAssetEdge
-        {
-            SourceNodeId = "",
-            TargetNodeId = "asset-a",
-            Relationship = "ReferencesAsset"
-        };
-
-        Assert.IsFalse(graph.AddEdge(edge));
-        Assert.IsEmpty(graph.GetEdges());
-    }
 
     [TestMethod]
-    public void AddEdge_MissingTarget_ReturnsFalse()
-    {
-        var graph = new CodeAssetGraph();
-
-        var edge = new CodeAssetEdge
-        {
-            SourceNodeId = "code-a",
-            TargetNodeId = "",
-            Relationship = "ReferencesAsset"
-        };
-
-        Assert.IsFalse(graph.AddEdge(edge));
-        Assert.IsEmpty(graph.GetEdges());
-    }
-
-    [TestMethod]
-    public void Build_UnsupportedRelationship_ReturnsFalse()
+    public void Build_UnsupportedRelationship_Throws()
     {
         var engine = new CodeAssetGraphEngine(
             TestGraphs.BuildAssetGraph(),
@@ -60,12 +30,12 @@ public class GraphValidationTests
         }
         """;
 
-        Assert.IsFalse(engine.Build(json));
+        Assert.ThrowsExactly<InvalidDataException>(() => engine.Build(json));
         Assert.IsEmpty(engine.GetGraph().GetEdges());
     }
 
     [TestMethod]
-    public void Build_InvalidSchemaVersion_ReturnsFalse()
+    public void Build_InvalidSchemaVersion_Throws()
     {
         var engine = new CodeAssetGraphEngine(
             TestGraphs.BuildAssetGraph(),
@@ -80,11 +50,11 @@ public class GraphValidationTests
         }
         """;
 
-        Assert.IsFalse(engine.Build(json));
+        Assert.ThrowsExactly<InvalidDataException>(() => engine.Build(json));
     }
 
     [TestMethod]
-    public void Build_EmptyGraph_ReturnsTrue()
+    public void Build_EmptyGraph_Succeeds()
     {
         var engine = new CodeAssetGraphEngine(
             TestGraphs.BuildAssetGraph(),
@@ -99,7 +69,7 @@ public class GraphValidationTests
         }
         """;
 
-        Assert.IsTrue(engine.Build(json));
+        engine.Build(json);
         Assert.IsEmpty(engine.GetGraph().GetEdges());
     }
 
@@ -139,10 +109,10 @@ public class GraphValidationTests
         }
         """;
 
-        Assert.IsTrue(engine.Build(validJson));
+        engine.Build(validJson);
         Assert.HasCount(1, engine.GetGraph().GetEdges());
 
-        Assert.IsFalse(engine.Build(invalidJson));
+        Assert.ThrowsExactly<InvalidDataException>(() => engine.Build(invalidJson));
 
         // Failed builds should not replace the previous graph.
         Assert.HasCount(1, engine.GetGraph().GetEdges());

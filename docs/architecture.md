@@ -106,16 +106,13 @@ See the [API guide](guides/analysis-api.md#publication-and-cancellation) for dow
 
 ## Graph consumers
 
-`GraphEngine/` contains three loaders: `AssetGraphEngine`, `CodeGraphEngine`, and `CodeAssetGraphEngine`.
-The asset and code engines share `IGraph` and dependency traversal code.
+The `GraphEngine` project contains three loaders: `AssetGraphEngine`, `CodeGraphEngine`, and `CodeAssetGraphEngine`.
+The asset and code graphs share the `Graph<TNode>` base class for dependency queries.
+A loader keeps its current graph and throws `InvalidDataException` when the input is not valid.
 The code-to-asset engine connects nodes from the other two graphs.
 
-`GraphViewer` supports all three graph modes.
-`DependencyExplorer.Core` adapts the asset and code engines for `DependencyExplorer.Desktop`.
+`DependencyExplorer.Core` adapts the three engines for `DependencyExplorer.Desktop`.
 The desktop application displays a limited set of related nodes after selection.
-
-The Python toolkit creates independent reports through text patterns.
-Its reports describe file counts, GUID mappings, and C# text-pattern matches.
 
 ## Documentation
 

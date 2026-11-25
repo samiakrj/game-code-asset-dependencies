@@ -1,12 +1,12 @@
 using System.Collections.Concurrent;
+using CodeGraphExtractor;
 
 namespace AnalysisApi.Shared;
 
 /// <summary>Allows one extraction for each project at a time within this API process.</summary>
 public sealed class ProjectAnalysisLocks
 {
-    private readonly ConcurrentDictionary<string, byte> runningProjectPaths = new(
-        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte> runningProjectPaths = new(UnityProjectPaths.ProjectPathComparer);
 
     /// <summary>Returns a handle that releases the project lock on disposal. Returns null if the project is busy.</summary>
     public IDisposable? TryAcquire(string projectPath) =>

@@ -5,9 +5,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../GraphEngine/AssetGraphEngine/AssetGraphEngine.csproj" />
-    <ProjectReference Include="../GraphEngine/CodeGraphEngine/CodeGraphEngine.csproj" />
-    <ProjectReference Include="../GraphEngine/CodeAssetGraphEngine/CodeAssetGraphEngine.csproj" />
+    <ProjectReference Include="../GraphEngine/GraphEngine.csproj" />
     <!-- Reuse the wire contracts without taking a dependency on the API host. -->
     <Compile Include="../AnalysisApi/Unity/UnityContracts.cs" Link="Contracts/UnityContracts.cs" />
     <Compile Include="../AnalysisApi/Shared/ExtractionContracts.cs" Link="Contracts/ExtractionContracts.cs" />

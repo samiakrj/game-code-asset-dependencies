@@ -5,9 +5,7 @@
         {
           "files": [
             "src/GraphExtraction/CodeGraphExtractor.csproj",
-            "src/GraphEngine/Shared/Shared.csproj",
-            "src/GraphEngine/AssetGraphEngine/AssetGraphEngine.csproj",
-            "src/GraphEngine/CodeGraphEngine/CodeGraphEngine.csproj",
+            "src/GraphEngine/GraphEngine.csproj",
             "src/AnalysisApi/AnalysisApi.csproj"
           ]
         }

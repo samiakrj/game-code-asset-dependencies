@@ -23,8 +23,7 @@ public sealed class UnityProjectAnalyzer(
         var snapshot = GraphSnapshots.Read(graphDirectory);
         // The same plan as a full analysis decides the reported changes, so the report matches what Analyze does.
         var publishedDirectory = UnityGraphFiles.TryGetPublishedDirectory(project.RootPath);
-        var plan = AnalysisPlan.Create(UnityBatchExports.All,
-            publishedDirectory is null ? null : GraphSnapshots.Reusable(snapshot, project.UnityVersion),
+        var plan = AnalysisPlan.Create(publishedDirectory is null ? null : GraphSnapshots.Reusable(snapshot, project.UnityVersion),
             publishedDirectory, ProjectFingerprint.Compute(project.RootPath), project.RootPath);
         var changes = plan.IsCurrent ? ProjectChanges.None
             : plan.UnityExports == UnityBatchExports.None ? ProjectChanges.Code : ProjectChanges.Full;
@@ -163,20 +162,8 @@ public sealed class UnityProjectAnalyzer(
         }
     }
 
-    public Task<ExtractionResult> ExtractAssetGraphAsync(UnityProjectRequest request, CancellationToken cancellationToken) =>
-        ExtractProjectAsync(request, UnityBatchExports.AssetGraph, cancellationToken);
-
-    public Task<ExtractionResult> ExtractCodeGraphAsync(UnityProjectRequest request, CancellationToken cancellationToken) =>
-        ExtractProjectAsync(request, UnityBatchExports.CompilationManifest, cancellationToken);
-
-    public Task<ExtractionResult> ExtractCodeAssetEdgesAsync(UnityProjectRequest request, CancellationToken cancellationToken) =>
-        ExtractProjectAsync(request, UnityBatchExports.CompilationManifest | UnityBatchExports.CodeAssetReferences, cancellationToken);
-
-    public Task<ExtractionResult> AnalyzeProjectAsync(UnityProjectRequest request, CancellationToken cancellationToken) =>
-        ExtractProjectAsync(request, UnityBatchExports.All, cancellationToken);
-
-    private async Task<ExtractionResult> ExtractProjectAsync(UnityProjectRequest request, UnityBatchExports exports,
-        CancellationToken cancellationToken)
+    /// <summary>Creates the asset graph, code graph, and code-to-asset edges. Reuses current graphs unless the request sets rebuild.</summary>
+    public async Task<ExtractionResult> AnalyzeProjectAsync(UnityProjectRequest request, CancellationToken cancellationToken)
     {
         var project = OpenProject(request.ProjectPath);
         var editorPath = ResolveEditorPath(project, request.UnityEditorPath);
@@ -188,8 +175,7 @@ public sealed class UnityProjectAnalyzer(
         var publishedDirectory = UnityGraphFiles.TryGetPublishedDirectory(project.RootPath);
         // A rebuild still copies forward compatible graphs that it does not create again. Only a normal request skips work.
         var compatible = publishedDirectory is null ? null : GraphSnapshots.Reusable(GraphSnapshots.Read(publishedDirectory), project.UnityVersion);
-        var plan = AnalysisPlan.Create(exports, request.Rebuild ? null : compatible,
-            publishedDirectory, fingerprint, project.RootPath);
+        var plan = AnalysisPlan.Create(request.Rebuild ? null : compatible, publishedDirectory, fingerprint, project.RootPath);
         if (plan.IsCurrent) return CreateResult(project, editorPath, compatible!, plan, stopwatch, stageTimer);
 
         if (plan.UnityExports != UnityBatchExports.None && unityEditorRunner.ReadEditorStatus(project.RootPath).IsPlaying)
@@ -197,9 +183,6 @@ public sealed class UnityProjectAnalyzer(
         var createsAssetGraph = plan.UnityExports.HasFlag(UnityBatchExports.AssetGraph);
         using var pendingFiles = UnityGraphFiles.CreatePending(project.RootPath, createsAssetGraph, plan.RunsRoslyn, logger);
         var assetGraphPath = pendingFiles.GetGraphFilePath(GraphFileKind.AssetGraph);
-        if (plan.WantsEdges && !File.Exists(assetGraphPath) && !createsAssetGraph)
-            throw new ApiProblemException(StatusCodes.Status409Conflict, "The asset graph has not been generated.",
-                "Run POST /api/unity/asset-graph or POST /api/unity/analysis before generating edges.");
         if (plan.UnityExports != UnityBatchExports.None)
         {
             EnsureExporterPackageInstalled(project.RootPath, cancellationToken);
@@ -214,16 +197,16 @@ public sealed class UnityProjectAnalyzer(
         SnapshotGraph<CodeAssetEdgesSummary>? edges = null;
         if (plan.RunsRoslyn)
         {
-            var (codeSummary, edgeSummary) = await ExtractCodeGraphWithOptionalEdgesAsync(
-                project.RootPath, pendingFiles, plan.WantsEdges, stageTimer, cancellationToken);
+            var (codeSummary, edgeSummary) = await ExtractCodeGraphAndEdgesAsync(
+                project.RootPath, pendingFiles, stageTimer, cancellationToken);
             codeGraph = new SnapshotGraph<CodeGraphSummary>(fingerprint, codeSummary);
-            edges = edgeSummary is null ? null : new SnapshotGraph<CodeAssetEdgesSummary>(fingerprint, edgeSummary);
+            edges = new SnapshotGraph<CodeAssetEdgesSummary>(fingerprint, edgeSummary);
         }
         var snapshot = new GraphSnapshot(pendingFiles.Id,
             publishedDirectory is null ? null : Path.GetFileName(publishedDirectory), DateTimeOffset.UtcNow,
             GraphSnapshots.ToolVersion, project.UnityVersion, git, assetGraph, codeGraph, edges,
             plan.RunsRoslyn ? GraphSnapshots.HashFile(UnityProjectPaths.GetCompilationManifestPath(project.RootPath)) : compatible?.CompilationManifestSha256,
-            plan.RunsRoslyn && plan.WantsEdges ? GraphSnapshots.HashFile(UnityProjectPaths.GetCodeAssetReferencesPath(project.RootPath))
+            plan.RunsRoslyn ? GraphSnapshots.HashFile(UnityProjectPaths.GetCodeAssetReferencesPath(project.RootPath))
                 : compatible?.CodeAssetReferencesSha256);
         GraphSnapshots.Write(pendingFiles.DirectoryPath, snapshot);
         pendingFiles.Publish(cancellationToken);
@@ -237,61 +220,54 @@ public sealed class UnityProjectAnalyzer(
 
     private static ExtractionResult CreateResult(UnityProject project, string editorPath, GraphSnapshot snapshot, AnalysisPlan plan,
         Stopwatch stopwatch, StageTimer stageTimer) =>
-        new(project.RootPath, editorPath,
-            plan.WantsAssets ? snapshot.AssetGraph?.Summary : null,
-            plan.WantsCode ? snapshot.CodeGraph?.Summary : null,
-            plan.WantsEdges ? snapshot.CodeAssetEdges?.Summary : null,
+        new(project.RootPath, editorPath, snapshot.AssetGraph?.Summary, snapshot.CodeGraph?.Summary, snapshot.CodeAssetEdges?.Summary,
             stopwatch.Elapsed.TotalSeconds, snapshot.Id, plan.ReusedGraphs, stageTimer.Stages);
 
     // Keeps Roslyn results of unchanged assemblies, mostly packages, between requests for a project.
     private readonly CodeGraphCache codeGraphCache = new();
 
-    private async Task<(CodeGraphSummary CodeGraph, CodeAssetEdgesSummary? Edges)> ExtractCodeGraphWithOptionalEdgesAsync(
-        string projectPath, UnityGraphFiles pendingFiles, bool exportsEdges, StageTimer stageTimer, CancellationToken cancellationToken)
+    private async Task<(CodeGraphSummary CodeGraph, CodeAssetEdgesSummary Edges)> ExtractCodeGraphAndEdgesAsync(
+        string projectPath, UnityGraphFiles pendingFiles, StageTimer stageTimer, CancellationToken cancellationToken)
     {
         var extractor = new UnityEditorCodeGraphExtractor { Cache = codeGraphCache };
-        var (codeGraph, edgeDocument) = exportsEdges
-            ? extractor.ExtractCodeGraphWithAssetEdges(projectPath, pendingFiles.GetGraphFilePath(GraphFileKind.AssetGraph), cancellationToken, stageTimer)
-            : (extractor.ExtractCodeGraph(projectPath, cancellationToken, stageTimer), (CodeAssetEdgeDocument?)null);
+        var (codeGraph, edgeDocument) = extractor.ExtractCodeGraphWithAssetEdges(
+            projectPath, pendingFiles.GetGraphFilePath(GraphFileKind.AssetGraph), cancellationToken, stageTimer);
         var codeGraphPath = pendingFiles.GetGraphFilePath(GraphFileKind.CodeGraph);
         var edgePath = pendingFiles.GetGraphFilePath(GraphFileKind.CodeAssetEdges);
         await stageTimer.MeasureAsync("write", async () =>
         {
             await CodeGraphJsonSerializer.WriteCodeGraphToFileAsync(codeGraph, codeGraphPath, cancellationToken);
-            if (edgeDocument is not null) await CodeGraphJsonSerializer.WriteCodeAssetEdgesToFileAsync(edgeDocument, edgePath, cancellationToken);
+            await CodeGraphJsonSerializer.WriteCodeAssetEdgesToFileAsync(edgeDocument, edgePath, cancellationToken);
         });
         var codeGraphSummary = new CodeGraphSummary(codeGraphPath, codeGraph.Nodes.Count, codeGraph.Edges.Count, codeGraph.FileEdges.Count);
-        return (codeGraphSummary, edgeDocument is null ? null : new CodeAssetEdgesSummary(edgePath, edgeDocument.Edges.Count, edgeDocument.Diagnostics.Count));
+        return (codeGraphSummary, new CodeAssetEdgesSummary(edgePath, edgeDocument.Edges.Count, edgeDocument.Diagnostics.Count));
     }
 
     /// <summary>
     /// Decides which work an extraction needs. A graph is current when its fingerprint matches the saved project.
     /// When only C# file contents changed, Roslyn reuses the saved compilation manifest and Unity reference data.
     /// </summary>
-    private sealed record AnalysisPlan(bool WantsAssets, bool WantsCode, bool WantsEdges, UnityBatchExports UnityExports, bool RunsRoslyn)
+    private sealed record AnalysisPlan(UnityBatchExports UnityExports, bool RunsRoslyn)
     {
         public bool IsCurrent => UnityExports == UnityBatchExports.None && !RunsRoslyn;
 
         public IReadOnlyList<GraphFileKind> ReusedGraphs => new[]
         {
-            WantsAssets && !UnityExports.HasFlag(UnityBatchExports.AssetGraph) ? GraphFileKind.AssetGraph : (GraphFileKind?)null,
-            WantsCode && !RunsRoslyn ? GraphFileKind.CodeGraph : null,
-            WantsEdges && !RunsRoslyn ? GraphFileKind.CodeAssetEdges : null
+            !UnityExports.HasFlag(UnityBatchExports.AssetGraph) ? GraphFileKind.AssetGraph : (GraphFileKind?)null,
+            !RunsRoslyn ? GraphFileKind.CodeGraph : null,
+            !RunsRoslyn ? GraphFileKind.CodeAssetEdges : null
         }.OfType<GraphFileKind>().ToArray();
 
-        public static AnalysisPlan Create(UnityBatchExports exports, GraphSnapshot? reusable, string? publishedDirectory,
+        public static AnalysisPlan Create(GraphSnapshot? reusable, string? publishedDirectory,
             ProjectFingerprint current, string projectRootPath)
         {
-            var wantsAssets = exports.HasFlag(UnityBatchExports.AssetGraph);
-            var wantsCode = exports.HasFlag(UnityBatchExports.CompilationManifest);
-            var wantsEdges = exports.HasFlag(UnityBatchExports.CodeAssetReferences);
             bool IsPublished(GraphFileKind kind) => publishedDirectory is not null
                 && File.Exists(UnityGraphFiles.GetGraphFilePath(publishedDirectory, kind));
             // The asset graph does not depend on C# file contents.
             var assetsCurrent = reusable?.AssetGraph?.Fingerprint.Structure == current.Structure && IsPublished(GraphFileKind.AssetGraph);
             var codeCurrent = reusable?.CodeGraph?.Fingerprint == current && IsPublished(GraphFileKind.CodeGraph);
             var edgesCurrent = reusable?.CodeAssetEdges?.Fingerprint == current && IsPublished(GraphFileKind.CodeAssetEdges);
-            var runsRoslyn = wantsCode && !(codeCurrent && (!wantsEdges || edgesCurrent));
+            var runsRoslyn = !(codeCurrent && edgesCurrent);
             // Saved Unity data stays valid while the structure is unchanged and no other tool replaced the file.
             var manifestValid = reusable?.CodeGraph?.Fingerprint.Structure == current.Structure
                 && reusable.CompilationManifestSha256 is { } manifestHash
@@ -300,12 +276,12 @@ public sealed class UnityProjectAnalyzer(
                 && reusable.CodeAssetReferencesSha256 is { } referencesHash
                 && referencesHash == GraphSnapshots.HashFile(UnityProjectPaths.GetCodeAssetReferencesPath(projectRootPath));
             var unityExports = UnityBatchExports.None;
-            if (wantsAssets && !assetsCurrent) unityExports |= UnityBatchExports.AssetGraph;
+            if (!assetsCurrent) unityExports |= UnityBatchExports.AssetGraph;
             if (runsRoslyn && !manifestValid) unityExports |= UnityBatchExports.CompilationManifest;
             // Reference data matches one asset scan. A new scan needs new reference data.
-            if (runsRoslyn && wantsEdges && (!referencesValid || unityExports.HasFlag(UnityBatchExports.AssetGraph)))
+            if (runsRoslyn && (!referencesValid || unityExports.HasFlag(UnityBatchExports.AssetGraph)))
                 unityExports |= UnityBatchExports.CodeAssetReferences;
-            return new AnalysisPlan(wantsAssets, wantsCode, wantsEdges, unityExports, runsRoslyn);
+            return new AnalysisPlan(unityExports, runsRoslyn);
         }
     }
 

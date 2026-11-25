@@ -19,8 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\GraphExtraction\CodeGraphExtractor.csproj" />
-    <ProjectReference Include="..\..\src\GraphEngine\AssetGraphEngine\AssetGraphEngine.csproj" />
-    <ProjectReference Include="..\..\src\GraphEngine\CodeGraphEngine\CodeGraphEngine.csproj" />
+    <ProjectReference Include="..\..\src\GraphEngine\GraphEngine.csproj" />
   </ItemGroup>
 
 </Project>
