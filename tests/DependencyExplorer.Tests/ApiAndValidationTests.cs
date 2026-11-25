@@ -20,7 +20,7 @@ public sealed class ApiAndValidationTests
         var client = new AnalysisApiClient(http);
         await client.AnalyzeAsync("C:/Game & Test", default);
         await client.GetAssetGraphAsync("C:/Game & Test", default);
-        await client.GetCodeGraphAsync("C:/Game & Test", default);
+        await client.GetCodeGraphAsync("C:/Game & Test", default, "0f0f");
         await client.GetCodeAssetEdgesAsync("C:/Game & Test", default);
         Assert.AreEqual("POST", requests[0].Method);
         StringAssert.EndsWith(requests[0].Uri, "/api/unity/analysis");
@@ -29,6 +29,8 @@ public sealed class ApiAndValidationTests
         StringAssert.Contains(requests[1].Uri, "/api/unity/asset-graph?projectPath=");
         StringAssert.Contains(requests[1].Uri, "%26");
         StringAssert.Contains(requests[2].Uri, "/api/unity/code-graph?projectPath=");
+        StringAssert.EndsWith(requests[2].Uri, "&snapshotId=0f0f");
+        Assert.DoesNotContain("snapshotId", requests[1].Uri);
         StringAssert.Contains(requests[3].Uri, "/api/unity/code-asset-edges?projectPath=");
         StringAssert.Contains(requests[3].Uri, "%26");
     }

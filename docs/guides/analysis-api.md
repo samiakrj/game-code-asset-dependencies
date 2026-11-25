@@ -88,14 +88,16 @@ Invoke-RestMethod "http://127.0.0.1:5288/api/unity/code-graph?projectPath=$([uri
 | `POST /api/unity/asset-graph` | Create the asset graph. |
 | `POST /api/unity/code-graph` | Create the code graph. |
 | `POST /api/unity/code-asset-edges` | Reuse the stored asset graph. Create a new code graph and code-to-asset edges. |
-| `GET /api/unity/asset-graph?projectPath=` | Download the asset graph. |
-| `GET /api/unity/code-graph?projectPath=` | Download the code graph. |
-| `GET /api/unity/code-asset-edges?projectPath=` | Download code-to-asset edges and diagnostics. |
+| `GET /api/unity/asset-graph?projectPath=&snapshotId=` | Download the asset graph. |
+| `GET /api/unity/code-graph?projectPath=&snapshotId=` | Download the code graph. |
+| `GET /api/unity/code-asset-edges?projectPath=&snapshotId=` | Download code-to-asset edges and diagnostics. |
 | `GET /api/unity/diff?projectPath=&kind=` | Added and removed nodes and edges. `kind` is `AssetGraph`, `CodeGraph`, or `CodeAssetEdges`. |
 | `GET /api/unity/changes?projectPath=&source=&snapshotId=` | Files that git changed and the matching nodes. See [Git changes](#git-changes). |
 | `GET /api/unity/commits?projectPath=` | The newest 100 commits that changed files in the project folder, newest first. |
 
 All extraction routes accept the project body shown above.
+The download routes use the published set. Set `snapshotId` to download the three graphs of one set.
+Then another analysis cannot give you graphs from two sets.
 See the [extractor guide](code-extraction.md#cross-graph-json-contract) for graph formats and supported references.
 
 ### Reuse of current graphs
@@ -127,6 +129,7 @@ It does not lock the project, so an analysis can start during the request.
 
 Set `snapshotId` to the ID of the graph set on screen. Without `snapshotId`, the API uses the published set.
 The API keeps the published set and the set that it replaced. It returns 409 for an older set.
+It also returns 409 when a newer analysis deletes the set during the request.
 
 | `source` | Files |
 | --- | --- |

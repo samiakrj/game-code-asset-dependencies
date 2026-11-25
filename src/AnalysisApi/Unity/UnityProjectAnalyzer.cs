@@ -61,35 +61,32 @@ public sealed class UnityProjectAnalyzer(
     public GitChangeSet GetGitChanges(string projectPath, string source, string? snapshotId)
     {
         var project = OpenProject(projectPath);
-        string graphDirectory;
-        if (snapshotId is null)
-        {
-            graphDirectory = UnityGraphFiles.GetPublishedDirectory(project.RootPath);
-            snapshotId = GraphSnapshots.Read(graphDirectory)?.Id;
-        }
-        else
-        {
-            // Check the format before the ID becomes part of a path.
-            if (!Guid.TryParseExact(snapshotId, "N", out _))
-                throw new ApiProblemException(StatusCodes.Status400BadRequest, "The snapshot ID is invalid.",
-                    "Pass the snapshot ID from GET /api/unity/project or an analysis result.");
-            graphDirectory = UnityGraphFiles.GetGenerationDirectory(project.RootPath, snapshotId);
-            if (!Directory.Exists(graphDirectory))
-                throw new ApiProblemException(StatusCodes.Status409Conflict, "The graph set is no longer available.",
-                    "Load the current graphs again. The API keeps only the current and the replaced graph set.");
-        }
-        return GitChangeSets.Read(project.RootPath, source, graphDirectory, snapshotId);
+        var graphDirectory = GetGraphSetDirectory(project.RootPath, snapshotId);
+        return GitChangeSets.Read(project.RootPath, source, graphDirectory, snapshotId is not null);
+    }
+
+    /// <summary>Returns the directory of one graph set. Null selects the published set.</summary>
+    private static string GetGraphSetDirectory(string projectRootPath, string? snapshotId)
+    {
+        if (snapshotId is null) return UnityGraphFiles.GetPublishedDirectory(projectRootPath);
+        // Check the format before the ID becomes part of a path.
+        if (!Guid.TryParseExact(snapshotId, "N", out _))
+            throw new ApiProblemException(StatusCodes.Status400BadRequest, "The snapshot ID is invalid.",
+                "Pass the snapshot ID from GET /api/unity/project or an analysis result.");
+        var directory = UnityGraphFiles.GetGenerationDirectory(projectRootPath, snapshotId);
+        return Directory.Exists(directory) ? directory : throw GitChangeSets.GraphSetRemoved();
     }
 
     /// <summary>Lists the newest 100 commits that changed files in the project folder.</summary>
     public IReadOnlyList<GitCommit> GetGitCommits(string projectPath) =>
         GitChangeSets.ReadCommits(OpenProject(projectPath).RootPath);
 
-    public FileStream OpenGeneratedGraph(string projectPath, GraphFileKind kind)
+    /// <summary>Opens one graph of a graph set. Null <paramref name="snapshotId"/> selects the published set.</summary>
+    public FileStream OpenGeneratedGraph(string projectPath, GraphFileKind kind, string? snapshotId = null)
     {
         var project = OpenProject(projectPath);
         using var projectLock = AcquireProjectLock(project);
-        var graphPath = UnityGraphFiles.GetGraphFilePath(UnityGraphFiles.GetPublishedDirectory(project.RootPath), kind);
+        var graphPath = UnityGraphFiles.GetGraphFilePath(GetGraphSetDirectory(project.RootPath, snapshotId), kind);
         if (!File.Exists(graphPath))
             throw new ApiProblemException(StatusCodes.Status404NotFound, "The graph has not been generated.",
                 $"No {kind} exists for this project yet. Run the matching POST /api/unity endpoint first.");

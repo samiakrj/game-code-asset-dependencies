@@ -7,8 +7,12 @@ namespace AnalysisApi.Unity;
 /// <summary>Lists the project paths that a git source changed and finds the matching nodes in one graph set.</summary>
 internal static class GitChangeSets
 {
-    public static GitChangeSet Read(string projectRootPath, string source, string graphDirectory, string? snapshotId)
+    /// <param name="requested">True when the client named the graph set. A newer analysis can delete such a set during the request.</param>
+    public static GitChangeSet Read(string projectRootPath, string source, string graphDirectory, bool requested)
     {
+        // The snapshot tells which graphs the set has. A graph that the snapshot lists and that is absent was deleted.
+        var snapshot = GraphSnapshots.Read(graphDirectory);
+        if (requested && snapshot is null) throw GraphSetRemoved();
         var separator = source.IndexOf(':');
         var kind = separator < 0 ? source : source[..separator];
         var revision = separator < 0 ? null : source[(separator + 1)..];
@@ -38,10 +42,12 @@ internal static class GitChangeSets
         // With core.ignorecase, git keeps the old capitals of a case-only rename. Unity and Roslyn use the new ones.
         var comparer = GraphSnapshots.RunGit(projectRootPath, "config", "--bool", "core.ignorecase")?.Trim() == "true"
             ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        var assets = ReadNodePaths(UnityGraphFiles.GetGraphFilePath(graphDirectory, GraphFileKind.AssetGraph), "items", comparer,
+        var assets = ReadNodePaths(UnityGraphFiles.GetGraphFilePath(graphDirectory, GraphFileKind.AssetGraph), snapshot?.AssetGraph is not null,
+            "items", comparer,
             node => node.GetProperty("_guid").GetString()!,
             node => node.TryGetProperty("_path", out var path) ? [path.GetString()!] : []);
-        var code = ReadNodePaths(UnityGraphFiles.GetGraphFilePath(graphDirectory, GraphFileKind.CodeGraph), "nodes", comparer,
+        var code = ReadNodePaths(UnityGraphFiles.GetGraphFilePath(graphDirectory, GraphFileKind.CodeGraph), snapshot?.CodeGraph is not null,
+            "nodes", comparer,
             node => node.GetProperty("id").GetString()!,
             node => node.GetProperty("declarations").EnumerateArray().Select(declaration => declaration.GetProperty("filePath").GetString()!));
         var assetNodes = new SortedSet<string>(StringComparer.Ordinal);
@@ -58,7 +64,7 @@ internal static class GitChangeSets
             assetNodes.UnionWith(matchedAssets);
             codeNodes.UnionWith(matchedCode);
         }
-        return new GitChangeSet(commit, snapshotId, paths, assetNodes.ToArray(), codeNodes.ToArray(), unmatched);
+        return new GitChangeSet(commit, snapshot?.Id, paths, assetNodes.ToArray(), codeNodes.ToArray(), unmatched);
     }
 
     /// <summary>Lists the newest commits that changed files in the project folder. Newest first.</summary>
@@ -94,12 +100,20 @@ internal static class GitChangeSets
             ?? throw new InvalidOperationException($"git {arguments[0]} failed in '{projectRootPath}': {error}"))
         .Split('\0', StringSplitOptions.RemoveEmptyEntries);
 
+    internal static ApiProblemException GraphSetRemoved() =>
+        new(StatusCodes.Status409Conflict, "The graph set is no longer available.",
+            "Load the current graphs again. The API keeps only the current and the replaced graph set.");
+
     // A graph that was not generated matches no path.
-    private static ILookup<string, string> ReadNodePaths(string graphPath, string nodeArray, StringComparer comparer,
+    private static ILookup<string, string> ReadNodePaths(string graphPath, bool generated, string nodeArray, StringComparer comparer,
         Func<JsonElement, string> readId, Func<JsonElement, IEnumerable<string>> readPaths)
     {
-        if (!File.Exists(graphPath)) return Array.Empty<string>().ToLookup(path => path, comparer);
-        using var document = JsonDocument.Parse(File.ReadAllBytes(graphPath));
+        if (!File.Exists(graphPath))
+            return generated ? throw GraphSetRemoved() : Array.Empty<string>().ToLookup(path => path, comparer);
+        byte[] bytes;
+        try { bytes = File.ReadAllBytes(graphPath); }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException) { throw GraphSetRemoved(); }
+        using var document = JsonDocument.Parse(bytes);
         return document.RootElement.GetProperty(nodeArray).EnumerateArray()
             .SelectMany(node => readPaths(node).Select(path => (Path: path, Id: readId(node))))
             .ToLookup(entry => entry.Path, entry => entry.Id, comparer);

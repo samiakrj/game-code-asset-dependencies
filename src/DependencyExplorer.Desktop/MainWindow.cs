@@ -120,13 +120,10 @@ public sealed class MainWindow : Window
         };
         _mode.SelectionChanged += async (_, _) => { await ResetSelectionAsync(); RefreshNodes(); };
         _changes.SelectionChanged += async (_, _) => await ShowChangesAsync();
-        _commit.SelectionChanged += async (_, _) =>
-        {
-            // A new commit list selects the shown commit again. Do not read the same changes again.
-            if (_commit.SelectedItem is not string item || _commitShas[item] == _commitSha) return;
-            _commitSha = _commitShas[item];
-            await RefreshChangesAsync();
-        };
+        // Browsing the open list sends no request. The selected commit applies when the list closes.
+        _commit.SelectionChanged += async (_, _) => { if (!_commit.IsDropDownOpen) await ApplySelectedCommitAsync(); };
+        // A typed revision differs from the selected item. Enter applies it.
+        _commit.DropDownClosed += async (_, _) => { if (_commit.SelectedItem as string == _commit.Text) await ApplySelectedCommitAsync(); };
         _commit.AddHandler(KeyDownEvent, async (_, args) =>
         {
             // The text box keeps the focus, so the arrow keys move the selection in the list here.
@@ -210,9 +207,10 @@ public sealed class MainWindow : Window
 
     private async Task<string> LoadGraphsAsync(AnalysisApiClient api, string path, string snapshotId, CancellationToken token)
     {
-        var assets = await api.GetAssetGraphAsync(path, token);
-        var code = await api.GetCodeGraphAsync(path, token);
-        var codeAsset = await api.GetCodeAssetEdgesAsync(path, token);
+        // Download the set that snapshotId names. A publication by another client must not mix sets or change the IDs.
+        var assets = await api.GetAssetGraphAsync(path, token, snapshotId);
+        var code = await api.GetCodeGraphAsync(path, token, snapshotId);
+        var codeAsset = await api.GetCodeAssetEdgesAsync(path, token, snapshotId);
         var loaded = await Task.Run(() => GraphQueryService.BuildAll(assets, code, codeAsset), token);
         token.ThrowIfCancellationRequested();
         if (_closed) return "";
@@ -330,6 +328,14 @@ public sealed class MainWindow : Window
         await LoadCommitsAsync();
         // Show the history at once when no commit is selected yet.
         if (_commitSha is null && _commitShas.Count > 0 && _changes.SelectedIndex >= 2) _commit.IsDropDownOpen = true;
+    }
+
+    private async Task ApplySelectedCommitAsync()
+    {
+        // A new commit list selects the shown commit again. Do not read the same changes again.
+        if (_commit.SelectedItem is not string item || _commitShas[item] == _commitSha) return;
+        _commitSha = _commitShas[item];
+        await RefreshChangesAsync();
     }
 
     private async Task LoadCommitsAsync()

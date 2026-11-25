@@ -100,10 +100,10 @@ public static class UnityEndpoints
 
     private static void MapGeneratedFile<TDocument>(RouteGroupBuilder unity, string route, string operationName,
         GraphFileKind graphFileKind, string summary) =>
-        unity.MapGet(route, (string projectPath, UnityProjectAnalyzer analyzer) =>
-                ReturnGeneratedFile(() => analyzer.OpenGeneratedGraph(projectPath, graphFileKind)))
+        unity.MapGet(route, (string projectPath, UnityProjectAnalyzer analyzer, string? snapshotId = null) =>
+                ReturnGeneratedFile(() => analyzer.OpenGeneratedGraph(projectPath, graphFileKind, snapshotId)))
             .WithName(operationName)
-            .WithSummary(summary)
+            .WithSummary(summary + " The snapshot ID selects the graph set. The default is the published set.")
             .Produces<TDocument>(StatusCodes.Status200OK, "application/json")
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)

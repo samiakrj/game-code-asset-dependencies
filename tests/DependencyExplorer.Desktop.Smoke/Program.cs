@@ -152,13 +152,17 @@ internal sealed class SmokeApp : Application
             var box = commits.GetVisualDescendants().OfType<TextBox>().First();
             box.Focus();
             void Press(Key key) => box.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, Source = box });
+            var requests = Field<int>(window, "_changesVersion");
             for (var i = 0; i <= commits.ItemCount; i++) Press(Key.Down);
+            await Task.Delay(300);
+            if (Field<int>(window, "_changesVersion") != requests)
+                throw new Exception("Browsing the open commit list must not read git changes.");
             Press(Key.Enter);
             await UntilAsync(() => Task.FromResult((info.Text ?? "").StartsWith("In ", StringComparison.Ordinal)
                 && list.Items.Cast<NodeInfo>().Any(n => n.Id == changed.Id)), 15);
-            if (commits.SelectedIndex != commits.ItemCount - 1 || commits.IsDropDownOpen)
+            if (commits.SelectedIndex != commits.ItemCount - 1 || commits.IsDropDownOpen || Field<int>(window, "_changesVersion") != requests + 1)
                 throw new Exception($"Down and Enter must select the last commit and close the list: index {commits.SelectedIndex}");
-            Console.WriteLine($"PASS: Commit… history picker selects with Down and Enter, and lists {changed.Name}: {info.Text}");
+            Console.WriteLine($"PASS: Commit… history picker selects with Down and Enter (one request), and lists {changed.Name}: {info.Text}");
         }
         finally
         {

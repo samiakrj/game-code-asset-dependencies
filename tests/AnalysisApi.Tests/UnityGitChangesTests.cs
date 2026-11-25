@@ -278,6 +278,52 @@ public sealed class UnityGitChangesTests
     }
 
     [TestMethod]
+    public async Task GraphDownload_ReturnsTheGraphOfTheRequestedSet()
+    {
+        using var project = new TestUnityProject();
+        using var api = new AnalysisApiFactory(project);
+        using var client = api.CreateClient();
+        await AnalyzeAndCommitAsync(client, project);
+        var replaced = (await GetChangesAsync(client, project, "uncommitted")).SnapshotId!;
+        using (var response = await client.PostAsJsonAsync("/api/unity/analysis", new UnityProjectRequest(project.ProjectPath, Rebuild: true)))
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+        // Mark the replaced set, so the test can tell the two sets apart.
+        var replacedGraph = Path.Combine(SetDirectory(project, replaced), "asset-graph.json");
+        File.WriteAllText(replacedGraph, File.ReadAllText(replacedGraph).Replace("Player.prefab", "Replaced.prefab"));
+        var graphUri = $"/api/unity/asset-graph?projectPath={Uri.EscapeDataString(project.ProjectPath)}";
+
+        var requested = await client.GetStringAsync(graphUri + "&snapshotId=" + replaced);
+        var current = await client.GetStringAsync(graphUri);
+        using var unknown = await client.GetAsync(graphUri + "&snapshotId=" + Guid.NewGuid().ToString("N"));
+
+        StringAssert.Contains(requested, "Replaced.prefab");
+        Assert.DoesNotContain("Replaced.prefab", current);
+        Assert.AreEqual(HttpStatusCode.Conflict, unknown.StatusCode);
+    }
+
+    [TestMethod]
+    [DataRow("asset-graph.json")]
+    [DataRow("code-graph.json")]
+    [DataRow("snapshot.json")]
+    public async Task PartlyDeletedSet_IsConflict(string deletedFile)
+    {
+        using var project = new TestUnityProject();
+        using var api = new AnalysisApiFactory(project);
+        using var client = api.CreateClient();
+        await AnalyzeAndCommitAsync(client, project);
+        var snapshotId = (await GetChangesAsync(client, project, "uncommitted")).SnapshotId!;
+        // A newer publication deletes an old set file by file. This request reads the set during the deletion.
+        File.Delete(Path.Combine(SetDirectory(project, snapshotId), deletedFile));
+
+        using var response = await client.GetAsync(ChangesUri(project, "uncommitted") + "&snapshotId=" + snapshotId);
+
+        Assert.AreEqual(HttpStatusCode.Conflict, response.StatusCode, await response.Content.ReadAsStringAsync());
+    }
+
+    private static string SetDirectory(TestUnityProject project, string snapshotId) =>
+        Path.Combine(UnityProjectPaths.GetDataDirectory(project.ProjectPath), "graphs", snapshotId);
+
+    [TestMethod]
     [DataRow("commit:0123456789abcdef0123456789abcdef01234567")]
     [DataRow("since:--output=changes.txt")]
     [DataRow("commit:")]

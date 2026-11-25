@@ -51,13 +51,18 @@ public sealed class AnalysisApiClient(HttpClient http)
             ?? throw new InvalidDataException("The API returned an empty commit list.");
     }
 
-    public Task<string> GetAssetGraphAsync(string path, CancellationToken token) => GetGraphAsync("asset-graph", path, token);
-    public Task<string> GetCodeGraphAsync(string path, CancellationToken token) => GetGraphAsync("code-graph", path, token);
-    public Task<string> GetCodeAssetEdgesAsync(string path, CancellationToken token) => GetGraphAsync("code-asset-edges", path, token);
+    // A null snapshot ID downloads the published graph. Pass the ID to get the three graphs of one set.
+    public Task<string> GetAssetGraphAsync(string path, CancellationToken token, string? snapshotId = null) =>
+        GetGraphAsync("asset-graph", path, token, snapshotId);
+    public Task<string> GetCodeGraphAsync(string path, CancellationToken token, string? snapshotId = null) =>
+        GetGraphAsync("code-graph", path, token, snapshotId);
+    public Task<string> GetCodeAssetEdgesAsync(string path, CancellationToken token, string? snapshotId = null) =>
+        GetGraphAsync("code-asset-edges", path, token, snapshotId);
 
-    private async Task<string> GetGraphAsync(string kind, string path, CancellationToken token)
+    private async Task<string> GetGraphAsync(string kind, string path, CancellationToken token, string? snapshotId)
     {
-        using var response = await http.GetAsync($"api/unity/{kind}?projectPath={Uri.EscapeDataString(path)}", token);
+        var snapshot = snapshotId is null ? "" : "&snapshotId=" + Uri.EscapeDataString(snapshotId);
+        using var response = await http.GetAsync($"api/unity/{kind}?projectPath={Uri.EscapeDataString(path)}{snapshot}", token);
         await CheckAsync(response, token);
         return await response.Content.ReadAsStringAsync(token);
     }
