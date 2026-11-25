@@ -61,6 +61,7 @@ public sealed class ApiContractTests
             "DELETE /api/unity/exporter RemoveUnityExporter",
             "DELETE /api/unity/project/data DeleteUnityProjectData",
             "GET /api/health GetHealth",
+            "GET /api/unity/analysis/progress GetUnityAnalysisProgress",
             "GET /api/unity/asset-graph GetUnityAssetGraph",
             "GET /api/unity/changes GetUnityGitChanges",
             "GET /api/unity/code-asset-edges GetUnityCodeAssetEdges",
