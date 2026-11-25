@@ -132,6 +132,7 @@ While `POST /api/unity/analysis` runs, `GET /api/unity/analysis/progress` return
 
 The estimate uses the last duration of each planned stage. The API keeps these durations in `Library/CodeGraphExtractor/stage-times.json`.
 If a planned stage has no recorded duration, `remainingSeconds` and `fraction` are `null`. This occurs in the first analysis of a project.
+If the running stage takes longer than its recorded duration, `remainingSeconds` is `null`.
 When no analysis runs, the route returns 204.
 
 `GET /api/unity/project` returns `changes` and `snapshot`.

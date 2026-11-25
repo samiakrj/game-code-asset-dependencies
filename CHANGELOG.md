@@ -42,3 +42,4 @@ The project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The **Diagnostics** tab shows only the diagnostics of the selected node. Without a selection, it shows all of them.
 - The graphs stay current after an analysis that installs the exporter or runs Unity. Before, files that Unity changed, such as a deleted `link.xml`, made the next analysis run Unity again.
 - A load key that can match more than 100 assets gives one `BroadAssetKey` diagnostic and no edges. Before, a key such as `"Assets/" + name` gave thousands of potential edges.
+- The progress bar shows no time left while a stage takes longer than its recorded duration. Before, the estimate stopped at the time of the later stages, for example "about 10 s left".

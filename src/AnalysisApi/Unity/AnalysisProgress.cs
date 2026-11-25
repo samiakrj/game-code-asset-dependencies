@@ -7,7 +7,8 @@ namespace AnalysisApi.Unity;
 /// <summary>
 /// Reports a running analysis. <paramref name="Stage"/> is null between stages.
 /// <paramref name="RemainingSeconds"/> and <paramref name="Fraction"/> are null when a planned stage has no recorded duration,
-/// for example in the first analysis of a project.
+/// for example in the first analysis of a project. <paramref name="RemainingSeconds"/> is also null while the running stage
+/// takes longer than its recorded duration.
 /// </summary>
 public sealed record AnalysisProgress(string? Stage, double ElapsedSeconds, double? RemainingSeconds, double? Fraction);
 
@@ -17,18 +18,21 @@ public static class StageEstimate
     public static readonly string[] UnityStages = ["unity"];
     public static readonly string[] RoslynStages = ["roslyn.load", "roslyn.compileCheck", "roslyn.codeGraph", "roslyn.codeAssetEdges", "write"];
 
-    /// <summary>Returns the time left and the completed fraction. The fraction stays below 1 until the analysis ends.</summary>
+    /// <summary>Returns the time left and the completed fraction. The fraction stays below 1 until the analysis ends.
+    /// The time left is null while the running stage takes longer than its recorded duration: the estimate is then wrong.</summary>
     public static (double? Remaining, double? Fraction) Compute(IEnumerable<string> planned, IReadOnlyDictionary<string, double> history,
         IReadOnlyCollection<string> finished, string? current, double currentSeconds, double elapsedSeconds)
     {
         double remaining = 0;
+        var overrun = false;
         foreach (var stage in planned.Where(stage => !finished.Contains(stage)))
         {
             if (!history.TryGetValue(stage, out var seconds)) return (null, null);
+            if (stage == current && currentSeconds > seconds) overrun = true;
             remaining += stage == current ? Math.Max(0, seconds - currentSeconds) : seconds;
         }
         var total = elapsedSeconds + remaining;
-        return (remaining, total <= 0 ? 0 : Math.Min(0.99, elapsedSeconds / total));
+        return (overrun ? null : remaining, total <= 0 ? 0 : Math.Min(0.99, elapsedSeconds / total));
     }
 
     private static string HistoryPath(string projectRoot) => Path.Combine(UnityProjectPaths.GetDataDirectory(projectRoot), "stage-times.json");
