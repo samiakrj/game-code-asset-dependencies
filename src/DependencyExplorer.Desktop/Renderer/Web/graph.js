@@ -3,9 +3,10 @@
 // Colors come from the CSS variables of the active theme in graph.css.
 const token = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const graphStyle = () => [
-  { selector: 'node', style: { 'label': 'data(label)', 'shape': 'roundrectangle', 'width': 145,
-    'height': 48, 'background-color': token('--node'), 'color': token('--node-text'), 'font-size': 11,
-    'text-valign': 'center', 'text-wrap': 'ellipsis', 'text-max-width': 130 } },
+  { selector: 'node', style: { 'label': 'data(label)', 'shape': 'roundrectangle', 'width': 128,
+    'height': 48, 'background-color': token('--node'), 'color': token('--node-text'), 'font-size': 13,
+    'font-family': '"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif', 'font-weight': 600, 'corner-radius': 8,
+    'text-valign': 'center', 'text-wrap': 'wrap', 'text-overflow-wrap': 'anywhere', 'text-max-width': 116, 'line-height': 1.15 } },
   { selector: 'node[category="selected"]', style: { 'background-color': token('--selected'), 'border-width': 3, 'border-color': token('--selected-border') } },
   { selector: 'node[category="dependency"]', style: { 'background-color': token('--dependency') } },
   // A dashed border tells dependents apart without color.
@@ -15,10 +16,12 @@ const graphStyle = () => [
   { selector: 'edge', style: { 'curve-style': 'bezier', 'target-arrow-shape': 'triangle',
     'line-color': token('--edge'), 'target-arrow-color': token('--edge'), 'width': 1.5 } },
   { selector: 'edge[?isPotential]', style: {'line-style': 'dashed'} },
-  { selector: 'edge[?relationship]', style: { 'label': 'data(relationship)', 'font-size': 9, 'color': token('--text'),
+  { selector: 'edge[?relationship]', style: { 'label': 'data(relationship)', 'font-size': 12, 'color': token('--text'),
     'text-background-color': token('--background'), 'text-background-opacity': 0.85, 'text-background-padding': 2 } }
 ];
-const cy = cytoscape({ container: document.getElementById('graph'), elements: [], maxZoom: 3, style: graphStyle() });
+// Cytoscape scales cached label bitmaps with the zoom. Two or more canvas pixels per screen pixel keep the labels sharp.
+const cy = cytoscape({ container: document.getElementById('graph'), elements: [], maxZoom: 3, style: graphStyle(),
+  pixelRatio: Math.max(2, window.devicePixelRatio || 1) });
 // Applies the light or dark theme. Keeps the elements, zoom, and pan.
 window.setTheme = function (theme) {
   document.documentElement.dataset.theme = theme;
@@ -42,9 +45,10 @@ window.renderGraph = function (data) {
   cy.add(data.nodes.map(n => ({ data: { id: n.id, label: n.label, category: n.category, changed: n.changed } })));
   cy.add(data.edges.map(data => ({ data })));
   document.getElementById('hint').hidden = data.nodes.length !== 0;
-  if (data.nodes.length) cy.layout({ name: 'breadthfirst', directed: true, spacingFactor: 1.25,
+  if (data.nodes.length) cy.layout({ name: 'breadthfirst', directed: true, spacingFactor: 1.1,
     // The default cy.extent() depends on the previous zoom and makes small graphs stay spread out.
-    boundingBox: { x1: 0, y1: 0, w: cy.width(), h: cy.height() },
+    // Node centers stay one node size plus the fit padding inside the canvas, so the fit needs no zoom out.
+    boundingBox: { x1: 0, y1: 0, w: Math.max(1, cy.width() - 198), h: Math.max(1, cy.height() - 118) },
     fit: false, avoidOverlap: true, animate: false,
     stop: () => window.fitGraph() }).run();
   displayedDataset = dataset;
@@ -53,7 +57,7 @@ window.renderGraph = function (data) {
 // A small graph would fill the canvas at maximum zoom. Keep it at a readable size instead.
 window.fitGraph = () => {
   cy.fit(cy.elements(), 35);
-  if (cy.zoom() > 1.25) { cy.zoom(1.25); cy.center(); }
+  if (cy.zoom() > 1) { cy.zoom(1); cy.center(); }
 };
 cy.on('tap', 'node', e => {
   if (typeof window.invokeCSharpAction === 'function')
@@ -62,5 +66,14 @@ cy.on('tap', 'node', e => {
 cy.on('tap', 'edge', e => {
   if (typeof window.invokeCSharpAction === 'function')
     window.invokeCSharpAction(JSON.stringify({ type: 'edgeSelected', id: e.target.data() }));
+});
+// The application owns the shortcuts. Stop the browser ones (find, print, reload) and send the key to the application.
+// Synthetic input can have no code, so the key name is the fallback.
+document.addEventListener('keydown', e => {
+  const code = e.code || e.key;
+  if (!e.ctrlKey && !e.altKey && !/^F\d+$/.test(code) && code !== 'Escape') return;
+  e.preventDefault();
+  if (typeof window.invokeCSharpAction === 'function')
+    window.invokeCSharpAction(JSON.stringify({ type: 'key', code, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey }));
 });
 new ResizeObserver(() => cy.resize()).observe(document.getElementById('graph'));

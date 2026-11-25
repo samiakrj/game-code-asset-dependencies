@@ -123,9 +123,9 @@
                   Severity="{Binding Notice.Severity, Converter={x:Static local:MainWindow.SeverityConverter}}" />
 
     <!-- A side pane dragged narrower than its minimum collapses to a tab. A click on the tab or a drag of the splitter opens it again. -->
-    <Grid x:Name="Workspace" ColumnDefinitions="300,*,420">
+    <Grid x:Name="Workspace" ColumnDefinitions="300,*,420" Margin="8">
       <!-- Explorer: the searchable node list and its filters. -->
-      <Border x:Name="ExplorerPane" Classes="panel" BorderThickness="0,0,2,0">
+      <Border x:Name="ExplorerPane" Classes="panel" Margin="0,0,4,0">
         <DockPanel>
           <TextBlock DockPanel.Dock="Top" Classes="panel-header" Text="EXPLORER" Margin="12,10,12,6" />
           <TextBox x:Name="SearchBox" DockPanel.Dock="Top" Margin="8,0" Text="{Binding Explorer.Search}"
@@ -195,7 +195,7 @@
           </Panel>
         </DockPanel>
       </Border>
-      <Button x:Name="ExplorerTab" Grid.Column="0" Classes="pane-tab" BorderThickness="0,0,2,0" IsVisible="False" Click="OnToggleExplorer"
+      <Button x:Name="ExplorerTab" Grid.Column="0" Classes="pane-tab" Margin="0,0,4,0" IsVisible="False" Click="OnToggleExplorer"
               ToolTip.Tip="Show the explorer" AutomationProperties.Name="Show the explorer">
         <LayoutTransformControl>
           <LayoutTransformControl.LayoutTransform>
@@ -207,7 +207,8 @@
 
 
       <!-- Graph: the focused graph of the selected node. Avalonia controls cannot overlay the web view, so its controls sit above it. -->
-      <DockPanel x:Name="GraphArea" Grid.Column="1" IsVisible="{Binding HasProject}">
+      <Border x:Name="GraphArea" Grid.Column="1" Classes="panel" Margin="4,0" IsVisible="{Binding HasProject}">
+      <DockPanel>
         <Border Classes="toolbar" DockPanel.Dock="Top" Padding="8,4">
           <DockPanel>
             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="6">
@@ -225,9 +226,11 @@
         </Border>
         <renderer:GraphRenderer x:Name="Renderer" />
       </DockPanel>
+      </Border>
 
       <!-- Start page: shown in place of the graph while no project is open. -->
-      <ScrollViewer x:Name="StartPage" Grid.Column="1" IsVisible="{Binding !HasProject}">
+      <Border x:Name="StartPage" Grid.Column="1" Classes="panel" Margin="4,0" IsVisible="{Binding !HasProject}">
+      <ScrollViewer>
         <StackPanel Width="480" Margin="0,64" Spacing="12" HorizontalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="14">
             <Image Source="avares://Refscope/Assets/refscope.ico" Width="48" Height="48" />
@@ -258,10 +261,11 @@
           </ItemsControl>
         </StackPanel>
       </ScrollViewer>
+      </Border>
 
 
       <!-- Inspector: the selected node or edge, its relations, and the diagnostics. -->
-      <Border x:Name="InspectorPane" Grid.Column="2" Classes="panel" BorderThickness="2,0,0,0">
+      <Border x:Name="InspectorPane" Grid.Column="2" Classes="panel" Margin="4,0,0,0">
         <TabControl Classes="compact" Padding="0" SelectedIndex="{Binding Inspector.Section}">
           <TabItem Header="Node">
             <DockPanel>
@@ -343,7 +347,7 @@
           </TabItem>
         </TabControl>
       </Border>
-      <Button x:Name="InspectorTab" Grid.Column="2" Classes="pane-tab" BorderThickness="2,0,0,0" IsVisible="False" Click="OnToggleInspector"
+      <Button x:Name="InspectorTab" Grid.Column="2" Classes="pane-tab" Margin="4,0,0,0" IsVisible="False" Click="OnToggleInspector"
               ToolTip.Tip="Show the inspector" AutomationProperties.Name="Show the inspector">
         <LayoutTransformControl>
           <LayoutTransformControl.LayoutTransform>
@@ -352,11 +356,11 @@
           <TextBlock Classes="panel-header" Text="INSPECTOR" />
         </LayoutTransformControl>
       </Button>
-      <!-- The splitters lie on the pane borders, so no gap shows between the panes. Each is above the pane it resizes,
+      <!-- The splitters lie in the gaps between the cards. Each is above the pane it resizes,
            because the graph web view hides any control drawn on top of it. -->
-      <GridSplitter Grid.Column="0" HorizontalAlignment="Right" Width="6" Background="Transparent" ResizeDirection="Columns"
+      <GridSplitter Grid.Column="0" HorizontalAlignment="Right" Width="8" Background="Transparent" ResizeDirection="Columns"
                     DragCompleted="OnSplitterDragCompleted" />
-      <GridSplitter Grid.Column="2" HorizontalAlignment="Left" Width="6" Background="Transparent" ResizeDirection="Columns"
+      <GridSplitter Grid.Column="2" HorizontalAlignment="Left" Width="8" Background="Transparent" ResizeDirection="Columns"
                     DragCompleted="OnSplitterDragCompleted" />
     </Grid>
   </DockPanel>

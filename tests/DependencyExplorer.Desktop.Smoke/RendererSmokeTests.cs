@@ -70,7 +70,8 @@ internal static class RendererSmokeTests
     private static async Task CheckFittedAsync(GraphRenderer renderer)
     {
         await CheckAsync(renderer,
-            "(() => { const expected = cy.getFitViewport(cy.elements(), 35); const pan = cy.pan(); return Math.abs(cy.zoom() - expected.zoom) < 0.001 && Math.abs(pan.x - expected.pan.x) < 0.01 && Math.abs(pan.y - expected.pan.y) < 0.01; })()",
+            // The fit zoom stops at 1, so a small graph shows at full size in the center.
+            "(() => { const fit = cy.getFitViewport(cy.elements(), 35); const b = cy.elements().renderedBoundingBox(); return Math.abs(cy.zoom() - Math.min(fit.zoom, 1)) < 0.001 && Math.abs((b.x1 + b.x2) / 2 - cy.width() / 2) < 0.5 && Math.abs((b.y1 + b.y2) / 2 - cy.height() / 2) < 0.5; })()",
             "Viewport must fit and center current elements after layout");
         await CheckAsync(renderer,
             "(() => { const bounds = cy.elements().renderedBoundingBox(); return bounds.x1 >= 34 && bounds.y1 >= 34 && bounds.x2 <= cy.width() - 34 && bounds.y2 <= cy.height() - 34; })()",
