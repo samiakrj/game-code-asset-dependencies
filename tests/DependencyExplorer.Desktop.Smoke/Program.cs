@@ -206,14 +206,23 @@ internal static class Smoke
 
     private static async Task CheckNoticeAsync(MainWindow window, MainViewModel vm)
     {
+        var workspace = window.Workspace.Bounds;
         vm.Notice = new Notice(NoticeSeverity.Error, "First", "Shown");
-        if (!window.NoticeBar.IsOpen) throw new Exception("A notice must open the notice bar.");
+        if (!window.NoticeBar.IsOpen || !window.NoticePopup.IsOpen) throw new Exception("A notice must open the notice bar.");
+        await Task.Delay(300);  // Lets the layout and the open animation run.
+        if (window.Workspace.Bounds != workspace)
+            throw new Exception($"A notice must not move the workspace. Before {workspace}, after {window.Workspace.Bounds}.");
+        // The popup is a separate window, so it can show over the web view. Its bar must be on the graph area.
+        var bar = new PixelRect(window.NoticeBar.PointToScreen(default), PixelSize.FromSize(window.NoticeBar.Bounds.Size, window.RenderScaling));
+        var graph = new PixelRect(window.Renderer.PointToScreen(default), PixelSize.FromSize(window.Renderer.Bounds.Size, window.RenderScaling));
+        if (!bar.Intersects(graph)) throw new Exception($"The notice bar {bar} must float over the graph {graph}.");
         window.NoticeBar.IsOpen = false;  // As the close button does.
-        await UntilAsync(() => Task.FromResult(vm.Notice is null), 5);
+        await UntilAsync(() => Task.FromResult(vm.Notice is null && !window.NoticePopup.IsOpen), 5);
         vm.Notice = new Notice(NoticeSeverity.Warning, "Second", "Shown again");
-        if (!window.NoticeBar.IsOpen) throw new Exception("A notice after a close must open the notice bar again.");
+        if (!window.NoticeBar.IsOpen || !window.NoticePopup.IsOpen) throw new Exception("A notice after a close must open the notice bar again.");
         vm.Notice = null;
-        Console.WriteLine("PASS: the notice bar closes and opens again");
+        if (window.NoticePopup.IsOpen) throw new Exception("No notice must close the notice popup.");
+        Console.WriteLine("PASS: the notice floats over the graph, does not move the workspace, closes, and opens again");
     }
 
     // The renderer follows the application theme and keeps the graph.

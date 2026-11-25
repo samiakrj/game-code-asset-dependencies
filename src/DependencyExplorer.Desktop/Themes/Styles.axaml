@@ -100,6 +100,21 @@
     <Setter Property="Padding" Value="12,4" />
     <Setter Property="MinHeight" Value="28" />
   </Style>
+  <!-- The notice fades in and moves down a little each time its popup opens. -->
+  <Style Selector="Popup[IsOpen=True] > Border.notice">
+    <Style.Animations>
+      <Animation Duration="0:0:0.18" Easing="CubicEaseOut">
+        <KeyFrame Cue="0%">
+          <Setter Property="Opacity" Value="0" />
+          <Setter Property="TranslateTransform.Y" Value="-8" />
+        </KeyFrame>
+        <KeyFrame Cue="100%">
+          <Setter Property="Opacity" Value="1" />
+          <Setter Property="TranslateTransform.Y" Value="0" />
+        </KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
   <Style Selector="TabControl.compact TabItem">
     <Setter Property="FontSize" Value="13" />
     <Setter Property="MinHeight" Value="34" />

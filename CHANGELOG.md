@@ -32,6 +32,7 @@ The project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The graph draws its labels at full resolution. Small graphs show at 100 % zoom, and long names wrap between words.
 - The toolbar icons use their design size of 16 pixels.
 - Dialogs do not show minimize and maximize buttons.
+- Errors and warnings show in a floating bar at the top center of the workspace. The bar fades in over the panes and the graph, and the layout does not move.
 
 ### Fixed
 
