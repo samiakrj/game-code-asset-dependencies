@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using AnalysisApi.Shared;
 using AnalysisApi.Tests.TestSupport;
 using AnalysisApi.Unity;
@@ -19,8 +20,10 @@ public sealed class UnityAnalysisProgressTests
 
         Assert.AreEqual(20, remaining);
         Assert.AreEqual(0.5, fraction);
-        // A stage that runs longer than its last duration adds no negative time, and the bar stops below 100 %.
-        Assert.AreEqual((0, 0.99), StageEstimate.Compute(["unity"], history, [], "unity", 90, 90));
+        // A stage that runs longer than its last duration gives no time left, and the bar stops below 100 %.
+        Assert.AreEqual((null, 0.99), StageEstimate.Compute(["unity"], history, [], "unity", 90, 90));
+        // The later stages do not keep a fixed "time left" while the running stage overruns.
+        Assert.AreEqual((null, 0.9), StageEstimate.Compute(["unity", "roslyn.load"], history, [], "unity", 90, 90));
         // A planned stage without a recorded duration gives no estimate.
         Assert.AreEqual((null, null), StageEstimate.Compute(["unity", "write"], history, [], "unity", 1, 1));
     }
@@ -50,6 +53,9 @@ public sealed class UnityAnalysisProgressTests
         Assert.AreEqual("unity", first.Stage);
         Assert.IsNull(first.RemainingSeconds);
 
+        // A stage that overruns its recorded duration has no estimate. Record long stages, so the gated stage does not overrun.
+        var history = StageEstimate.ReadHistory(project.ProjectPath).ToDictionary(stage => stage.Key, _ => 3600.0);
+        File.WriteAllText(Path.Combine(UnityProjectPaths.GetDataDirectory(project.ProjectPath), "stage-times.json"), JsonSerializer.Serialize(history));
         var second = await RunGatedAsync(client, api, project);
         Assert.AreEqual("unity", second.Stage);
         Assert.IsNotNull(second.RemainingSeconds);
