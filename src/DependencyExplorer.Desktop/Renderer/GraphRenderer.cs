@@ -76,6 +76,7 @@ public sealed class GraphRenderer : NativeWebView
         [var c] when char.IsDigit(c) => Enum.TryParse<Key>("D" + c, out var key) ? key : null,
         ['K', 'e', 'y', .. var letter] => Enum.TryParse<Key>(letter, out var key) ? key : null,
         ['D', 'i', 'g', 'i', 't', .. var digit] => Enum.TryParse<Key>("D" + digit, out var key) ? key : null,
+        ['A', 'r', 'r', 'o', 'w', .. var arrow] => Enum.TryParse<Key>(arrow, out var key) ? key : null,
         _ => Enum.TryParse<Key>(code, out var key) ? key : null
     };
 

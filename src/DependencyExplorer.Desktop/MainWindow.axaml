@@ -12,6 +12,11 @@
     <KeyBinding Gesture="F5" Command="{Binding AnalyzeCommand}" />
     <KeyBinding Gesture="Ctrl+F5" Command="{Binding RebuildCommand}" />
     <KeyBinding Gesture="Escape" Command="{Binding CancelCommand}" />
+    <KeyBinding Gesture="Alt+Left" Command="{Binding GoBackCommand}" />
+    <KeyBinding Gesture="Alt+Right" Command="{Binding GoForwardCommand}" />
+    <!-- The graph sends the mouse back and forward buttons as these keys. -->
+    <KeyBinding Gesture="BrowserBack" Command="{Binding GoBackCommand}" />
+    <KeyBinding Gesture="BrowserForward" Command="{Binding GoForwardCommand}" />
   </Window.KeyBindings>
 
   <Window.Resources>
@@ -39,6 +44,9 @@
         <Separator />
         <MenuItem Header="_Explorer" InputGesture="Ctrl+B" Click="OnToggleExplorer" />
         <MenuItem Header="_Inspector" InputGesture="Ctrl+Alt+B" Click="OnToggleInspector" />
+        <Separator />
+        <MenuItem Header="_Back" InputGesture="Alt+Left" Command="{Binding GoBackCommand}" />
+        <MenuItem Header="F_orward" InputGesture="Alt+Right" Command="{Binding GoForwardCommand}" />
         <Separator />
         <MenuItem Header="_Find node" InputGesture="Ctrl+F" Click="OnFind" />
         <MenuItem Header="_Fit graph" InputGesture="Ctrl+0" Click="OnFit" />
@@ -217,6 +225,15 @@
         <Border Classes="toolbar" DockPanel.Dock="Top" Padding="8,4">
           <DockPanel>
             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="6">
+              <Button Classes="icon" Command="{Binding GoBackCommand}" ToolTip.Tip="Go back to the previous node. (Alt+Left)"
+                      ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Back">
+                <ui:FASymbolIcon Symbol="Back" />
+              </Button>
+              <Button Classes="icon" Command="{Binding GoForwardCommand}" ToolTip.Tip="Go forward to the next node. (Alt+Right)"
+                      ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Forward">
+                <ui:FASymbolIcon Symbol="Forward" />
+              </Button>
+              <Rectangle Classes="separator" />
               <Button Classes="icon" Click="OnFit" ToolTip.Tip="Fit the graph to the view. (Ctrl+0)" AutomationProperties.Name="Fit graph">
                 <ui:FASymbolIcon Symbol="FullScreenMaximize" />
               </Button>

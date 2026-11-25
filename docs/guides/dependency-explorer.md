@@ -80,6 +80,10 @@ Arrows point from a node to its dependency.
 Click a node in the graph or in a tab list to select it.
 Scroll to zoom. Drag the canvas to pan. Press Ctrl+0 to fit the graph.
 
+To go back to the previous node, click the back arrow above the graph, press Alt+Left, or press the mouse back button.
+To go forward again, click the forward arrow or press Alt+Right.
+The history keeps the last 50 nodes. A change of the graph mode or of the graphs clears it.
+
 ### Find a node
 
 Type a name, path, type, or ID in the search box, or press Ctrl+F.
@@ -222,6 +226,7 @@ Select **Help** > **About Refscope** to see the version and the licenses.
 | Ctrl+F | Find a node. |
 | Ctrl+1, Ctrl+2, Ctrl+3 | Show the Assets, Code, or Code ↔ Assets graph. |
 | Ctrl+0 | Fit the graph. |
+| Alt+Left, Alt+Right | Go back or forward to a node that you selected before. |
 | Ctrl+B | Show or hide the Explorer. |
 | Ctrl+Alt+B | Show or hide the Inspector. |
 
