@@ -15,18 +15,11 @@ See the [NativeWebView requirements](https://docs.avaloniaui.net/docs/app-develo
 From the repository root, run:
 
 ```powershell
-dotnet build GraphEngine.slnx
-dotnet run --project src/AnalysisApi
-```
-
-In a second terminal, run:
-
-```powershell
 dotnet run --project src/DependencyExplorer.Desktop
 ```
 
-The application connects to `http://127.0.0.1:5288`.
-Start the API separately. The API starts Unity for analysis.
+The application starts the Analysis API in its own process on a free loopback port.
+You do not start the API separately. The API starts Unity for analysis.
 
 The project pins Avalonia 12.1.6 and Avalonia.Controls.WebView 12.1.1.
 It includes Cytoscape.js 3.33.1 and its MIT license under `Renderer/Web/vendor`.
@@ -266,6 +259,7 @@ For the API rules, see [Remove the exporter and saved data](analysis-api.md#remo
 | Component | Responsibility |
 | --- | --- |
 | `AnalysisApi` | Validate the project, run Unity and extraction, and publish graph files. |
+| `ApiHost` | Start the Analysis API in the desktop process on a free loopback port. Stop it when the application closes. |
 | `AnalysisApiClient` | Send HTTP requests. Download the graphs and graph comparisons. Delete the saved data and the exporter. |
 | `AssetGraphEngine`, `CodeGraphEngine` | Load graphs and answer dependency queries. |
 | `CodeAssetGraphEngine`, `CodeAssetGraphAdapter` | Validate cross-graph relationships and query them using nodes from both base graphs. |
@@ -308,8 +302,8 @@ dotnet test --solution GraphEngine.slnx --no-build
 `DependencyExplorer.Tests` checks query direction, node details, and additional transitive and impact nodes.
 It also checks a 10,000-neighbor limit case, dense graphs, invalid inputs, HTTP contracts, errors, and project-folder validation.
 
-For a live desktop check, start AnalysisApi first.
-Then run:
+For a live desktop check, run these commands.
+The check starts the Analysis API in its own process.
 
 ```powershell
 $fixture = & ./tests/DependencyExplorer.Desktop.Smoke/Prepare-Fixture.ps1

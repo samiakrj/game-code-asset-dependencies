@@ -18,6 +18,9 @@ It then runs these steps:
 4. The API publishes the completed graph files.
 
 The API uses a connected Editor or starts Unity in the background.
+
+The desktop application starts the API in its own process on a free loopback port.
+Scripts and Swagger use the standalone API on port 5288.
 The [CLI](guides/code-extraction.md) can also read data that Unity already exported.
 
 Roslyn identifies the meaning of a C# expression.
