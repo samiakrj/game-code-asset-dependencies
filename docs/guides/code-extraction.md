@@ -4,7 +4,7 @@ The extractor analyzes the active Unity **Editor** compilation.
 It creates code nodes for source types in `Assets/`, registered packages, and generated source files.
 The asset scan includes imported files in `Assets/` and `Packages/`, including scripts and DLLs.
 
-For setup, read [Prerequisites](../getting-started.md#prerequisites).
+For setup, read [Prerequisites](../getting-started.md#install-refscope).
 Run the commands below from the repository root.
 
 Source generators run inside the extractor process.
