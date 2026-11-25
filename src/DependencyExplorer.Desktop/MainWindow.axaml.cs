@@ -78,6 +78,7 @@ public sealed partial class MainWindow : Window
         };
         CommitBox.AddHandler(KeyDownEvent, OnCommitKeyDown, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, OnRightPress, RoutingStrategies.Tunnel);
+        AddHandler(PointerPressedEvent, OnHistoryButton, RoutingStrategies.Tunnel);
         Closing += (_, _) => SaveSettings();
         Closed += (_, _) => ViewModel.Close();
     }
@@ -190,6 +191,20 @@ public sealed partial class MainWindow : Window
         if (args.Key != Key.Enter) return;
         args.Handled = true;  // Otherwise the combo box opens the list again.
         await ViewModel.GitChanges.ApplyRevisionAsync(CommitBox.Text);
+    }
+
+    // The mouse back and forward buttons step through the selected nodes, as in a browser. The graph sends its own as keys.
+    private void OnHistoryButton(object? sender, PointerPressedEventArgs args)
+    {
+        var command = args.GetCurrentPoint(this).Properties.PointerUpdateKind switch
+        {
+            PointerUpdateKind.XButton1Pressed => ViewModel.GoBackCommand,
+            PointerUpdateKind.XButton2Pressed => ViewModel.GoForwardCommand,
+            _ => null
+        };
+        if (command is null) return;
+        args.Handled = true;
+        if (command.CanExecute(null)) command.Execute(null);
     }
 
     // Opens the node menu on a right click in any node list. An item of the Changes list has no node, so it opens no menu.

@@ -21,6 +21,12 @@ public sealed partial class MainViewModel : ObservableObject
     private ChangesView? _changesView;
     private int _selectionVersion;
     private bool _closed;
+    // ponytail: a list with a cursor, like browser history. A new selection after Back drops the forward entries.
+    private readonly List<string> _history = [];
+    private int _historyIndex = -1;
+
+    /// <summary>The largest number of selected nodes that Back and Forward remember. The oldest entry goes first.</summary>
+    public const int MaxHistory = 50;
 
     /// <param name="http">A client for the Analysis API. The caller owns it.</param>
     public MainViewModel(HttpClient http, IShellDialogs dialogs)
@@ -94,6 +100,17 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>Selects a node, for example after a click in the graph.</summary>
     public Task SelectNodeAsync(string id) => SelectAsync(id);
+
+    public bool CanGoBack => _historyIndex > 0;
+    public bool CanGoForward => _historyIndex < _history.Count - 1;
+
+    /// <summary>Selects the node that was selected before the current one.</summary>
+    [RelayCommand(CanExecute = nameof(CanGoBack))]
+    private void GoBack() => _ = SelectAsync(_history[--_historyIndex]);
+
+    /// <summary>Selects the node again that <see cref="GoBackCommand"/> left.</summary>
+    [RelayCommand(CanExecute = nameof(CanGoForward))]
+    private void GoForward() => _ = SelectAsync(_history[++_historyIndex]);
 
     /// <summary>Shows the details of an edge that the user clicked in the graph.</summary>
     public void ShowEdge(ViewEdge edge) => Inspector.ShowEdge(edge, ActiveGraph);
@@ -391,12 +408,36 @@ public sealed partial class MainViewModel : ObservableObject
         Inspector.Section = InspectorViewModel.NodeSection;
         ViewStatus = "";
         GraphView = GraphViewModel.Empty;
+        // The node IDs belong to the graph that the selection leaves, so the history starts again.
+        _history.Clear();
+        _historyIndex = -1;
+        NotifyHistoryChanged();
+    }
+
+    // Adds a node to the history. The current entry is not added again, so Back, Forward, and a refresh add nothing.
+    private void Visit(string id)
+    {
+        if (_historyIndex < 0 || _history[_historyIndex] != id)
+        {
+            _history.RemoveRange(_historyIndex + 1, _history.Count - _historyIndex - 1);
+            _history.Add(id);
+            if (_history.Count > MaxHistory) _history.RemoveAt(0);
+            _historyIndex = _history.Count - 1;
+        }
+        NotifyHistoryChanged();
+    }
+
+    private void NotifyHistoryChanged()
+    {
+        GoBackCommand.NotifyCanExecuteChanged();
+        GoForwardCommand.NotifyCanExecuteChanged();
     }
 
     private async Task SelectAsync(string id, bool keepQueryTab = false, bool fromChanges = false)
     {
         var graph = ActiveGraph;
         if (graph is null) return;
+        Visit(id);
         _selected = id;
         Explorer.Highlight(id);
         var version = ++_selectionVersion;
