@@ -54,6 +54,9 @@ internal static class Smoke
 
     private static async Task RunAsync(MainWindow window, MainViewModel vm, AnalysisApiClient api)
     {
+        // The start page hides the graph while no project is open. The renderer checks need it, so show it for the whole run.
+        window.StartPage.IsVisible = false;
+        window.GraphArea.IsVisible = true;
         var renderer = window.Renderer;
         await UntilAsync(async () => await renderer.InvokeScript("typeof window.renderGraph === 'function'") == "true", 30);
         await AssertCountAsync(renderer, 0);

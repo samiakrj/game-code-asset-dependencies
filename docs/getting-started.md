@@ -68,13 +68,13 @@ The manual asset scanner uses the name `scan_output.json`. Its format matches `a
 
 ## View a graph
 
-For the desktop application, start this command in a second terminal:
+To start the desktop application, run this command. The application starts the Analysis API itself.
 
 ```sh
 dotnet run --project src/DependencyExplorer.Desktop
 ```
 
-1. Click **Open** to select the Unity project folder.
+1. On the start page, click **Open project…** and select the Unity project folder.
 2. Click **Analyze**.
 3. In the **Graph** box, select **Assets**, **Code**, or **Code ↔ Assets**.
 4. Select a node to display its dependencies.
