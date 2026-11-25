@@ -230,6 +230,7 @@ Addressables type checks are separate from Resources prefab-component checks.
 An ambiguous single load keeps all candidates.
 Its sites use `isPotential: true`, with an `AmbiguousAssetLoad` diagnostic.
 For `"actors/" + selectedName`, matching catalog entries become potential targets.
+A key that can match more than 100 assets gives no edges. It gives one `BroadAssetKey` diagnostic.
 An unresolved key produces a diagnostic.
 
 <a id="boundaries-and-diagnostics"></a>
