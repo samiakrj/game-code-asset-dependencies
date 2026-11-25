@@ -7,11 +7,11 @@
     <rect x="530" y="47" width="540" height="170" rx="36" transform="rotate(6.5 800 132)"/>
     <rect x="62" y="405" width="773" height="272" rx="40" mask="url(#name)"/>
     <rect x="540" y="888" width="545" height="175" rx="40" transform="rotate(-10 812 975)"/>
-    <path d="M433 254 531 305 430 378Z"/>
-    <path d="M749 752 793 869 673 833Z"/>
+    <path d="M425 379 441 266 534 348Z"/>
+    <path d="M772 855 662 825 755 743Z"/>
   </g>
   <g fill="none" stroke="currentColor" stroke-width="26" stroke-linecap="round">
-    <path d="M780 248C735 296 708 318 655 312C600 306 545 262 505 252"/>
-    <path d="M432 727C480 772 512 800 565 794C620 788 668 758 712 800"/>
+    <path d="M785 250C700 345 590 190 478 318"/>
+    <path d="M425 722C515 835 625 690 718 795"/>
   </g>
 </svg>
