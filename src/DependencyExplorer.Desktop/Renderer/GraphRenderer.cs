@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Avalonia.Controls;
+using Avalonia.Platform;
 using DependencyExplorer.Core;
 
 namespace DependencyExplorer.Desktop.Renderer;
@@ -8,6 +9,7 @@ public sealed class GraphRenderer : NativeWebView
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private GraphViewModel _pending = GraphViewModel.Empty;
+    private string _theme = "light";
     private bool _ready;
     public event Action<string>? NodeSelected;
     public event Action<ViewEdge>? EdgeSelected;
@@ -15,10 +17,17 @@ public sealed class GraphRenderer : NativeWebView
 
     public GraphRenderer()
     {
+        // Keep the browser data outside the application folder. An update can replace that folder, and it can be read-only.
+        EnvironmentRequested += (_, args) =>
+        {
+            if (args is WindowsWebView2EnvironmentRequestedEventArgs windows)
+                windows.UserDataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Refscope", "WebView2");
+        };
         NavigationCompleted += async (_, args) =>
         {
             _ready = args.IsSuccess;
             if (!_ready) { Failed?.Invoke("The local renderer could not load. Check the WebView2 runtime."); return; }
+            await SetThemeAsync(_theme);
             await LoadGraphAsync(_pending);
         };
         WebMessageReceived += (_, args) =>
@@ -57,6 +66,15 @@ public sealed class GraphRenderer : NativeWebView
             var result = await InvokeScript($"window.renderGraph({JsonSerializer.Serialize(view, JsonOptions)})");
             if (result != "true") Failed?.Invoke("The graph renderer did not complete. Check the bundled renderer files and WebView2 runtime.");
         }
+        catch (Exception error) { Failed?.Invoke("Renderer error: " + error.Message); }
+    }
+
+    /// <summary>Applies the <c>light</c> or <c>dark</c> colors. Keeps the graph, zoom, and pan.</summary>
+    public async Task SetThemeAsync(string theme)
+    {
+        _theme = theme;
+        if (!_ready) return;
+        try { await InvokeScript($"window.setTheme({JsonSerializer.Serialize(theme)})"); }
         catch (Exception error) { Failed?.Invoke("Renderer error: " + error.Message); }
     }
 

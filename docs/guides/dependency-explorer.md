@@ -4,7 +4,7 @@ Unity Dependency Explorer is the Avalonia desktop application.
 It displays related nodes after you select an asset or code type.
 It uses the existing Analysis API and graph engines.
 
-The application supports **Asset Graph**, **Code Graph**, and **Code-Asset Graph**.
+The application supports three graph modes: **Assets**, **Code**, and **Code ↔ Assets**.
 
 ## Build and run
 
@@ -30,12 +30,12 @@ The renderer loads its JavaScript files from the application directory.
 1. Install the Editor version required by the project.
 2. Save all scene, prefab, and asset changes.
 3. If the exporter package is absent, close Unity before analysis.
-4. Click **Browse…**.
+4. Click **Open** in the toolbar, or press Ctrl+O.
 5. Select the project root folder.
 6. Click **Analyze**.
 7. If the exporter package is absent, click **Install package**.
 8. Wait for **Analysis completed**.
-9. Select **Asset Graph**, **Code Graph**, or **Code-Asset Graph**.
+9. In the **Graph** box, select **Assets**, **Code**, or **Code ↔ Assets**.
 10. Enter a name, path, type, qualified name, or ID in the search field.
 11. Select a result.
 
@@ -59,10 +59,10 @@ The **Unity must be closed** dialog opens. Save your work, close Unity, and clic
 ## Saved graphs
 
 The application loads the saved graphs when you select a project root.
-Click **Browse…**, or type or paste the path.
+Click **Open**, or type or paste the path in the toolbar.
 After you stop typing for 0.5 seconds, the application loads the graphs.
 An incomplete path does not show an error.
-The status line shows when the API created the graphs and if they are current:
+The status bar shows when the API created the graphs and if they are current:
 
 | Status | Next step |
 | --- | --- |
@@ -80,7 +80,7 @@ Use a more specific search to find other nodes.
 
 | Control | Action |
 | --- | --- |
-| **Show connected nodes only** | Hide nodes that have no dependency and no dependent in the current mode. |
+| **Connected only** | Hide nodes that have no dependency and no dependent in the current mode. |
 | **Packages** | Show or hide the nodes of each package under `Packages/`. |
 
 The list hides the exporter package `com.gamedev.asset-dependency-visualizer` by default.
@@ -107,18 +107,30 @@ To show the nodes of a commit:
 To use a commit that is not in the list, type its SHA or another git revision, for example `HEAD~3`. Then press Enter.
 
 The node list shows only the matched nodes. The canvas gives them a gold border.
-The text next to the selector gives the number of changed files, matched nodes, and files that match no node.
-Click **Refresh** to read the commit history and the git changes again, for example after you edit a file.
+The text under the selector gives the number of changed files, matched nodes, and files that match no node.
+Click the refresh button next to the selector to read the commit history and the git changes again, for example after you edit a file.
 Hover over the text to see the files that match no node, for example deleted files.
 The project must be in a git repository.
 An analysis or a project change sets the selector to **All**.
+
+## Appearance
+
+Select **View** > **Theme** > **System**, **Light**, or **Dark**.
+**System** follows the Windows setting. The graph canvas uses the same theme.
+
+## Side panes
+
+Drag the edge of the **Explorer** or the **Inspector** pane to change its width.
+If you drag a pane narrower than 200 pixels, it collapses to a thin tab.
+To open a collapsed pane, click its tab or drag its edge.
+Press Ctrl+B to show or hide the **Explorer**. Press Ctrl+Alt+B to show or hide the **Inspector**.
 
 ## Focus and readability
 
 The canvas shows at most **60 nodes** and **180 directed edges**.
 It gives priority to the selected node and its direct relationships.
 The complete query results remain available in the lists.
-The status line reports nodes and edges that the canvas omits.
+The text above the canvas reports nodes and edges that the canvas omits.
 
 | Control | Action |
 | --- | --- |
@@ -126,15 +138,15 @@ The status line reports nodes and edges that the canvas omits.
 | Click a graph edge | Show the edge on the **Edge** tab. See [Details panel](#details-panel). |
 | Right-click a node in a list | Open the node menu. See [Node menu](#node-menu). |
 | Click a query-list item | Select that item as the new node. |
-| **Include transitive** | Add indirect dependencies to the canvas. |
-| **Include impact** | Add nodes that can depend on the selected node. |
-| **Fit graph** | Fit the visible graph inside the canvas. |
+| **Transitive** | Add indirect dependencies to the canvas. |
+| **Impact** | Add nodes that can depend on the selected node. |
+| Fit button, or Ctrl+0 | Fit the visible graph inside the canvas. |
 | Mouse wheel | Zoom. |
 | Drag the canvas | Pan. |
-| **Analyze** | Update the changed graphs. |
-| **Rebuild** | Create all graphs again. Use after you rename a serialized field. |
-| **Cancel** | Cancel the HTTP operation. |
-| **Clean up…** | Delete the saved graphs or remove the exporter. See [Clean up a project](#clean-up-a-project). |
+| **Analyze**, or F5 | Update the changed graphs. |
+| **Rebuild**, or Ctrl+F5 | Create all graphs again. Use after you rename a serialized field. |
+| **Cancel**, or Esc | Cancel the HTTP operation. |
+| **File** > **Clean up project…** | Delete the saved graphs or remove the exporter. See [Clean up a project](#clean-up-a-project). |
 
 ![The selected node uses its dependencies. Its dependents can be affected by a change.](../images/dependency-queries.svg)
 
@@ -164,7 +176,7 @@ The right side of the window has these tabs:
 | --- | --- |
 | **Node** | Details of the selected node. Below them, the query tabs **Dependencies**, **Dependents**, **Transitive**, **Impact**, and **Changes**. |
 | **Edge** | The source, target, relationship, and code file of the clicked edge. For a Code-Asset edge, also each reference site with its kind, member, line, and column. |
-| **Diagnostics** | Code-Asset diagnostics, for example an unresolved dynamic load key. The tab shows only in **Code-Asset Graph** mode, and only when diagnostics exist. |
+| **Diagnostics** | Code-Asset diagnostics, for example an unresolved dynamic load key. The tab shows only in **Code ↔ Assets** mode, and only when diagnostics exist. |
 
 A node selection opens the **Node** tab. An edge click opens the **Edge** tab.
 On the **Diagnostics** tab, a diagnostic that names a C# file shows its code as a button. Click the button to open the file.
@@ -182,7 +194,7 @@ Right-click a node in the node list, or in the **Dependencies**, **Dependents**,
 | **Copy ID** | Copy the node ID. |
 
 The application finds a package file in `Packages/` or in `Library/PackageCache/`.
-If the file does not exist, the status line shows an error.
+If the file does not exist, the notice bar shows an error.
 
 ## Analysis and errors
 
@@ -200,10 +212,10 @@ A graph-mode change clears the selection and canvas.
 
 ### Stage times
 
-After an analysis, the status line shows the stage groups that took the most time.
+After an analysis, the status bar shows the stage groups that took the most time.
 For example: **(Unity 22.8 s, Roslyn 9.4 s)**.
 It shows each group that takes at least 0.1 s and at least 10 % of the total time.
-To see the time of each stage, hold the pointer on the status line.
+To see the time of each stage, hold the pointer on the clock icon in the status bar.
 
 | Stage | Work | Group |
 | --- | --- | --- |
@@ -217,7 +229,7 @@ Publication is not a stage, so the sum of the stages is a little less than the t
 
 ### Changes tab
 
-After an analysis publishes new graphs, the status line gives the number of changes.
+After an analysis publishes new graphs, the status bar gives the number of changes.
 For example: **Changes: +1 / −0 code nodes, +3 / −0 code edges.**
 
 The **Changes** tab lists the nodes that the analysis added or removed in the current mode.
@@ -226,7 +238,7 @@ The **Changes** tab lists the nodes that the analysis added or removed in the cu
 - Removed nodes are gray. You cannot select them, because the graph does not contain them.
 - The summary gives the number of added and removed edges. The tab does not list edges.
 
-![The Changes tab after a C# change. The status line gives the stage time and the changes. The added class is selected.](../images/dependency-explorer-changes.png)
+![The Changes tab after a C# change. The status bar gives the stage time and the changes. The added class is selected.](../images/dependency-explorer-changes.png)
 
 The tab compares the new graphs with the graphs that they replaced.
 The API keeps only these two graph sets.
@@ -236,7 +248,7 @@ A graph-mode change updates the tab.
 ## Clean up a project
 
 1. Close the project in Unity.
-2. Click **Clean up…**.
+2. Click **File** > **Clean up project…**.
 3. Select one or both items:
    - **Delete saved graphs and cache** deletes `Library/CodeGraphExtractor/`. The API also removes its cached Roslyn results.
    - **Remove the exporter package** deletes `Packages/com.gamedev.asset-dependency-visualizer/`.
@@ -317,7 +329,7 @@ You can also supply another disposable project with a dependency in each graph m
 That project must be a git repository that contains `Assets/ExplorerSmokeComponent.cs`.
 
 The test opens the real application and runs analysis.
-It checks the empty canvas, selection, JavaScript node clicks, details, and **Fit graph** in all three modes.
+It checks the empty canvas, selection, JavaScript node clicks, details, and the fit button in all three modes.
 It also checks these items:
 
 - If the fixture has no exporter, **Cancel** in the consent dialog leaves the manifest, the package, and the graphs unchanged.
