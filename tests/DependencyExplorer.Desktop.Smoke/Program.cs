@@ -66,17 +66,76 @@ internal sealed class SmokeApp : Application
         }
         Field<TextBox>(window, "_path").Text = Program.ProjectPath;
         var analyze = Field<Button>(window, "_analyze");
+        var api = new AnalysisApiClient(Field<HttpClient>(window, "_http"));
+        var before = await api.GetProjectInfoAsync(Program.ProjectPath, CancellationToken.None);
+        var desktop = (IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!;
+        Window? ConsentDialog() => desktop.Windows.SingleOrDefault(w => w.Title == "Required Unity package is missing");
+        void ClickDialogButton(Window dialog, string label) => dialog.GetVisualDescendants().OfType<Button>()
+            .Single(button => Equals(button.Content, label)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+        if (!before.IsExporterPackageInstalled)
+        {
+            var manifestPath = Path.Combine(Program.ProjectPath, "Packages", "manifest.json");
+            var manifest = await File.ReadAllBytesAsync(manifestPath);
+            analyze.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await UntilAsync(() => Task.FromResult(ConsentDialog() is not null), 10);
+            ClickDialogButton(ConsentDialog()!, "Cancel");
+            await UntilAsync(() => Task.FromResult(analyze.IsEnabled), 10);
+            var cancelled = await api.GetProjectInfoAsync(Program.ProjectPath, CancellationToken.None);
+            var manifestAfterCancel = await File.ReadAllBytesAsync(manifestPath);
+            if (Field<TextBlock>(window, "_status").Text != "Analysis cancelled. The required Unity exporter package was not installed."
+                || cancelled.IsExporterPackageInstalled || cancelled.Snapshot?.Id != before.Snapshot?.Id
+                || !manifest.SequenceEqual(manifestAfterCancel))
+                throw new Exception("Cancelling the exporter prompt must leave the package, manifest, and graph snapshot untouched.");
+            Console.WriteLine("PASS: missing exporter prompts before analysis and cancellation leaves the project unchanged");
+
+            // Hold the same project lock file that the API checks before installing the exporter.
+            var tempDirectory = Path.Combine(Program.ProjectPath, "Temp");
+            Directory.CreateDirectory(tempDirectory);
+            using (var editorLock = new FileStream(Path.Combine(tempDirectory, "UnityLockfile"),
+                FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+            {
+                analyze.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await UntilAsync(() => Task.FromResult(ConsentDialog() is not null), 10);
+                ClickDialogButton(ConsentDialog()!, "Install package");
+                Window? CloseUnityDialog() => desktop.Windows.SingleOrDefault(w => w.Title == "Unity must be closed");
+                await UntilAsync(() => Task.FromResult(CloseUnityDialog() is not null), 10);
+                var dialog = CloseUnityDialog()!;
+                if (analyze.IsEnabled || !dialog.GetVisualDescendants().OfType<TextBlock>().Any(text =>
+                    text.Text == "Please save your work, close the Unity Editor, then click Analyze again."))
+                    throw new Exception("Expected a blocking dialog with instructions to close Unity.");
+                ClickDialogButton(dialog, "OK");
+                await UntilAsync(() => Task.FromResult(analyze.IsEnabled), 10);
+                var blocked = await api.GetProjectInfoAsync(Program.ProjectPath, CancellationToken.None);
+                var manifestAfterConflict = await File.ReadAllBytesAsync(manifestPath);
+                if (blocked.IsExporterPackageInstalled || blocked.Snapshot?.Id != before.Snapshot?.Id
+                    || !manifest.SequenceEqual(manifestAfterConflict))
+                    throw new Exception("The open Editor must block package installation and graph publication.");
+                Console.WriteLine("PASS: open Editor blocks installation and shows instructions to close Unity and retry");
+            }
+        }
         var status = "";
         // The first import of a new project writes .meta files and settings, so analyze twice before the reuse checks.
         for (var run = 0; run < 2; run++)
         {
             analyze.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (analyze.IsEnabled) throw new Exception("Analyze did not enter busy state.");
-            await UntilAsync(() => Task.FromResult(analyze.IsEnabled), 600);
+            if (run == 0 && !before.IsExporterPackageInstalled)
+            {
+                await UntilAsync(() => Task.FromResult(ConsentDialog() is not null), 10);
+                ClickDialogButton(ConsentDialog()!, "Install package");
+            }
+            await UntilAsync(() =>
+            {
+                if (ConsentDialog() is not null) throw new Exception("Unexpected exporter confirmation.");
+                return Task.FromResult(analyze.IsEnabled);
+            }, 600);
             status = Field<TextBlock>(window, "_status").Text ?? "";
             Console.WriteLine(status);
             if (!status.StartsWith("Analysis completed") && !status.StartsWith("The graphs are current")) throw new Exception(status);
         }
+        var after = await api.GetProjectInfoAsync(Program.ProjectPath, CancellationToken.None);
+        if (!after.IsExporterPackageInstalled) throw new Exception("Analysis did not install the exporter after consent.");
         await AssertCountAsync(renderer, 0);
         // Opening a project loads its published graphs without an analysis.
         Field<TextBox>(window, "_path").Text = "";
