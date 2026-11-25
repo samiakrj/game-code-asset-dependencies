@@ -48,6 +48,17 @@ public sealed class SettingsTests
     }
 
     [TestMethod]
+    public void NullRecentProjectsGiveAnEmptyList()
+    {
+        Directory.CreateDirectory(_folder);
+        System.IO.File.WriteAllText(File, """{ "recentProjects": null }""");
+        Assert.AreEqual(0, new SettingsStore(File).Load().RecentProjects.Count);
+
+        System.IO.File.WriteAllText(File, """{ "recentProjects": ["C:/a", null] }""");
+        CollectionAssert.AreEqual(new[] { "C:/a" }, new SettingsStore(File).Load().RecentProjects.ToArray());
+    }
+
+    [TestMethod]
     public void NullPathKeepsNothing()
     {
         var store = new SettingsStore(null);
