@@ -239,7 +239,9 @@ Read `title` for the error summary and `detail` for the cause.
 | 500 | Unexpected server error. |
 
 A 409 response identifies a busy project, unsaved changes, active Play Mode, or an Editor connection failure.
-It can also indicate a missing asset graph or an initial package installation that requires Unity to close.
+It can also indicate an initial package installation that requires Unity to close.
+A request that reuses all graphs does not check the Editor for unsaved changes.
+To check them, save the project or set `rebuild` to `true`.
 For cleanup routes, it can indicate a declared or linked exporter, an open Editor, or a locked file.
 An Editor-version mismatch returns 422.
 

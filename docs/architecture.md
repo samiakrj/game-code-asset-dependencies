@@ -55,6 +55,7 @@ The package `unity/com.gamedev.asset-dependency-visualizer` runs in the Editor.
 
 API exports require saved data.
 The API returns 409 for unsaved scene, prefab, or asset changes.
+A request that reuses all graphs runs no export. It does not check the Editor for unsaved changes.
 It also returns 409 when an open Editor has no active connection.
 
 ## Code extraction and asset resolution
