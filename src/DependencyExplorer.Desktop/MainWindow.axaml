@@ -129,11 +129,19 @@
       </DockPanel>
     </Border>
 
-    <!-- A problem that needs action. Hidden when there is none. -->
-    <!-- The code-behind shows the bar. Its close button sets IsOpen itself, which would replace a binding. -->
-    <ui:FAInfoBar x:Name="NoticeBar" DockPanel.Dock="Top" Margin="8,8,8,0" IsVisible="False" Closed="OnNoticeClosed"
-                  Title="{Binding Notice.Title}" Message="{Binding Notice.Message}"
-                  Severity="{Binding Notice.Severity, Converter={x:Static local:MainWindow.SeverityConverter}}" />
+    <!-- A problem that needs action. It floats over the top center of the workspace, so the layout does not move. -->
+    <!-- A popup is a separate window, so it shows above the web view. The code-behind opens it. -->
+    <!-- The close button sets IsOpen on the bar itself, which would replace a binding. -->
+    <Popup x:Name="NoticePopup" DockPanel.Dock="Top" PlacementTarget="{Binding #Workspace}" Placement="AnchorAndGravity"
+           PlacementAnchor="Top" PlacementGravity="Bottom" VerticalOffset="4" IsLightDismissEnabled="False">
+      <!-- The margin leaves space for the shadow. The solid background hides the content under a tinted bar. -->
+      <Border Classes="notice" Margin="12" Background="{DynamicResource PanelBackgroundBrush}" CornerRadius="8"
+              BoxShadow="0 4 16 0 #40000000">
+        <ui:FAInfoBar x:Name="NoticeBar" Width="560" Closed="OnNoticeClosed"
+                      Title="{Binding Notice.Title}" Message="{Binding Notice.Message}"
+                      Severity="{Binding Notice.Severity, Converter={x:Static local:MainWindow.SeverityConverter}}" />
+      </Border>
+    </Popup>
 
     <!-- A side pane dragged narrower than its minimum collapses to a tab. A click on the tab or a drag of the splitter opens it again. -->
     <Grid x:Name="Workspace" ColumnDefinitions="300,*,420" Margin="8">
