@@ -9,6 +9,10 @@
   <Style Selector="ui|FASymbolIcon">
     <Setter Property="FontSize" Value="16" />
   </Style>
+  <!-- The FluentAvalonia 3.1 theme shows the selected item under the text box of an editable combo box. Hide it. -->
+  <Style Selector="ComboBox[IsEditable=True] /template/ ContentPresenter#ContentPresenter">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
 
   <!-- Bars and panels -->
   <Style Selector="Border.toolbar">
