@@ -19,6 +19,8 @@ The project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The window uses the Refscope icon.
 - A `Release` workflow. A `v*` tag publishes the installer, the portable archive, the update packages, and the Unity exporter tarball to GitHub Releases.
 - **Help** > **Check for updates** downloads a newer release and restarts the application.
+- The progress bar shows the running stage, the elapsed time, and the estimated time left of an analysis. The estimate uses the stage times of the last analysis. The first analysis of a project has no estimate.
+- `GET /api/unity/analysis/progress` reports the running stage and the estimated time left.
 - A step-by-step user guide with annotated screenshots. Run `dotnet run tools/annotate-screenshots.cs -- <folder>` to draw the numbered boxes again.
 
 ### Changed

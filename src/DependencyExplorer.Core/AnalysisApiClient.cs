@@ -59,6 +59,14 @@ public sealed class AnalysisApiClient(HttpClient http)
         return await ReadJsonAsync<GraphDiff>(response, "graph comparison", token);
     }
 
+    /// <summary>Reports the running analysis of the project. Returns null when no analysis runs.</summary>
+    public async Task<AnalysisProgress?> GetProgressAsync(string projectPath, CancellationToken token)
+    {
+        using var response = await http.GetAsync(Route("analysis/progress", projectPath), token);
+        if (response.StatusCode == HttpStatusCode.NoContent) return null;
+        return await ReadJsonAsync<AnalysisProgress>(response, "analysis progress", token);
+    }
+
     /// <summary>Deletes <c>Library/CodeGraphExtractor/</c> and the Roslyn results that the API keeps for the project.</summary>
     public async Task DeleteProjectDataAsync(string projectPath, CancellationToken token)
     {

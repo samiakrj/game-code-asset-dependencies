@@ -53,6 +53,12 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty] public partial string StatusText { get; private set; } = "Ready. Open a Unity project.";
 
+    /// <summary>The completed fraction of the running analysis. Null when it is unknown: the progress bar then moves without a value.</summary>
+    [ObservableProperty] public partial double? ProgressFraction { get; private set; }
+
+    /// <summary>The stage, the elapsed time, and the time left of the running analysis. Null when no analysis runs.</summary>
+    [ObservableProperty] public partial string? ProgressText { get; private set; }
+
     /// <summary>The time of each stage of the last analysis. Null before an analysis.</summary>
     [ObservableProperty] public partial string? StageTimes { get; private set; }
 
@@ -246,6 +252,23 @@ public sealed partial class MainViewModel : ObservableObject
         else ResetProject();
     }
 
+    // Reads the progress of the running analysis twice a second. A failed read skips one update; the analysis does not depend on it.
+    private async Task PollProgressAsync(string path, CancellationToken token)
+    {
+        while (true)
+        {
+            try
+            {
+                await Task.Delay(500, token);
+                if (await _api.GetProgressAsync(path, token) is not { } progress || !IsCurrentProject(path)) continue;
+                ProgressFraction = progress.Fraction;
+                ProgressText = AnalysisSummary.DescribeProgress(progress);
+            }
+            catch (OperationCanceledException) { return; }
+            catch (Exception) { /* The next read can succeed. */ }
+        }
+    }
+
     private async Task RunAnalysisAsync(bool rebuild)
     {
         if (_analysis is not null) return;
@@ -268,7 +291,19 @@ public sealed partial class MainViewModel : ObservableObject
             StatusText = rebuild
                 ? "Rebuilding… Unity import and extraction may take several minutes."
                 : "Analyzing… Unchanged graphs are reused. Unity runs only when assets, settings, or the C# file list changed.";
-            var result = await _api.AnalyzeAsync(path, token, rebuild);
+            ExtractionResult result;
+            using (var polling = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                var poll = PollProgressAsync(path, polling.Token);
+                try { result = await _api.AnalyzeAsync(path, token, rebuild); }
+                finally
+                {
+                    await polling.CancelAsync();
+                    await poll;
+                    ProgressFraction = null;
+                    ProgressText = null;
+                }
+            }
             // Keep the loaded graphs, their changes, and the selection when the API reused the published set.
             if (result.SnapshotId == _loadedSnapshotId)
             {
