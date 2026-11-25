@@ -28,7 +28,6 @@ public sealed partial class MainViewModel : ObservableObject
     {
         _api = new AnalysisApiClient(http);
         _dialogs = dialogs;
-        ApiAddress = http.BaseAddress?.ToString() ?? "";
         Explorer = new ExplorerViewModel(id => id == _selected ? Task.CompletedTask : SelectAsync(id));
         Inspector = new InspectorViewModel((id, fromChanges) =>
             fromChanges && id == _selected ? Task.CompletedTask : SelectAsync(id, fromChanges: fromChanges));
@@ -38,9 +37,6 @@ public sealed partial class MainViewModel : ObservableObject
     public ExplorerViewModel Explorer { get; }
     public InspectorViewModel Inspector { get; }
     public GitChangesViewModel GitChanges { get; }
-
-    /// <summary>The address of the Analysis API.</summary>
-    public string ApiAddress { get; }
 
     /// <summary>The graph mode names, in <see cref="GraphMode"/> order.</summary>
     public static IReadOnlyList<string> Modes { get; } = ["Assets", "Code", "Code ↔ Assets"];
@@ -78,7 +74,8 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>The focused graph that the renderer shows.</summary>
     [ObservableProperty] public partial GraphViewModel GraphView { get; private set; } = GraphViewModel.Empty;
 
-    [ObservableProperty] public partial string ViewStatus { get; set; } = "Select a node to begin.";
+    /// <summary>The size of the focused graph. Empty when no node is selected: the canvas then shows its own hint.</summary>
+    [ObservableProperty] public partial string ViewStatus { get; set; } = "";
 
     /// <summary>The node counts of the loaded graphs. Empty before a project loads.</summary>
     [ObservableProperty] public partial string GraphSummary { get; private set; } = "";
@@ -214,9 +211,9 @@ public sealed partial class MainViewModel : ObservableObject
                 status = "No saved graphs. Analyze to create them. Save Unity changes before continuing.";
             // Keep the changes of this session's analysis only while they describe the loaded set.
             else if (await LoadGraphsAsync(path, snapshot.Id, _analysisChanges?.SnapshotId == snapshot.Id ? _analysisChanges : null,
-                _analysis.Token) is { } counts)
-                status = $"Loaded saved graphs{AnalysisSummary.DescribeSnapshot(snapshot)}: {counts}. " +
-                    AnalysisSummary.DescribeFreshness(info.Changes);
+                _analysis.Token) is not null)
+                // The status bar shows the counts apart, so the message leaves them out.
+                status = $"Loaded saved graphs{AnalysisSummary.DescribeSnapshot(snapshot)}. " + AnalysisSummary.DescribeFreshness(info.Changes);
         }
         catch (OperationCanceledException) { status = "Loading cancelled."; }
         catch (Exception error)
@@ -268,8 +265,8 @@ public sealed partial class MainViewModel : ObservableObject
             if (_closed) return;
             if (counts is null) { ResetProject(); return; }
             var reused = result.ReusedGraphs.Count > 0 ? $" Reused: {string.Join(", ", result.ReusedGraphs)}." : "";
-            StatusText = $"Analysis completed in {result.DurationSeconds:N1} s{AnalysisSummary.DescribeLargestStages(result)}: {counts}.{reused}"
-                + $"{changes?.Describe()} Select or search for a node to explore.";
+            StatusText = $"Analysis completed in {result.DurationSeconds:N1} s{AnalysisSummary.DescribeLargestStages(result)}.{reused}"
+                + changes?.Describe();
             StageTimes = AnalysisSummary.DescribeStageTimes(result);
         }
         catch (OperationCanceledException) { StatusText = "Analysis cancelled or timed out. No new graph is displayed."; }
@@ -334,7 +331,7 @@ public sealed partial class MainViewModel : ObservableObject
         Explorer.Highlight(null);
         Inspector.Clear(_changesView);
         Inspector.Section = InspectorViewModel.NodeSection;
-        ViewStatus = "Select or search for a node. No full-project graph is rendered.";
+        ViewStatus = "";
         GraphView = GraphViewModel.Empty;
     }
 
@@ -349,15 +346,14 @@ public sealed partial class MainViewModel : ObservableObject
         var impact = IncludeImpact;
         try
         {
-            ViewStatus = "Querying selected node…";
             var selection = await Task.Run(() => graph.Select(id, transitive, impact));
             if (_closed || version != _selectionVersion) return;
             Inspector.ShowNode(selection, _changesView, keepQueryTab, fromChanges);
             var view = selection.View;
             if (GitChanges.ChangedNodes is { } changed)
                 view = view with { Nodes = view.Nodes.Select(n => n with { Changed = changed.Contains(n.Id) }).ToArray() };
-            ViewStatus = $"{AnalysisSummary.Count(view.Nodes.Count, "node")} · {AnalysisSummary.Count(view.Edges.Count, "edge")}" + (view.OmittedNodes + view.OmittedEdges == 0 ? "" :
-                $" · {view.OmittedNodes} related nodes and {view.OmittedEdges} edges not shown (limits {EngineGraphAdapter<GraphEngine.IGraphNode>.NodeLimit} / {EngineGraphAdapter<GraphEngine.IGraphNode>.EdgeLimit})");
+            ViewStatus = $"{AnalysisSummary.Count(view.Nodes.Count, "node")} · {AnalysisSummary.Count(view.Edges.Count, "edge")}" +
+                (view.OmittedNodes + view.OmittedEdges == 0 ? "" : $" · {view.OmittedNodes} nodes and {view.OmittedEdges} edges hidden");
             GraphView = view;
         }
         catch (Exception error) { if (version == _selectionVersion) ViewStatus = "Query failed: " + error.Message; }

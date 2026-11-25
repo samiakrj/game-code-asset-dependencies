@@ -98,11 +98,9 @@
       </StackPanel>
     </Border>
 
-    <!-- Status bar: the API, the last result, the graph counts, and the progress. -->
+    <!-- Status bar: the last result, the stage times, the graph counts, and the progress. -->
     <Border Classes="statusbar" DockPanel.Dock="Bottom">
       <DockPanel>
-        <TextBlock DockPanel.Dock="Left" Classes="muted caption" VerticalAlignment="Center" Margin="0,0,16,0"
-                   Text="{Binding ApiAddress, StringFormat='API {0}'}" />
         <TextBlock DockPanel.Dock="Right" Classes="muted caption" VerticalAlignment="Center" Margin="16,0,0,0"
                    Text="{Binding GraphSummary}" />
         <ui:FASymbolIcon DockPanel.Dock="Right" Symbol="Clock" FontSize="14" Margin="8,0,0,0"
@@ -124,7 +122,7 @@
     <!-- A side pane dragged narrower than its minimum collapses to a tab. A click on the tab or a drag of the splitter opens it again. -->
     <Grid x:Name="Workspace" ColumnDefinitions="300,*,420">
       <!-- Explorer: the searchable node list and its filters. -->
-      <Border x:Name="ExplorerPane" Classes="panel" BorderThickness="0,0,1,0">
+      <Border x:Name="ExplorerPane" Classes="panel" BorderThickness="0,0,2,0">
         <DockPanel>
           <TextBlock DockPanel.Dock="Top" Classes="panel-header" Text="EXPLORER" Margin="12,10,12,6" />
           <TextBox x:Name="SearchBox" DockPanel.Dock="Top" Margin="8,0" Text="{Binding Explorer.Search}"
@@ -194,7 +192,7 @@
           </Panel>
         </DockPanel>
       </Border>
-      <Button x:Name="ExplorerTab" Grid.Column="0" Classes="pane-tab" IsVisible="False" Click="OnToggleExplorer"
+      <Button x:Name="ExplorerTab" Grid.Column="0" Classes="pane-tab" BorderThickness="0,0,2,0" IsVisible="False" Click="OnToggleExplorer"
               ToolTip.Tip="Show the explorer" AutomationProperties.Name="Show the explorer">
         <LayoutTransformControl>
           <LayoutTransformControl.LayoutTransform>
@@ -227,7 +225,7 @@
 
 
       <!-- Inspector: the selected node or edge, its relations, and the diagnostics. -->
-      <Border x:Name="InspectorPane" Grid.Column="2" Classes="panel" BorderThickness="1,0,0,0">
+      <Border x:Name="InspectorPane" Grid.Column="2" Classes="panel" BorderThickness="2,0,0,0">
         <TabControl Classes="compact" Padding="0" SelectedIndex="{Binding Inspector.Section}">
           <TabItem Header="Node">
             <DockPanel>
@@ -309,7 +307,7 @@
           </TabItem>
         </TabControl>
       </Border>
-      <Button x:Name="InspectorTab" Grid.Column="2" Classes="pane-tab" IsVisible="False" Click="OnToggleInspector"
+      <Button x:Name="InspectorTab" Grid.Column="2" Classes="pane-tab" BorderThickness="2,0,0,0" IsVisible="False" Click="OnToggleInspector"
               ToolTip.Tip="Show the inspector" AutomationProperties.Name="Show the inspector">
         <LayoutTransformControl>
           <LayoutTransformControl.LayoutTransform>
