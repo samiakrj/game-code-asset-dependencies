@@ -7,7 +7,11 @@ using Avalonia.Platform.Storage;
 using AnalysisApi.Unity;
 using DependencyExplorer.Core;
 using DependencyExplorer.Desktop.Renderer;
-using GraphEngine.CodeAsset;
+using DependencyExplorer.Desktop.Services;
+using Avalonia.Input.Platform;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 
 namespace DependencyExplorer.Desktop;
 
@@ -45,6 +49,7 @@ public sealed class MainWindow : Window
     private int _selectionVersion;
     private bool _closed;
     private IGraphQueryService? ActiveGraph => _graphs.GetValueOrDefault((GraphMode)_mode.SelectedIndex);
+    private readonly FileService _fileService = new();
 
     public MainWindow()
     {
@@ -92,6 +97,8 @@ public sealed class MainWindow : Window
         Add(body, left, 0, 0); Add(body, center, 0, 1); Add(body, _details, 0, 2);
         var root = new Grid { RowDefinitions = new("Auto,*"), RowSpacing = 16, Margin = new Thickness(16) };
         Add(root, header, 0, 0); Add(root, body, 1, 0); Content = root;
+
+        ConfigureNodeRightClick(_nodes);
 
         var packagesFlyout = new Flyout { Content = new ScrollViewer { MaxHeight = 480, Content = _packagesList } };
         packagesFlyout.Opening += (_, _) => RefreshPackages();
@@ -319,6 +326,7 @@ public sealed class MainWindow : Window
     private TabItem QueryTab(string title, IReadOnlyList<NodeInfo> nodes)
     {
         var list = new ListBox { ItemsSource = nodes };
+        ConfigureNodeRightClick(list);
         list.SelectionChanged += async (_, _) => { if (list.SelectedItem is NodeInfo node) await SelectAsync(node.Id); };
         return new TabItem { Header = $"{title} ({nodes.Count})", Content = list };
     }
@@ -429,12 +437,33 @@ public sealed class MainWindow : Window
 
         foreach (var diagnostic in graph.Diagnostics)
         {
-            _diagnosticDetails.Children.Add(new TextBlock
+            if (!string.IsNullOrWhiteSpace(diagnostic.CodeFilePath))
             {
-                Text = diagnostic.Code,
-                FontWeight = FontWeight.SemiBold,
-                Foreground = Brushes.Orange
-            });
+                var button = new Button
+                {
+                    Content = diagnostic.Code,
+                    FontWeight = FontWeight.SemiBold,
+                    Foreground = Brushes.Orange,
+                    Background = Brushes.Transparent,
+                    Padding = new Thickness(0)
+                };
+
+                ToolTip.SetTip(button, "Open source file");
+
+                button.Click += (_, _) =>
+                    OpenFile(diagnostic.CodeFilePath);
+
+                _diagnosticDetails.Children.Add(button);
+            }
+            else
+            {
+                _diagnosticDetails.Children.Add(new TextBlock
+                {
+                    Text = diagnostic.Code,
+                    FontWeight = FontWeight.SemiBold,
+                    Foreground = Brushes.Orange
+                });
+            }
 
             AddDetail(_diagnosticDetails, "Message", diagnostic.Message);
             AddDetail(_diagnosticDetails, "Asset GUID", diagnostic.AssetGuid);
@@ -445,5 +474,104 @@ public sealed class MainWindow : Window
 
             _diagnosticDetails.Children.Add(new Separator());
         }
+    }
+
+    private void OpenFile(string filePath)
+    {
+        RunFileAction(filePath, _fileService.Open);
+    }
+
+    private void RunFileAction(
+        string filePath,
+        Action<string, string> action)
+    {
+        try
+        {
+            action(_path.Text!, filePath);
+        }
+        catch (Exception error)
+        {
+            _status.Text = "File operation failed: " + error.Message;
+        }
+    }
+
+    private static MenuItem CreateMenuItem(string header, Action action)
+    {
+        var item = new MenuItem { Header = header };
+
+        item.Click += (_, _) => action();
+
+        return item;
+    }
+
+    private MenuItem CreateCopyMenuItem(string header, string value)
+    {
+        var item = new MenuItem { Header = header };
+
+        item.Click += async (_, _) =>
+        {
+            try
+            {
+                if (Clipboard is { } clipboard)
+                    await clipboard.SetTextAsync(value);
+            }
+            catch (Exception error)
+            {
+                _status.Text = "Copy failed: " + error.Message;
+            }
+        };
+
+        return item;
+    }
+
+    private ContextMenu CreateNodeContextMenu(NodeInfo node)
+    {
+        return new ContextMenu
+        {
+            ItemsSource = new Control[]
+            {
+                CreateMenuItem("Open file",
+                    () => OpenFile(node.Path)),
+
+                CreateMenuItem("Show in folder",
+                    () => RunFileAction(node.Path, _fileService.ShowInFolder)),
+
+                new Separator(),
+
+                CreateCopyMenuItem("Copy name", node.Name),
+
+                CreateCopyMenuItem("Copy path",
+                    FileService.GetFilePath(node.Path)),
+
+                CreateCopyMenuItem("Copy ID", node.Id)
+            }
+        };
+    }
+
+    private void ConfigureNodeRightClick(ListBox list)
+    {
+        list.AddHandler(
+            InputElement.PointerPressedEvent,
+            (_, e) =>
+            {
+                if (!e.GetCurrentPoint(list).Properties.IsRightButtonPressed)
+                    return;
+
+                if (e.Source is not Visual visual)
+                    return;
+
+                var item = visual.FindAncestorOfType<ListBoxItem>(
+                    includeSelf: true);
+
+                if (item?.DataContext is not NodeInfo node)
+                    return;
+
+                e.Handled = true;
+
+                var menu = CreateNodeContextMenu(node);
+                menu.Open(item);
+            },
+            RoutingStrategies.Tunnel
+        );
     }
 }
