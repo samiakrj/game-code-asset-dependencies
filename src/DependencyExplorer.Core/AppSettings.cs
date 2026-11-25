@@ -33,17 +33,24 @@ public sealed class SettingsStore(string? path)
     public static string DefaultPath { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Refscope", "settings.json");
 
-    /// <summary>Returns the saved settings. A missing file gives the defaults. A damaged file is kept as <c>.bak</c>.</summary>
+    /// <summary>Returns the saved settings. A missing or unreadable file gives the defaults. A damaged file is kept as <c>.bak</c>.</summary>
+    /// <remarks>The window reads the settings at startup, so this method does not throw for a bad file.</remarks>
     public AppSettings Load()
     {
         if (path is null || !File.Exists(path)) return new();
-        try { return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Options) ?? new(); }
+        try
+        {
+            var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Options) ?? new();
+            // A JSON null gives a null list or item. Remove them.
+            return settings with { RecentProjects = settings.RecentProjects?.OfType<string>().ToArray() ?? [] };
+        }
         catch (JsonException)
         {
-            File.Move(path, path + ".bak", overwrite: true);
+            try { File.Move(path, path + ".bak", overwrite: true); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
             return new();
         }
-        catch (IOException) { return new(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return new(); }
     }
 
     /// <summary>Writes a temporary file first, so a failed write does not damage the saved settings.</summary>

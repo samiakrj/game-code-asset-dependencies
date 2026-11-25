@@ -9,7 +9,8 @@ internal static class Updater
 {
     /// <param name="repositoryUrl">The GitHub repository that publishes the releases.</param>
     /// <param name="report">Shows the result in the notice bar.</param>
-    public static async Task CheckAsync(string repositoryUrl, WindowDialogs dialogs, Action<Notice> report)
+    /// <param name="beforeRestart">Runs just before the restart. The restart exits the process, so the window does not close normally.</param>
+    public static async Task CheckAsync(string repositoryUrl, WindowDialogs dialogs, Action<Notice> report, Action beforeRestart)
     {
         try
         {
@@ -32,6 +33,7 @@ internal static class Updater
             if (!await dialogs.ConfirmUpdateAsync(version)) return;
             report(new(NoticeSeverity.Informational, "Downloading the update", $"Refscope restarts when version {version} is ready."));
             await manager.DownloadUpdatesAsync(update);
+            beforeRestart();
             manager.ApplyUpdatesAndRestart(update);
         }
         // GitHub answers 404 for a private repository and for a repository with no releases.
