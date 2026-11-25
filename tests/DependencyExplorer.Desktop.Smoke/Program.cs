@@ -6,7 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Themes.Fluent;
+using FluentAvalonia.Styling;
 using Avalonia.VisualTree;
 using DependencyExplorer.Core;
 using DependencyExplorer.Desktop;
@@ -33,7 +33,7 @@ internal static class Program
 
 internal sealed class SmokeApp : Application
 {
-    public override void Initialize() => Styles.Add(new FluentTheme());
+    public override void Initialize() => Styles.Add(new FluentAvaloniaTheme());
     public override void OnFrameworkInitializationCompleted()
     {
         var desktop = (IClassicDesktopStyleApplicationLifetime)ApplicationLifetime!;

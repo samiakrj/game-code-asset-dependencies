@@ -1,6 +1,6 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Themes.Fluent;
+using FluentAvalonia.Styling;
 using DependencyExplorer.Desktop.Services;
 
 namespace DependencyExplorer.Desktop;
@@ -18,7 +18,7 @@ internal static class Program
 
 public sealed class App(HttpClient http) : Application
 {
-    public override void Initialize() => Styles.Add(new FluentTheme());
+    public override void Initialize() => Styles.Add(new FluentAvaloniaTheme());
 
     public override void OnFrameworkInitializationCompleted()
     {
