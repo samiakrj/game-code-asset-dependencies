@@ -4,6 +4,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>AnalysisApi</RootNamespace>
+    <!-- One local user. Workstation GC returns memory to the OS after a large Roslyn run. -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="AnalysisApi.Tests" />
