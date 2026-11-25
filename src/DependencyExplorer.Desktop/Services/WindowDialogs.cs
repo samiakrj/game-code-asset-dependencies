@@ -1,3 +1,4 @@
+using System.Reflection;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -50,6 +51,23 @@ public sealed class WindowDialogs(Window owner) : IShellDialogs
         exporter.IsCheckedChanged += Update;
         delete.Click += (_, _) => dialog.Close(new CleanupChoice(data.IsChecked == true, exporter.IsChecked == true));
         return dialog.ShowDialog<CleanupChoice?>(owner);
+    }
+
+    /// <summary>Shows the version, the license, and links to the repository.</summary>
+    /// <param name="repositoryUrl">The repository root, with a final slash.</param>
+    public Task ShowAboutAsync(string repositoryUrl)
+    {
+        // The informational version ends with the full commit SHA. The short SHA is enough to find the commit.
+        var version = typeof(WindowDialogs).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "";
+        if (version.IndexOf('+') is var plus and >= 0 && version.Length > plus + 8) version = version[..(plus + 8)];
+        Control Link(string text, string path) => new HyperlinkButton { Content = text, NavigateUri = new Uri(repositoryUrl + path), Padding = new(0) };
+        var links = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
+        links.Children.AddRange([Link("Repository", ""), Link("License", "blob/main/LICENSE"),
+            Link("Third-party notices", "blob/main/THIRD-PARTY-NOTICES.md")]);
+        var (dialog, ok) = Create("About Refscope",
+            $"Refscope {version}\nDependency explorer for game projects.\nLicensed under the Apache License 2.0.", "OK", null, links);
+        ok.Click += (_, _) => dialog.Close();
+        return dialog.ShowDialog(owner);
     }
 
     /// <summary>Creates a modal dialog. Its cancel button closes it without a result.</summary>
