@@ -33,6 +33,24 @@ public sealed class UnityGraphReuseTests
     }
 
     [TestMethod]
+    public async Task FileThatUnityDeletes_DoesNotMakeTheNextAnalysisRunUnity()
+    {
+        using var project = new TestUnityProject();
+        var linkFile = Path.Combine(project.ProjectPath, "Assets", "link.xml");
+        File.WriteAllText(linkFile, "<linker />");
+        using var api = new AnalysisApiFactory(project);
+        api.UnityRunner.AfterExport = (_, _) => File.Delete(linkFile);
+        using var client = api.CreateClient();
+        var first = await AnalyzeAsync(client, project);
+
+        Assert.AreEqual(ProjectChanges.None, (await GetProjectInfoAsync(client, project)).Changes);
+        var second = await AnalyzeAsync(client, project);
+
+        Assert.HasCount(1, api.UnityRunner.Calls);
+        Assert.AreEqual(first.SnapshotId, second.SnapshotId);
+    }
+
+    [TestMethod]
     public async Task EditedCSharpFile_RunsRoslynWithoutUnity()
     {
         using var project = new TestUnityProject();

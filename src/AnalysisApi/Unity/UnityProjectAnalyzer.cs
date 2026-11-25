@@ -207,6 +207,9 @@ public sealed class UnityProjectAnalyzer(
             EnsureExporterPackageInstalled(project.RootPath, cancellationToken);
             await stageTimer.MeasureAsync("unity", () => unityEditorRunner.RunBatchExportAsync(project.RootPath, editorPath, plan.UnityExports,
                 createsAssetGraph || plan.UnityExports.HasFlag(UnityBatchExports.CodeAssetReferences) ? assetGraphPath : null, cancellationToken));
+            // The exporter installation and Unity itself change project files, for example packages-lock.json or a deleted link.xml.
+            // Record the project as Unity left it, or the next analysis sees these changes and runs Unity again.
+            fingerprint = stageTimer.Measure("fingerprint", () => ProjectFingerprint.Compute(project.RootPath, cancellationToken));
         }
         var assetGraph = createsAssetGraph
             ? new SnapshotGraph<AssetGraphSummary>(fingerprint, SummarizeAssetGraph(assetGraphPath))
