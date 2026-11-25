@@ -10,6 +10,7 @@ public sealed class GraphRenderer : NativeWebView
     private GraphViewModel _pending = GraphViewModel.Empty;
     private bool _ready;
     public event Action<string>? NodeSelected;
+    public event Action<ViewEdge>? EdgeSelected;
     public event Action<string>? Failed;
 
     public GraphRenderer()
@@ -26,10 +27,19 @@ public sealed class GraphRenderer : NativeWebView
             try
             {
                 using var message = JsonDocument.Parse(args.Body);
-                if (message.RootElement.GetProperty("type").GetString() == "nodeSelected")
+
+                var type = message.RootElement.GetProperty("type").GetString();
+
+                if (type == "nodeSelected")
                 {
                     var id = message.RootElement.GetProperty("id").GetString();
                     if (id is not null && _pending.Nodes.Any(n => n.Id == id)) NodeSelected?.Invoke(id);
+                }
+
+                if (type == "edgeSelected")
+                {
+                    var id = message.RootElement.GetProperty("id").Deserialize<ViewEdge>(JsonOptions);
+                    if (id != null) EdgeSelected?.Invoke(id);
                 }
             }
             catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException)

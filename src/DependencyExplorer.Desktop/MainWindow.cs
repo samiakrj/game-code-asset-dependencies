@@ -5,10 +5,14 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Platform.Storage;
 using AnalysisApi.Unity;
 using DependencyExplorer.Core;
 using DependencyExplorer.Desktop.Renderer;
+using DependencyExplorer.Desktop.Services;
+using Avalonia.Input.Platform;
+using Avalonia.VisualTree;
 
 namespace DependencyExplorer.Desktop;
 
@@ -35,13 +39,17 @@ public sealed class MainWindow : Window
     private readonly CheckBox _showConnected = new() { Content = "Show connected nodes only" };
     private readonly Button _packages = new() { Content = "Packages" };
     private readonly StackPanel _packagesList = new();
+    private readonly StackPanel _edgeDetails = new() { Spacing = 4 };
+    private readonly StackPanel _diagnosticDetails = new() { Spacing = 4 };
+    private readonly TabItem _diagnosticTab = new() { Header = "Diagnostics", IsVisible = false};
     private readonly HashSet<string> _hiddenPackages = new(StringComparer.OrdinalIgnoreCase) { "com.gamedev.asset-dependency-visualizer" };
     private readonly TextBlock _metadata = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _viewStatus = new() { Text = "Select a node to begin.", TextWrapping = TextWrapping.Wrap };
     private readonly CheckBox _transitive = new() { Content = "Include transitive" };
     private readonly CheckBox _impact = new() { Content = "Include impact" };
     private readonly GraphRenderer _renderer = new();
-    private readonly TabControl _queries = new() { TabStripPlacement = Dock.Left };
+    private readonly TabControl _queries = new() { TabStripPlacement = Dock.Top, FontSize = 12 };
+    private readonly TabControl _details = new();
     private readonly HttpClient _http = new() { BaseAddress = new("http://127.0.0.1:5288/"), Timeout = TimeSpan.FromMinutes(30) };
     private readonly Dictionary<GraphMode, IGraphQueryService> _graphs = [];
     private CancellationTokenSource? _analysis;
@@ -57,6 +65,7 @@ public sealed class MainWindow : Window
     private int _selectionVersion;
     private bool _closed;
     private IGraphQueryService? ActiveGraph => _graphs.GetValueOrDefault((GraphMode)_mode.SelectedIndex);
+    private readonly FileService _fileService = new();
 
     public MainWindow()
     {
@@ -92,13 +101,29 @@ public sealed class MainWindow : Window
         controls.Children.Add(fit); controls.Children.Add(_transitive); controls.Children.Add(_impact);
         var center = new Grid { RowDefinitions = new("Auto,*,Auto"), RowSpacing = 8 };
         Add(center, controls, 0, 0); Add(center, _renderer, 1, 0); Add(center, _viewStatus, 2, 0);
-        var right = new Grid { RowDefinitions = new("Auto,180,*"), RowSpacing = 8 };
-        Add(right, new TextBlock { Text = "Selected node", FontWeight = FontWeight.SemiBold }, 0, 0);
-        Add(right, new ScrollViewer { Content = _metadata }, 1, 0); Add(right, _queries, 2, 0);
+
+        var nodePanel = new Grid { RowDefinitions = new("Auto,*") };
+        Add(nodePanel, _metadata, 0, 0);
+        Add(nodePanel, _queries, 1, 0);
+        _diagnosticTab.Content = new ScrollViewer { Content = _diagnosticDetails };
+        _details.ItemsSource = new[] { 
+            new TabItem { Header = "Node", Content = nodePanel }, 
+            new TabItem { Header = "Edge", Content = new ScrollViewer {Content = _edgeDetails }},
+            _diagnosticTab};
+        _details.SelectedIndex = 0;
+
+        _queries.Styles.Add(new Style(x => x.OfType<TabItem>()) { Setters = { 
+            new Setter(TabItem.FontSizeProperty, 13.0),
+            new Setter(TabItem.PaddingProperty, new Thickness(4, 4)),
+            new Setter(TabItem.MarginProperty, new Thickness(0)) }});
+        ResetPanel(_edgeDetails, "Select an edge to view its details.");
+
         var body = new Grid { ColumnDefinitions = new("260,*,380"), ColumnSpacing = 12 };
-        Add(body, left, 0, 0); Add(body, center, 0, 1); Add(body, right, 0, 2);
+        Add(body, left, 0, 0); Add(body, center, 0, 1); Add(body, _details, 0, 2);
         var root = new Grid { RowDefinitions = new("Auto,*"), RowSpacing = 16, Margin = new Thickness(16) };
         Add(root, header, 0, 0); Add(root, body, 1, 0); Content = root;
+
+        ConfigureNodeRightClick(_nodes);
 
         var packagesFlyout = new Flyout { Content = new ScrollViewer { MaxHeight = 480, Content = _packagesList } };
         packagesFlyout.Opening += (_, _) => RefreshPackages();
@@ -115,10 +140,10 @@ public sealed class MainWindow : Window
                 _graphs.Clear(); _loadedSnapshotId = null; _changes.SelectedIndex = 0;
                 _commitsPath = _commitSha = null; _commitShas = []; _commit.ItemsSource = null; _commit.Text = ""; _commitsVersion++;
                 _status.Text = "Project changed. Analyze to load its graphs.";
-                await ResetSelectionAsync(); RefreshNodes();
+                await ResetSelectionAsync(); RefreshNodes(); RefreshDiagnostics();
             }
         };
-        _mode.SelectionChanged += async (_, _) => { await ResetSelectionAsync(); RefreshNodes(); };
+        _mode.SelectionChanged += async (_, _) => { await ResetSelectionAsync(); RefreshNodes(); RefreshDiagnostics(); };
         _changes.SelectionChanged += async (_, _) => await ShowChangesAsync();
         // Browsing the open list sends no request. The selected commit applies when the list closes.
         _commit.SelectionChanged += async (_, _) => { if (!_commit.IsDropDownOpen) await ApplySelectedCommitAsync(); };
@@ -151,6 +176,7 @@ public sealed class MainWindow : Window
         _impact.IsCheckedChanged += async (_, _) => { if (_selected is { } id) await SelectAsync(id); };
         fit.Click += async (_, _) => await _renderer.FitAsync();
         _renderer.NodeSelected += async id => await SelectAsync(id);
+        _renderer.EdgeSelected += ShowEdgeDetails;
         _renderer.Failed += message => _viewStatus.Text = message;
         Closed += (_, _) => { _closed = true; _selectionVersion++; _analysis?.Cancel(); _http.Dispose(); };
     }
@@ -222,6 +248,7 @@ public sealed class MainWindow : Window
         // The matched IDs belong to the replaced graphs.
         _changes.SelectedIndex = 0;
         RefreshNodes();
+        RefreshDiagnostics();
         return $"{loaded.Asset.Nodes.Count:N0} assets, {loaded.Code.Nodes.Count:N0} code nodes, " +
             $"{loaded.CodeAsset.Relationships.Count:N0} Code-Asset relationships";
     }
@@ -497,6 +524,7 @@ public sealed class MainWindow : Window
     {
         _selectionVersion++; _selected = null; _nodes.SelectedItem = null;
         _metadata.Text = ""; _queries.ItemsSource = null;
+        ResetPanel(_edgeDetails, "Select an edge to view its details."); _details.SelectedIndex = 0;
         _viewStatus.Text = "Select or search for a node. No full-project graph is rendered.";
         await _renderer.LoadGraphAsync(GraphViewModel.Empty);
     }
@@ -505,6 +533,7 @@ public sealed class MainWindow : Window
     {
         var graph = ActiveGraph;
         if (graph is null) return;
+        if (!keepQueryTab) _details.SelectedIndex = 0;  // A git-changes refresh keeps the open details tab.
         _selected = id;
         _nodes.SelectedItem = _nodes.Items.Cast<NodeInfo>().FirstOrDefault(node => node.Id == id);
         var version = ++_selectionVersion;
@@ -533,10 +562,252 @@ public sealed class MainWindow : Window
     private TabItem QueryTab(string title, IReadOnlyList<NodeInfo> nodes)
     {
         var list = new ListBox { ItemsSource = nodes };
+        ConfigureNodeRightClick(list);
         list.SelectionChanged += async (_, _) => { if (list.SelectedItem is NodeInfo node) await SelectAsync(node.Id); };
         return new TabItem { Header = $"{title} ({nodes.Count})", Content = list };
     }
 
     private static void Add(Grid grid, Control control, int row, int column)
     { Grid.SetRow(control, row); Grid.SetColumn(control, column); grid.Children.Add(control); }
+
+    private void AddDetail(StackPanel panel, string label, object? value)
+    {
+        if (value is null || string.IsNullOrWhiteSpace(value.ToString())) return;
+        panel.Children.Add(new TextBlock
+        {
+            Text = $"{label}: {value}",
+            TextWrapping = TextWrapping.Wrap
+        });
+    }
+
+    private void ShowEdgeDetails(ViewEdge edge)
+    {
+        _edgeDetails.Children.Clear();
+
+        var source = ActiveGraph?.Nodes
+            .FirstOrDefault(n => n.Id == edge.Source);
+
+        var target = ActiveGraph?.Nodes
+            .FirstOrDefault(n => n.Id == edge.Target);
+
+        AddDetail(_edgeDetails, "Source", source?.Name ?? edge.Source);
+        AddDetail(_edgeDetails, "Target", target?.Name ?? edge.Target);
+        AddDetail(_edgeDetails, "Relationship", edge.Relationship);
+        AddDetail(_edgeDetails, "Potential", edge.IsPotential);
+        AddDetail(_edgeDetails, "Code file", edge.CodeFilePath);
+        AddDetail(_edgeDetails, "Sites", edge.Sites?.Count ?? 0);
+
+        if (edge.Sites != null)
+        {
+            int index = 1;
+
+            foreach (var site in edge.Sites)
+            {
+                _edgeDetails.Children.Add(new Separator());
+
+                _edgeDetails.Children.Add(new TextBlock
+                {
+                    Text = $"Site {index++}",
+                    FontWeight = FontWeight.SemiBold,
+                    FontSize = 16
+                });
+
+                AddDetail(_edgeDetails,"Kind", site.Kind);
+                AddDetail(_edgeDetails,"Owner asset GUID", site.OwnerAssetGuid);
+                AddDetail(_edgeDetails,"Object path", site.ObjectPath);
+                AddDetail(_edgeDetails,"Property path", site.PropertyPath);
+                AddDetail(_edgeDetails,"Member", site.Member);
+                AddDetail(_edgeDetails,"Line", site.Line);
+                AddDetail(_edgeDetails,"Column", site.Column);
+                AddDetail(_edgeDetails,"Lookup key", site.LookupKey);
+                AddDetail(_edgeDetails,"Editor only", site.EditorOnly);
+                AddDetail(_edgeDetails,"Potential", site.IsPotential);
+            }
+        }
+
+        _details.SelectedIndex = 1;
+    }
+
+    private static void ResetPanel(StackPanel panel, string message)
+    {
+        panel.Children.Clear();
+
+        panel.Children.Add(new TextBlock
+        {
+            Text = message,
+            TextWrapping = TextWrapping.Wrap
+        });
+    }
+
+    private void RefreshDiagnostics()
+    {
+        _diagnosticDetails.Children.Clear();
+
+        if (ActiveGraph is not CodeAssetGraphAdapter graph ||
+            graph.Diagnostics.Count == 0)
+        {
+            if (_details.SelectedItem == _diagnosticTab)
+                _details.SelectedIndex = 0;
+
+            _diagnosticTab.IsVisible = false;
+            return;
+        }
+
+        _diagnosticTab.IsVisible = true;
+
+        _diagnosticTab.Header = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 4,
+            Children =
+            {
+                new TextBlock { Text = "Diagnostics" },
+                new TextBlock
+                {
+                    Text = $"({graph.Diagnostics.Count})",
+                    // Foreground = Brushes.Red,
+                    FontWeight = FontWeight.SemiBold
+                }
+            }
+        };
+
+        foreach (var diagnostic in graph.Diagnostics)
+        {
+            if (!string.IsNullOrWhiteSpace(diagnostic.CodeFilePath))
+            {
+                var button = new Button
+                {
+                    Content = diagnostic.Code,
+                    FontWeight = FontWeight.SemiBold,
+                    Foreground = Brushes.Orange,
+                    Background = Brushes.Transparent,
+                    Padding = new Thickness(0)
+                };
+
+                ToolTip.SetTip(button, "Open source file");
+
+                button.Click += (_, _) =>
+                    OpenFile(diagnostic.CodeFilePath);
+
+                _diagnosticDetails.Children.Add(button);
+            }
+            else
+            {
+                _diagnosticDetails.Children.Add(new TextBlock
+                {
+                    Text = diagnostic.Code,
+                    FontWeight = FontWeight.SemiBold,
+                    Foreground = Brushes.Orange
+                });
+            }
+
+            AddDetail(_diagnosticDetails, "Message", diagnostic.Message);
+            AddDetail(_diagnosticDetails, "Asset GUID", diagnostic.AssetGuid);
+            AddDetail(_diagnosticDetails, "Code node", diagnostic.CodeNodeId);
+            AddDetail(_diagnosticDetails, "Code file", diagnostic.CodeFilePath);
+            AddDetail(_diagnosticDetails, "Property path", diagnostic.PropertyPath);
+            AddDetail(_diagnosticDetails, "Line", diagnostic.Line);
+
+            _diagnosticDetails.Children.Add(new Separator());
+        }
+    }
+
+    private void OpenFile(string filePath)
+    {
+        RunFileAction(filePath, _fileService.Open);
+    }
+
+    private void RunFileAction(
+        string filePath,
+        Action<string, string> action)
+    {
+        try
+        {
+            action(_path.Text!, filePath);
+        }
+        catch (Exception error)
+        {
+            _status.Text = "File operation failed: " + error.Message;
+        }
+    }
+
+    private static MenuItem CreateMenuItem(string header, Action action)
+    {
+        var item = new MenuItem { Header = header };
+
+        item.Click += (_, _) => action();
+
+        return item;
+    }
+
+    private MenuItem CreateCopyMenuItem(string header, string value)
+    {
+        var item = new MenuItem { Header = header };
+
+        item.Click += async (_, _) =>
+        {
+            try
+            {
+                if (Clipboard is { } clipboard)
+                    await clipboard.SetTextAsync(value);
+            }
+            catch (Exception error)
+            {
+                _status.Text = "Copy failed: " + error.Message;
+            }
+        };
+
+        return item;
+    }
+
+    private ContextMenu CreateNodeContextMenu(NodeInfo node)
+    {
+        return new ContextMenu
+        {
+            ItemsSource = new Control[]
+            {
+                CreateMenuItem("Open file",
+                    () => OpenFile(node.Path)),
+
+                CreateMenuItem("Show in folder",
+                    () => RunFileAction(node.Path, _fileService.ShowInFolder)),
+
+                new Separator(),
+
+                CreateCopyMenuItem("Copy name", node.Name),
+
+                CreateCopyMenuItem("Copy path",
+                    FileService.GetFilePath(node.Path)),
+
+                CreateCopyMenuItem("Copy ID", node.Id)
+            }
+        };
+    }
+
+    private void ConfigureNodeRightClick(ListBox list)
+    {
+        list.AddHandler(
+            InputElement.PointerPressedEvent,
+            (_, e) =>
+            {
+                if (!e.GetCurrentPoint(list).Properties.IsRightButtonPressed)
+                    return;
+
+                if (e.Source is not Visual visual)
+                    return;
+
+                var item = visual.FindAncestorOfType<ListBoxItem>(
+                    includeSelf: true);
+
+                if (item?.DataContext is not NodeInfo node)
+                    return;
+
+                e.Handled = true;
+
+                var menu = CreateNodeContextMenu(node);
+                menu.Open(item);
+            },
+            RoutingStrategies.Tunnel
+        );
+    }
 }
