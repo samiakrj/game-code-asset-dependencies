@@ -64,10 +64,11 @@ internal sealed class SmokeApp : Application
             await UntilAsync(() => Task.FromResult(FindWindow(null, "Choose Unity project root") == IntPtr.Zero), 10);
             Console.WriteLine("PASS: native Browse dialog opens and cancels");
         }
-        Field<TextBox>(window, "_path").Text = Program.ProjectPath;
-        var analyze = Field<Button>(window, "_analyze");
         var api = new AnalysisApiClient(Field<HttpClient>(window, "_http"));
         var before = await api.GetProjectInfoAsync(Program.ProjectPath, CancellationToken.None);
+        // Click Analyze at once after the path change. After 0.5 s, the path change starts a saved-graph load that ignores the click.
+        Field<TextBox>(window, "_path").Text = Program.ProjectPath;
+        var analyze = Field<Button>(window, "_analyze");
         var desktop = (IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!;
         Window? ConsentDialog() => desktop.Windows.SingleOrDefault(w => w.Title == "Required Unity package is missing");
         void ClickDialogButton(Window dialog, string label) => dialog.GetVisualDescendants().OfType<Button>()
