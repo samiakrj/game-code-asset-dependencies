@@ -8,12 +8,6 @@ TestResults/
 *.coverage
 *.coverage.xml
 
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-
 # Unity-generated files inside the package or local smoke-test project
 unity/**/Library/
 unity/**/Temp/
@@ -30,8 +24,6 @@ _UnityBuildCheck/
 /reports/
 /scan_output*.json
 /code-graph.json
-tools/unity-analysis-toolkit/output/*
-!tools/unity-analysis-toolkit/output/.gitkeep
 docs/presentation/
 docs/api/
 docs/_site/

@@ -28,7 +28,7 @@ public static class CodeGraphJsonSerializer
     public static async Task WriteCodeGraphWithAssetEdgesToFilesAsync(CodeGraph codeGraph, CodeAssetEdgeDocument edges,
         string codePath, string edgePath, CancellationToken cancellationToken = default)
     {
-        var pathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var pathComparer = UnityProjectPaths.ProjectPathComparer;
         if (pathComparer.Equals(Path.GetFullPath(codePath), Path.GetFullPath(edgePath)))
             throw new ArgumentException("Code and edge output paths must differ.");
         if (Directory.Exists(codePath) || Directory.Exists(edgePath))

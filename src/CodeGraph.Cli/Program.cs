@@ -54,7 +54,7 @@ static void ValidateOutputPaths(string codeOutputPath, string edgeOutputPath, st
     if (!File.Exists(assetGraphPath)) throw new FileNotFoundException("Asset graph input does not exist.", assetGraphPath);
     if (Directory.Exists(codeOutputPath) || Directory.Exists(edgeOutputPath))
         throw new ArgumentException("Graph output paths must name files, not directories.");
-    var pathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    var pathComparer = UnityProjectPaths.ProjectPathComparer;
     var fullPaths = new[] { codeOutputPath, edgeOutputPath, assetGraphPath }.Select(Path.GetFullPath).ToArray();
     if (fullPaths.Distinct(pathComparer).Count() != fullPaths.Length)
         throw new ArgumentException("Code graph, asset graph, and edge output paths must be different.");

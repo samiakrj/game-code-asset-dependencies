@@ -67,7 +67,7 @@ For standalone Unity or CLI use, install the local package through Unity Package
 4. Download each required graph through the routes below.
 
 URL-encode the `projectPath` query value.
-Each response includes summaries for its generated outputs. Other output summaries have the value `null`.
+The response includes a summary for each of the three graphs.
 The first Unity import can take minutes.
 Use a client timeout that allows the import to finish.
 
@@ -86,9 +86,6 @@ Invoke-RestMethod "http://127.0.0.1:5288/api/unity/code-graph?projectPath=$([uri
 | `GET /api/unity/editors` | Installed Editor versions and paths. |
 | `GET /api/unity/project?projectPath=` | Project requirements, output files, `snapshot`, and `changes`. |
 | `POST /api/unity/analysis` | Create all three graphs. |
-| `POST /api/unity/asset-graph` | Create the asset graph. |
-| `POST /api/unity/code-graph` | Create the code graph. |
-| `POST /api/unity/code-asset-edges` | Reuse the stored asset graph. Create a new code graph and code-to-asset edges. |
 | `GET /api/unity/asset-graph?projectPath=&snapshotId=` | Download the asset graph. |
 | `GET /api/unity/code-graph?projectPath=&snapshotId=` | Download the code graph. |
 | `GET /api/unity/code-asset-edges?projectPath=&snapshotId=` | Download code-to-asset edges and diagnostics. |
@@ -98,7 +95,7 @@ Invoke-RestMethod "http://127.0.0.1:5288/api/unity/code-graph?projectPath=$([uri
 | `DELETE /api/unity/project/data?projectPath=` | Delete the saved graphs and the cached Roslyn results. Returns 204. |
 | `DELETE /api/unity/exporter?projectPath=` | Delete the exporter that the API installed. Returns 204. |
 
-All extraction routes accept the project body shown above.
+The analysis route accepts the project body shown above.
 The download routes use the published set. Set `snapshotId` to download the three graphs of one set.
 Then another analysis cannot give you graphs from two sets.
 See the [extractor guide](code-extraction.md#cross-graph-json-contract) for graph formats and supported references.
@@ -115,7 +112,7 @@ The API compares it with the fingerprint of the published graphs:
 | `Code` | C# file contents only. | Roslyn only. |
 | `Full` | Other files, or a different Editor or API build. | Unity and Roslyn. |
 
-Set `rebuild` to `true` to run Unity and Roslyn for all requested graphs.
+Set `rebuild` to `true` to run Unity and Roslyn for all graphs.
 Use `rebuild` after you rename a serialized field.
 
 `reusedGraphs` lists the graphs that the API did not create again.
@@ -176,7 +173,7 @@ A failed or canceled request keeps the previous published set.
 A successful asset-only or code-only request invalidates the previous code-to-asset edges.
 After publication, the API keeps the new and the replaced generation and removes older generations.
 `GET /api/unity/diff` compares the two generations.
-A request that reuses all requested graphs does not publish a generation.
+A request that reuses all graphs does not publish a generation.
 
 Each download reads from the current generation.
 
@@ -242,7 +239,9 @@ Read `title` for the error summary and `detail` for the cause.
 | 500 | Unexpected server error. |
 
 A 409 response identifies a busy project, unsaved changes, active Play Mode, or an Editor connection failure.
-It can also indicate a missing asset graph or an initial package installation that requires Unity to close.
+It can also indicate an initial package installation that requires Unity to close.
+A request that reuses all graphs does not check the Editor for unsaved changes.
+To check them, save the project or set `rebuild` to `true`.
 For cleanup routes, it can indicate a declared or linked exporter, an open Editor, or a locked file.
 An Editor-version mismatch returns 422.
 

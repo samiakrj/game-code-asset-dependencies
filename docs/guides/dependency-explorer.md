@@ -183,7 +183,7 @@ Right-click a node in the node list, or in the **Dependencies**, **Dependents**,
 | Item | Action |
 | --- | --- |
 | **Open file** | Open the file in its default application. |
-| **Show in folder** | Open the folder that contains the file. |
+| **Show in folder** | Open the folder that contains the file. On Windows, Explorer selects the file. |
 | **Copy name** | Copy the node name. |
 | **Copy path** | Copy the project-relative path, without a line number. |
 | **Copy ID** | Copy the node ID. |
@@ -303,7 +303,6 @@ Run the normal tests after the build:
 
 ```powershell
 dotnet test --solution GraphEngine.slnx --no-build
-python -m unittest discover -s tools/unity-analysis-toolkit/tests
 ```
 
 `DependencyExplorer.Tests` checks query direction, node details, and additional transitive and impact nodes.

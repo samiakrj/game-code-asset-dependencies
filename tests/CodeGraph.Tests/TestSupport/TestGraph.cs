@@ -54,27 +54,5 @@ internal static class TestGraphs
         return graph;
     }
 
-    internal static CodeGraph BuildTwoNodeCycleGraph()
-    {
-        var graph = new CodeGraph();
-        graph.AddNode(new CodeNode { Id = "a" });
-        graph.AddNode(new CodeNode { Id = "b" });
-
-        graph.AddEdge(new CodeEdge
-        {
-            SourceNodeId = "a",
-            TargetNodeId = "b",
-            Relationship = "ReferencesType"
-        });
-
-        graph.AddEdge(new CodeEdge
-        {
-            SourceNodeId = "b",
-            TargetNodeId = "a",
-            Relationship = "ReferencesType"
-        });
-
-        return graph;
-    }
 
 }

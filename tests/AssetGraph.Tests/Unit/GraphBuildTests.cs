@@ -19,7 +19,7 @@ public class GraphBuildTests
     public void Build_RejectsMalformedContractAndPreservesCurrentGraph(string json)
     {
         var engine = new AssetEngine();
-        Assert.IsTrue(engine.Build(AssetJsonBuilder.EmptyScan));
+        engine.Build(AssetJsonBuilder.EmptyScan);
         var original = engine.GetGraph();
         try { engine.Build(json); Assert.Fail("Malformed graph was accepted."); }
         catch (System.Text.Json.JsonException) { }
@@ -28,7 +28,7 @@ public class GraphBuildTests
     }
 
     [TestMethod]
-    public void Build_ValidJson_ReturnsTrue()
+    public void Build_ValidJson_Succeeds()
     {
         var engine = new AssetEngine();
         var json = AssetJsonBuilder.Build(
@@ -36,7 +36,7 @@ public class GraphBuildTests
             ("guid-b", "B", "path/b", "Script", ["guid-a"])
         );
 
-        Assert.IsTrue(engine.Build(json));
+        engine.Build(json);
     }
 
     [TestMethod]
@@ -55,7 +55,7 @@ public class GraphBuildTests
     }
 
     [TestMethod]
-    public void Build_MissingDependency_ReturnsFalse()
+    public void Build_MissingDependency_Throws()
     {
         var engine = new AssetEngine();
         var json = AssetJsonBuilder.Build(
@@ -63,16 +63,16 @@ public class GraphBuildTests
         );
 
         var original = engine.GetGraph();
-        Assert.IsFalse(engine.Build(json));
+        Assert.ThrowsExactly<InvalidDataException>(() => engine.Build(json));
         Assert.AreSame(original, engine.GetGraph());
     }
 
     [TestMethod]
-    public void Build_EmptyItems_ReturnsTrue()
+    public void Build_EmptyItems_Succeeds()
     {
         var engine = new AssetEngine();
 
-        Assert.IsTrue(engine.Build(AssetJsonBuilder.EmptyScan));
+        engine.Build(AssetJsonBuilder.EmptyScan);
     }
 
     [TestMethod]

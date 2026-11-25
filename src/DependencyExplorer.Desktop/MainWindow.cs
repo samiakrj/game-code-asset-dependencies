@@ -74,7 +74,6 @@ public sealed class MainWindow : Window
     private int _selectionVersion;
     private bool _closed;
     private IGraphQueryService? ActiveGraph => _graphs.GetValueOrDefault((GraphMode)_mode.SelectedIndex);
-    private readonly FileService _fileService = new();
 
     public MainWindow()
     {
@@ -355,74 +354,46 @@ public sealed class MainWindow : Window
         finally { _analysis?.Dispose(); _analysis = null; if (!_closed) SetBusy(false); }
     }
 
-    private Task ShowCloseUnityDialogAsync()
-    {
-        var ok = new Button { Content = "OK", IsDefault = true, HorizontalAlignment = HorizontalAlignment.Right };
-        var dialog = new Window
-        {
-            Title = "Unity must be closed",
-            Width = 440,
-            SizeToContent = SizeToContent.Height,
-            CanResize = false,
-            ShowInTaskbar = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new StackPanel
-            {
-                Margin = new Thickness(16),
-                Spacing = 16,
-                Children =
-                {
-                    new TextBlock
-                    {
-                        Text = "Please save your work, close the Unity Editor, then click Analyze again.",
-                        TextWrapping = TextWrapping.Wrap
-                    },
-                    ok
-                }
-            }
-        };
-        ok.Click += (_, _) => dialog.Close();
-        dialog.Opened += (_, _) => ok.Focus();
-        return dialog.ShowDialog(this);
-    }
+    private Task ShowCloseUnityDialogAsync() => ShowMessageAsync("Unity must be closed",
+        "Please save your work, close the Unity Editor, then click Analyze again.", "OK");
 
-    private Task<bool> ConfirmExporterInstallationAsync()
+    private Task<bool> ConfirmExporterInstallationAsync() => ShowMessageAsync("Required Unity package is missing",
+        "The Unity Dependency Explorer needs com.gamedev.asset-dependency-visualizer " +
+        "to analyze this project. Would you like to install it?", "Install package", "Cancel");
+
+    /// <summary>Shows a modal message. Returns true when the user clicks <paramref name="accept"/>.</summary>
+    /// <remarks>With a <paramref name="cancel"/> button, the dialog focuses it, so Enter does not accept by accident.</remarks>
+    private Task<bool> ShowMessageAsync(string title, string text, string accept, string? cancel = null)
     {
-        var install = new Button { Content = "Install package" };
-        var cancel = new Button { Content = "Cancel", IsCancel = true };
         var dialog = new Window
         {
-            Title = "Required Unity package is missing",
+            Title = title,
             Width = 440,
             SizeToContent = SizeToContent.Height,
             CanResize = false,
             ShowInTaskbar = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new StackPanel
-            {
-                Margin = new Thickness(16),
-                Spacing = 16,
-                Children =
-                {
-                    new TextBlock
-                    {
-                        Text = "The Unity Dependency Explorer needs com.gamedev.asset-dependency-visualizer " +
-                            "to analyze this project. Would you like to install it?",
-                        TextWrapping = TextWrapping.Wrap
-                    },
-                    new StackPanel
-                    {
-                        Orientation = Orientation.Horizontal,
-                        HorizontalAlignment = HorizontalAlignment.Right,
-                        Spacing = 8,
-                        Children = { install, cancel }
-                    }
-                }
-            }
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
-        install.Click += (_, _) => dialog.Close(true);
-        cancel.Click += (_, _) => dialog.Close(false);
-        dialog.Opened += (_, _) => cancel.Focus();
+        var acceptButton = new Button { Content = accept, IsDefault = cancel is null };
+        acceptButton.Click += (_, _) => dialog.Close(true);
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8, Children = { acceptButton }
+        };
+        var focused = acceptButton;
+        if (cancel is not null)
+        {
+            focused = new Button { Content = cancel, IsCancel = true };
+            focused.Click += (_, _) => dialog.Close(false);
+            buttons.Children.Add(focused);
+        }
+        dialog.Content = new StackPanel
+        {
+            Margin = new Thickness(16),
+            Spacing = 16,
+            Children = { new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }, buttons }
+        };
+        dialog.Opened += (_, _) => focused.Focus();
         return dialog.ShowDialog<bool>(this);
     }
 
@@ -855,7 +826,6 @@ public sealed class MainWindow : Window
                 new TextBlock
                 {
                     Text = $"({graph.Diagnostics.Count})",
-                    // Foreground = Brushes.Red,
                     FontWeight = FontWeight.SemiBold
                 }
             }
@@ -904,7 +874,7 @@ public sealed class MainWindow : Window
 
     private void OpenFile(string filePath)
     {
-        RunFileAction(filePath, _fileService.Open);
+        RunFileAction(filePath, FileService.Open);
     }
 
     private void RunFileAction(
@@ -960,7 +930,7 @@ public sealed class MainWindow : Window
                     () => OpenFile(node.Path)),
 
                 CreateMenuItem("Show in folder",
-                    () => RunFileAction(node.Path, _fileService.ShowInFolder)),
+                    () => RunFileAction(node.Path, FileService.ShowInFolder)),
 
                 new Separator(),
 

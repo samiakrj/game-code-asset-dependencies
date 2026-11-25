@@ -33,22 +33,14 @@ public static class UnityEndpoints
                 Run(() => analyzer.GetProjectInfo(projectPath)))
             .WithName("GetUnityProjectInfo")
             .WithSummary("Reports the Unity version, matching Editor, exporter package, and generated graphs.")
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status409Conflict)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+            .ProducesProjectProblems();
 
-        MapExtraction(unity, "/asset-graph", "ExtractUnityAssetGraph",
-            "Scans assets and dependencies through a connected or background Unity Editor.",
-            (analyzer, request, cancellationToken) => analyzer.ExtractAssetGraphAsync(request, cancellationToken));
-        MapExtraction(unity, "/code-graph", "ExtractUnityCodeGraph",
-            "Exports Unity compilation inputs and extracts C# type and file dependencies.",
-            (analyzer, request, cancellationToken) => analyzer.ExtractCodeGraphAsync(request, cancellationToken));
-        MapExtraction(unity, "/code-asset-edges", "ExtractUnityCodeAssetEdges",
-            "Creates a code graph and code-to-asset edges from the stored asset graph. Both outputs use matching code IDs.",
-            (analyzer, request, cancellationToken) => analyzer.ExtractCodeAssetEdgesAsync(request, cancellationToken));
-        MapExtraction(unity, "/analysis", "AnalyzeUnityProject",
-            "Creates the asset graph, code graph, and code-to-asset edges.",
-            (analyzer, request, cancellationToken) => analyzer.AnalyzeProjectAsync(request, cancellationToken));
+        // Cancellation stops owned batch Unity; claimed open-Editor work finishes before cleanup.
+        unity.MapPost("/analysis", (UnityProjectRequest request, UnityProjectAnalyzer analyzer, CancellationToken cancellationToken) =>
+                RunAsync(() => analyzer.AnalyzeProjectAsync(request, cancellationToken)))
+            .WithName("AnalyzeUnityProject")
+            .WithSummary("Creates the asset graph, code graph, and code-to-asset edges through a connected or background Unity Editor.")
+            .ProducesProjectProblems();
 
         MapGeneratedFile<UnityAssetGraph>(unity, "/asset-graph", "GetUnityAssetGraph", GraphFileKind.AssetGraph,
             "Returns the stored asset graph in the Unity scan format.");
@@ -61,10 +53,8 @@ public static class UnityEndpoints
                 Run(() => analyzer.GetGraphDiff(projectPath, kind)))
             .WithName("GetUnityGraphDiff")
             .WithSummary("Lists the nodes and edges that the current graph added or removed compared with the graph set it replaced.")
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+            .ProducesProjectProblems()
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         unity.MapGet("/changes", (string projectPath, string source, UnityProjectAnalyzer analyzer, string? snapshotId = null) =>
                 Run(() => analyzer.GetGitChanges(projectPath, source, snapshotId)))
@@ -72,10 +62,8 @@ public static class UnityEndpoints
             .WithSummary("Lists the files that a git source changed and the matching nodes of one graph set. " +
                 "The source is uncommitted, commit:<sha>, or since:<sha>. The snapshot ID selects the graph set. " +
                 "The default is the published set. Runs no analysis and does not block one.")
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+            .ProducesProjectProblems()
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         unity.MapGet("/commits", (string projectPath, UnityProjectAnalyzer analyzer) =>
                 Run(() => analyzer.GetGitCommits(projectPath)))
@@ -89,30 +77,21 @@ public static class UnityEndpoints
                 RunWithoutContent(() => analyzer.DeleteProjectData(projectPath)))
             .WithName("DeleteUnityProjectData")
             .WithSummary("Deletes Library/CodeGraphExtractor/ with the saved graphs, snapshots, and Editor bridge files, and the cached Roslyn results.")
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status409Conflict)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+            .ProducesProjectProblems();
         unity.MapDelete("/exporter", (string projectPath, UnityProjectAnalyzer analyzer) =>
                 RunWithoutContent(() => analyzer.RemoveExporterPackage(projectPath)))
             .WithName("RemoveUnityExporter")
             .WithSummary("Deletes the exporter folder that the API installed under Packages/. A package that manifest.json declares returns 409.")
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+            .ProducesProjectProblems()
+            .ProducesProblem(StatusCodes.Status404NotFound);
         return endpoints;
     }
 
-    private static void MapExtraction(RouteGroupBuilder unity, string route, string operationName, string summary,
-        Func<UnityProjectAnalyzer, UnityProjectRequest, CancellationToken, Task<ExtractionResult>> extract) =>
-        // Cancellation stops owned batch Unity; claimed open-Editor work finishes before cleanup.
-        unity.MapPost(route, (UnityProjectRequest request, UnityProjectAnalyzer analyzer, CancellationToken cancellationToken) =>
-                RunAsync(() => extract(analyzer, request, cancellationToken)))
-            .WithName(operationName)
-            .WithSummary(summary)
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status409Conflict)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+    // Every project route can reject the path (400), find the project busy (409), or fail on the project's own data (422).
+    private static RouteHandlerBuilder ProducesProjectProblems(this RouteHandlerBuilder route) => route
+        .ProducesProblem(StatusCodes.Status400BadRequest)
+        .ProducesProblem(StatusCodes.Status409Conflict)
+        .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
     private static void MapGeneratedFile<TDocument>(RouteGroupBuilder unity, string route, string operationName,
         GraphFileKind graphFileKind, string summary) =>
@@ -121,10 +100,8 @@ public static class UnityEndpoints
             .WithName(operationName)
             .WithSummary(summary + " The snapshot ID selects the graph set. The default is the published set.")
             .Produces<TDocument>(StatusCodes.Status200OK, "application/json")
-            .ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+            .ProducesProjectProblems()
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
     // Files are returned byte-for-byte, so IDs and formats are exactly those the extractors wrote.
     private static Results<FileStreamHttpResult, ProblemHttpResult> ReturnGeneratedFile(Func<FileStream> openGeneratedGraph)

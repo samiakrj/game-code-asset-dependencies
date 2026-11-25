@@ -123,28 +123,6 @@ public sealed class UnityResultPublicationTests
         CollectionAssert.AreEqual(previousGraphs, await ReadGraphsAsync(client, project.ProjectPath));
     }
 
-    [TestMethod]
-    [DataRow("asset-graph")]
-    [DataRow("code-graph")]
-    public async Task RefreshingOneGraph_InvalidatesItsOldCrossGraphEdges(string route)
-    {
-        using var project = new TestUnityProject();
-        using var api = new AnalysisApiFactory(project);
-        using var client = api.CreateClient();
-        var request = new UnityProjectRequest(project.ProjectPath, Rebuild: true); // The fake Unity output changes without project changes.
-        await GenerateGraphsAsync(client, request);
-
-        using var response = await client.PostAsJsonAsync($"/api/unity/{route}", request);
-
-        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
-        using var edges = await client.GetAsync($"/api/unity/code-asset-edges?projectPath={Uri.EscapeDataString(project.ProjectPath)}");
-        Assert.AreEqual(HttpStatusCode.NotFound, edges.StatusCode);
-        foreach (var graphRoute in new[] { "asset-graph", "code-graph" })
-        {
-            using var graph = await client.GetAsync($"/api/unity/{graphRoute}?projectPath={Uri.EscapeDataString(project.ProjectPath)}");
-            Assert.AreEqual(HttpStatusCode.OK, graph.StatusCode);
-        }
-    }
 
     private static async Task<ExtractionResult> GenerateGraphsAsync(HttpClient client, UnityProjectRequest request)
     {
