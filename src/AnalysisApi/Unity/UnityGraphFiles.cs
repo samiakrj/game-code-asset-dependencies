@@ -37,7 +37,7 @@ internal sealed class UnityGraphFiles(string projectPath, string graphDirectoryP
     public static string GetGenerationDirectory(string projectPath, string generation) =>
         Path.Combine(UnityProjectPaths.GetDataDirectory(projectPath), "graphs", generation);
 
-    private static string GetPointerPath(string projectPath) =>
+    public static string GetPointerPath(string projectPath) =>
         Path.Combine(UnityProjectPaths.GetDataDirectory(projectPath), "current-graphs.txt");
 
     private static string? ReadPublishedId(string projectPath) =>

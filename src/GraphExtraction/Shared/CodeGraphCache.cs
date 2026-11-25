@@ -35,6 +35,15 @@ public sealed class CodeGraphCache
         return results;
     }
 
+    /// <summary>Removes the results of every assembly of one project. Results of other projects stay.</summary>
+    public void Remove(string unityProjectRootPath)
+    {
+        var projectPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(unityProjectRootPath));
+        foreach (var key in entries.Keys)
+            if (UnityProjectPaths.ProjectPathComparer.Equals(Path.TrimEndingDirectorySeparator(key.Project), projectPath))
+                entries.TryRemove(key, out _);
+    }
+
     private static string GetKey(Compilation compilation, Dictionary<Compilation, string> keys)
     {
         if (keys.TryGetValue(compilation, out var known)) return known;

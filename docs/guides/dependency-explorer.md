@@ -46,13 +46,16 @@ The renderer loads its JavaScript files from the application directory.
 10. Select a result.
 
 The project root must contain `Assets`, `Packages`, and `ProjectSettings`.
-You can also enter the folder path directly.
+You can also type or paste the folder path.
 The API installs a missing exporter, as described in the [API guide](analysis-api.md#project-prerequisites).
 
 ## Saved graphs
 
-**Browse…** loads the saved graphs of the project.
-The status line shows when the API created them and if they are current:
+The application loads the saved graphs when you select a project root.
+Click **Browse…**, or type or paste the path.
+After you stop typing for 0.5 seconds, the application loads the graphs.
+An incomplete path does not show an error.
+The status line shows when the API created the graphs and if they are current:
 
 | Status | Next step |
 | --- | --- |
@@ -122,6 +125,7 @@ The status line reports nodes and edges that the canvas omits.
 | **Analyze** | Update the changed graphs. |
 | **Rebuild** | Create all graphs again. Use after you rename a serialized field. |
 | **Cancel** | Cancel the HTTP operation. |
+| **Clean up…** | Delete the saved graphs or remove the exporter. See [Clean up a project](#clean-up-a-project). |
 
 ![The selected node uses its dependencies. Its dependents can be affected by a change.](../images/dependency-queries.svg)
 
@@ -144,17 +148,71 @@ Cycles can make the layout less clear.
 
 ## Analysis and errors
 
-Analysis disables duplicate requests and project changes until the request ends.
+Analysis disables duplicate requests, cleanup, and project changes until the request ends.
 The client timeout is 30 minutes.
 Cancellation follows the [API rules](analysis-api.md#publication-and-cancellation).
 
 The application updates all three modes after all outputs pass validation.
 An analysis failure preserves the previous results for the same project.
-Changing the project path clears the displayed graphs.
+Changing the project path clears the displayed graphs, the **Changes** tab, and the stage times.
 The status area displays the API error details.
 Graph creation and queries run outside the UI thread.
 The application ignores results from an outdated selection.
 A graph-mode change clears the selection and canvas.
+
+### Stage times
+
+After an analysis, the status line shows the stage groups that took the most time.
+For example: **(Unity 22.8 s, Roslyn 9.4 s)**.
+It shows each group that takes at least 0.1 s and at least 10 % of the total time.
+To see the time of each stage, hold the pointer on the status line.
+
+| Stage | Work | Group |
+| --- | --- | --- |
+| `git`, `fingerprint` | Change checks. Usually less than 0.2 s. | Checks |
+| `unity` | Editor start, import, and exports. | Unity |
+| `roslyn.load`, `roslyn.compileCheck`, `roslyn.codeGraph`, `roslyn.codeAssetEdges` | C# extraction. | Roslyn |
+| `write` | Write the graph files to disk. | Write |
+
+The tooltip lists the stages in the order that they finished.
+Publication is not a stage, so the sum of the stages is a little less than the total.
+
+### Changes tab
+
+After an analysis publishes new graphs, the status line gives the number of changes.
+For example: **Changes: +1 / −0 code nodes, +3 / −0 code edges.**
+
+The **Changes** tab lists the nodes that the analysis added or removed in the current mode.
+
+- Click an added node to select it.
+- Removed nodes are gray. You cannot select them, because the graph does not contain them.
+- The summary gives the number of added and removed edges. The tab does not list edges.
+
+![The Changes tab after a C# change. The status line gives the stage time and the changes. The added class is selected.](../images/dependency-explorer-changes.png)
+
+The tab compares the new graphs with the graphs that they replaced.
+The API keeps only these two graph sets.
+After the first analysis, the tab has no comparison.
+A graph-mode change updates the tab.
+
+## Clean up a project
+
+1. Close the project in Unity.
+2. Click **Clean up…**.
+3. Select one or both items:
+   - **Delete saved graphs and cache** deletes `Library/CodeGraphExtractor/`. The API also removes its cached Roslyn results.
+   - **Remove the exporter package** deletes `Packages/com.gamedev.asset-dependency-visualizer/`.
+4. Click **Delete**.
+
+The dialog shows the full path of each folder.
+**Delete** stays disabled until you select an item.
+After a deletion, the application clears the displayed graphs.
+After you delete the saved graphs, the next **Analyze** runs Unity.
+The next analysis that runs Unity installs a removed exporter again.
+
+The API does not remove an exporter that `Packages/manifest.json` declares.
+Remove that package in Unity Package Manager.
+For the API rules, see [Remove the exporter and saved data](analysis-api.md#remove-the-exporter-and-saved-data).
 
 ## Architecture
 
@@ -163,7 +221,7 @@ A graph-mode change clears the selection and canvas.
 | Component | Responsibility |
 | --- | --- |
 | `AnalysisApi` | Validate the project, run Unity and extraction, and publish graph files. |
-| `AnalysisApiClient` | Send HTTP requests and download the asset graph, code graph, and code-to-asset edges. |
+| `AnalysisApiClient` | Send HTTP requests. Download the graphs and graph comparisons. Delete the saved data and the exporter. |
 | `AssetGraphEngine`, `CodeGraphEngine` | Load graphs and answer dependency queries. |
 | `CodeAssetGraphEngine`, `CodeAssetGraphAdapter` | Validate cross-graph relationships and query them using nodes from both base graphs. |
 | `EngineGraphAdapter<TNode>` | Convert engine results to node details and a limited graph view. |
@@ -220,9 +278,14 @@ That project must be a git repository that contains `Assets/ExplorerSmokeCompone
 
 The test opens the real application and runs analysis.
 It checks the empty canvas, selection, JavaScript node clicks, details, and **Fit graph** in all three modes.
-The script commits the project to a new git repository.
-The test then edits a C# file and selects **Uncommitted**. The node list must show the matching code node.
-It also selects the fixture commit in the **Commit…** list.
+It also checks these items:
+
+- A typed path loads the saved graphs without a click.
+- The status tooltip lists the stage times.
+- **Uncommitted** lists the code node of an edited C# file. The script commits the project to a new git repository first.
+- The **Commit…** list selects the fixture commit with the keyboard.
+- After a C# change, the **Changes** tab lists the new type and selects it.
+
 On Windows, it also opens and cancels the folder picker.
 
 The test can import files and change the disposable project `Library` directory.

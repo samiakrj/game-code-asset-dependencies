@@ -1,5 +1,7 @@
 ﻿using System.Net;
 using System.Text.Json;
+using AnalysisApi.Shared;
+using AnalysisApi.Unity;
 using DependencyExplorer.Core;
 
 namespace DependencyExplorer.Tests;
@@ -83,6 +85,83 @@ public sealed class ApiAndValidationTests
         using var http = new HttpClient(handler) { BaseAddress = new("http://localhost/") };
         var error = await Assert.ThrowsAsync<HttpRequestException>(() => new AnalysisApiClient(http).AnalyzeAsync("project", default));
         StringAssert.Contains(error.Message, "Save unsaved Unity scenes first.");
+    }
+
+    [TestMethod]
+    public async Task GraphDiff_ParsesTheComparison()
+    {
+        string? uri = null;
+        using var handler = new Handler((request, _) =>
+        {
+            uri = request.RequestUri!.PathAndQuery;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""
+                {"kind":"CodeGraph","fromSnapshotId":"a","toSnapshotId":"b","addedNodes":["T:Added"],"removedNodes":["T:Removed"],
+                 "addedEdges":[{"source":"T:Added","target":"T:Other","relationship":"Uses"}],"removedEdges":[]}
+                """) });
+        });
+        using var http = new HttpClient(handler) { BaseAddress = new("http://127.0.0.1:5288/") };
+
+        var diff = await new AnalysisApiClient(http).GetGraphDiffAsync("C:/Game & Test", GraphFileKind.CodeGraph, default);
+
+        Assert.AreEqual("/api/unity/diff?projectPath=C%3A%2FGame%20%26%20Test&kind=CodeGraph", uri);
+        Assert.IsNotNull(diff);
+        Assert.AreEqual(GraphFileKind.CodeGraph, diff.Kind);
+        Assert.AreEqual("a", diff.FromSnapshotId);
+        Assert.AreEqual("b", diff.ToSnapshotId);
+        CollectionAssert.AreEqual(new[] { "T:Added" }, diff.AddedNodes.ToArray());
+        CollectionAssert.AreEqual(new[] { "T:Removed" }, diff.RemovedNodes.ToArray());
+        Assert.AreEqual(new GraphDiffEdge("T:Added", "T:Other", "Uses"), diff.AddedEdges.Single());
+        Assert.IsEmpty(diff.RemovedEdges);
+    }
+
+    [TestMethod]
+    public async Task GraphDiff_IsNullWithoutAReplacedGraphSet()
+    {
+        using var handler = new Handler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound) {
+            Content = new StringContent("{\"title\":\"No earlier graph set exists.\"}") }));
+        using var http = new HttpClient(handler) { BaseAddress = new("http://localhost/") };
+
+        Assert.IsNull(await new AnalysisApiClient(http).GetGraphDiffAsync("project", GraphFileKind.AssetGraph, default));
+    }
+
+    [TestMethod]
+    public async Task GraphDiff_ReportsOtherErrors()
+    {
+        using var handler = new Handler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Conflict) {
+            Content = new StringContent("{\"detail\":\"Wait for the running extraction to finish.\"}") }));
+        using var http = new HttpClient(handler) { BaseAddress = new("http://localhost/") };
+
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            new AnalysisApiClient(http).GetGraphDiffAsync("project", GraphFileKind.CodeGraph, default));
+        Assert.AreEqual(HttpStatusCode.Conflict, error.StatusCode);
+        StringAssert.Contains(error.Message, "Wait for the running extraction to finish.");
+    }
+
+    [TestMethod]
+    public async Task Cleanup_UsesTheDeleteRoutes()
+    {
+        var requests = new List<(HttpMethod Method, string Uri)>();
+        var exporterStatus = HttpStatusCode.NoContent;
+        using var handler = new Handler((request, _) =>
+        {
+            requests.Add((request.Method, request.RequestUri!.PathAndQuery));
+            var status = request.RequestUri!.AbsolutePath.EndsWith("/exporter", StringComparison.Ordinal) ? exporterStatus : HttpStatusCode.NoContent;
+            return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent("{\"detail\":\"Close Unity before cleanup.\"}") });
+        });
+        using var http = new HttpClient(handler) { BaseAddress = new("http://127.0.0.1:5288/") };
+        var client = new AnalysisApiClient(http);
+
+        await client.DeleteProjectDataAsync("C:/Game & Test", default);
+        Assert.IsTrue(await client.RemoveExporterAsync("C:/Game & Test", default));
+        exporterStatus = HttpStatusCode.NotFound;
+        Assert.IsFalse(await client.RemoveExporterAsync("C:/Game & Test", default));
+        exporterStatus = HttpStatusCode.Conflict;
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => client.RemoveExporterAsync("C:/Game & Test", default));
+
+        StringAssert.Contains(error.Message, "Close Unity before cleanup.");
+        Assert.IsTrue(requests.All(request => request.Method == HttpMethod.Delete));
+        Assert.AreEqual("/api/unity/project/data?projectPath=C%3A%2FGame%20%26%20Test", requests[0].Uri);
+        Assert.AreEqual("/api/unity/exporter?projectPath=C%3A%2FGame%20%26%20Test", requests[1].Uri);
     }
 
     [TestMethod]

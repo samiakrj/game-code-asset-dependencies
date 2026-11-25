@@ -5,7 +5,10 @@ using CodeGraphExtractor;
 
 namespace AnalysisApi.Unity;
 
-/// <summary>Installs a missing exporter, runs Unity and Roslyn extraction, and publishes the completed graphs.</summary>
+/// <summary>
+/// Installs a missing exporter, runs Unity and Roslyn extraction, and publishes the completed graphs.
+/// On request, removes the installed exporter and the saved analysis data.
+/// </summary>
 public sealed class UnityProjectAnalyzer(
     UnityEditorLocator editorLocator, IUnityEditorRunner unityEditorRunner, ProjectAnalysisLocks analysisLocks,
     ILogger<UnityProjectAnalyzer> logger)
@@ -92,6 +95,72 @@ public sealed class UnityProjectAnalyzer(
                 $"No {kind} exists for this project yet. Run the matching POST /api/unity endpoint first.");
         // Open before releasing the lock. A later publication can delete the old directory while this response streams.
         return new FileStream(graphPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+    }
+
+    /// <summary>
+    /// Deletes <c>Library/CodeGraphExtractor/</c> with its graphs, snapshots, and Editor bridge files.
+    /// Also removes the Roslyn results that this process keeps for the project. Succeeds when the folder is absent.
+    /// </summary>
+    public void DeleteProjectData(string projectPath)
+    {
+        var project = OpenProject(projectPath);
+        using var projectLock = AcquireProjectLock(project);
+        ThrowIfEditorIsOpenForCleanup(project.RootPath);
+        codeGraphCache.Remove(project.RootPath);
+        var dataDirectory = UnityProjectPaths.GetDataDirectory(project.RootPath);
+        if (!Directory.Exists(dataDirectory)) return;
+        DeleteProjectFiles(() =>
+        {
+            // Remove the pointer first. If a locked file stops the delete, the project then has no published set, not a broken one.
+            File.Delete(UnityGraphFiles.GetPointerPath(project.RootPath));
+            Directory.Delete(dataDirectory, recursive: true);
+        });
+        logger.LogInformation("Deleted the saved analysis data in {DataDirectory}.", dataDirectory);
+    }
+
+    /// <summary>
+    /// Deletes the exporter folder that the API installed under <c>Packages/</c>.
+    /// A package that <c>Packages/manifest.json</c> declares belongs to the project, so the API keeps it.
+    /// </summary>
+    public void RemoveExporterPackage(string projectPath)
+    {
+        var project = OpenProject(projectPath);
+        using var projectLock = AcquireProjectLock(project);
+        if (IsExporterPackageDeclared(project.RootPath))
+            throw new ApiProblemException(StatusCodes.Status409Conflict, "The project declares the exporter package.",
+                $"Packages/manifest.json lists {ExporterPackageName}, so the API did not install it. Remove it in Unity Package Manager.");
+        var package = new DirectoryInfo(GetExporterPackagePath(project.RootPath));
+        if (!package.Exists)
+            throw new ApiProblemException(StatusCodes.Status404NotFound, "The project has no exporter.",
+                $"Packages/{ExporterPackageName}/ does not exist.");
+        // The API installs a copied folder. A link points to files that another tool or person manages.
+        if (package.LinkTarget is not null)
+            throw new ApiProblemException(StatusCodes.Status409Conflict, "The exporter folder is a link.",
+                $"The API did not create Packages/{ExporterPackageName}/. Remove the link yourself.");
+        ThrowIfEditorIsOpenForCleanup(project.RootPath);
+        DeleteProjectFiles(() => package.Delete(recursive: true));
+        logger.LogInformation("Removed the Unity exporter from {PackagePath}.", package.FullName);
+    }
+
+    // An open Editor loads the exporter and writes its bridge files under Library/CodeGraphExtractor/.
+    private static void ThrowIfEditorIsOpenForCleanup(string projectRootPath)
+    {
+        try { UnityEditorCommandClient.ThrowIfProjectIsOpen(projectRootPath); }
+        catch (ApiProblemException exception) when (exception.StatusCode == StatusCodes.Status409Conflict)
+        {
+            throw new ApiProblemException(StatusCodes.Status409Conflict, "Close Unity before cleanup.",
+                "The open Editor uses the exporter and Library/CodeGraphExtractor/. Close this project's Editor and retry.");
+        }
+    }
+
+    private static void DeleteProjectFiles(Action delete)
+    {
+        try { delete(); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new ApiProblemException(StatusCodes.Status409Conflict, "The files could not be deleted.",
+                exception.Message + " Close programs that use the project files and retry.");
+        }
     }
 
     public Task<ExtractionResult> ExtractAssetGraphAsync(UnityProjectRequest request, CancellationToken cancellationToken) =>
@@ -254,7 +323,7 @@ public sealed class UnityProjectAnalyzer(
         if (!File.Exists(Path.Combine(sourcePath, "package.json")))
             throw new ApiProblemException(500, "The bundled Unity exporter is missing.",
                 "Rebuild or republish the Analysis API with its UnityExporter folder.");
-        var packagePath = Path.Combine(projectPath, "Packages", ExporterPackageName);
+        var packagePath = GetExporterPackagePath(projectPath);
         var stagingPath = Path.Combine(UnityProjectPaths.GetDataDirectory(projectPath), "exporter-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -314,9 +383,13 @@ public sealed class UnityProjectAnalyzer(
         ?? throw new ApiProblemException(StatusCodes.Status409Conflict, "The project is already being analyzed.",
             "Wait for the running extraction to finish before reading results or starting another extraction for this project.");
 
-    private static bool IsExporterPackageInstalled(string projectRootPath)
+    private static bool IsExporterPackageInstalled(string projectRootPath) =>
+        Directory.Exists(GetExporterPackagePath(projectRootPath)) || IsExporterPackageDeclared(projectRootPath);
+
+    private static string GetExporterPackagePath(string projectRootPath) => Path.Combine(projectRootPath, "Packages", ExporterPackageName);
+
+    private static bool IsExporterPackageDeclared(string projectRootPath)
     {
-        if (Directory.Exists(Path.Combine(projectRootPath, "Packages", ExporterPackageName))) return true;
         var packageManifestPath = Path.Combine(projectRootPath, "Packages", "manifest.json");
         if (!File.Exists(packageManifestPath)) return false;
         try
