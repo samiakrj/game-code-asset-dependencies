@@ -28,13 +28,42 @@ public sealed class AnalysisApiClient(HttpClient http)
             ?? throw new InvalidDataException("The API returned empty project information.");
     }
 
-    public Task<string> GetAssetGraphAsync(string path, CancellationToken token) => GetGraphAsync("asset-graph", path, token);
-    public Task<string> GetCodeGraphAsync(string path, CancellationToken token) => GetGraphAsync("code-graph", path, token);
-    public Task<string> GetCodeAssetEdgesAsync(string path, CancellationToken token) => GetGraphAsync("code-asset-edges", path, token);
-
-    private async Task<string> GetGraphAsync(string kind, string path, CancellationToken token)
+    /// <summary>Lists the files that a git source changed and the matching graph nodes.</summary>
+    /// <param name="source"><c>uncommitted</c>, <c>commit:&lt;sha&gt;</c>, or <c>since:&lt;sha&gt;</c>.</param>
+    /// <param name="snapshotId">The graph set to match. Null matches the published set.</param>
+    public async Task<GitChangeSet> GetChangesAsync(string projectPath, string source, CancellationToken cancellationToken,
+        string? snapshotId = null)
     {
-        using var response = await http.GetAsync($"api/unity/{kind}?projectPath={Uri.EscapeDataString(path)}", token);
+        var snapshot = snapshotId is null ? "" : "&snapshotId=" + Uri.EscapeDataString(snapshotId);
+        using var response = await http.GetAsync(
+            $"api/unity/changes?projectPath={Uri.EscapeDataString(projectPath)}&source={Uri.EscapeDataString(source)}{snapshot}",
+            cancellationToken);
+        await CheckAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<GitChangeSet>(cancellationToken)
+            ?? throw new InvalidDataException("The API returned empty git changes.");
+    }
+
+    /// <summary>Lists the newest 100 commits that changed files in the project folder, newest first.</summary>
+    public async Task<IReadOnlyList<GitCommit>> GetCommitsAsync(string projectPath, CancellationToken cancellationToken)
+    {
+        using var response = await http.GetAsync($"api/unity/commits?projectPath={Uri.EscapeDataString(projectPath)}", cancellationToken);
+        await CheckAsync(response, cancellationToken);
+        return await response.Content.ReadFromJsonAsync<GitCommit[]>(cancellationToken)
+            ?? throw new InvalidDataException("The API returned an empty commit list.");
+    }
+
+    // A null snapshot ID downloads the published graph. Pass the ID to get the three graphs of one set.
+    public Task<string> GetAssetGraphAsync(string path, CancellationToken token, string? snapshotId = null) =>
+        GetGraphAsync("asset-graph", path, token, snapshotId);
+    public Task<string> GetCodeGraphAsync(string path, CancellationToken token, string? snapshotId = null) =>
+        GetGraphAsync("code-graph", path, token, snapshotId);
+    public Task<string> GetCodeAssetEdgesAsync(string path, CancellationToken token, string? snapshotId = null) =>
+        GetGraphAsync("code-asset-edges", path, token, snapshotId);
+
+    private async Task<string> GetGraphAsync(string kind, string path, CancellationToken token, string? snapshotId)
+    {
+        var snapshot = snapshotId is null ? "" : "&snapshotId=" + Uri.EscapeDataString(snapshotId);
+        using var response = await http.GetAsync($"api/unity/{kind}?projectPath={Uri.EscapeDataString(path)}{snapshot}", token);
         await CheckAsync(response, token);
         return await response.Content.ReadAsStringAsync(token);
     }

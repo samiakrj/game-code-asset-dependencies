@@ -93,3 +93,25 @@ public sealed record GraphDiff(
 
 /// <summary>Identifies an edge by its endpoint IDs and relationship. Asset dependencies use the relationship <c>DependsOn</c>.</summary>
 public sealed record GraphDiffEdge(string Source, string Target, string Relationship);
+
+/// <summary>Lists the project files that a git source changed and the nodes of one graph set that they match.</summary>
+/// <param name="Commit">The resolved commit. For <c>uncommitted</c>, the HEAD commit. Null when the repository has no commit.</param>
+/// <param name="SnapshotId">The graph set that the node IDs come from. Null for graphs from an API version without graph sets.</param>
+/// <param name="Paths">The changed paths. Each path starts at the project root.</param>
+/// <param name="AssetNodes">The asset-graph node IDs whose path or <c>.meta</c> path changed.</param>
+/// <param name="CodeNodes">The code-graph node IDs that have a declaration in a changed file.</param>
+/// <param name="UnmatchedPaths">The changed paths that match no node, for example deleted files.</param>
+public sealed record GitChangeSet(
+    string? Commit,
+    string? SnapshotId,
+    IReadOnlyList<string> Paths,
+    IReadOnlyList<string> AssetNodes,
+    IReadOnlyList<string> CodeNodes,
+    IReadOnlyList<string> UnmatchedPaths);
+
+/// <summary>Describes one commit for a commit picker.</summary>
+/// <param name="Sha">The full commit SHA.</param>
+/// <param name="Subject">The first line of the commit message.</param>
+/// <param name="Author">The author name.</param>
+/// <param name="Date">The author date.</param>
+public sealed record GitCommit(string Sha, string Subject, string Author, DateTimeOffset Date);

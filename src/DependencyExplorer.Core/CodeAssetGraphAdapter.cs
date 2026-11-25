@@ -11,11 +11,13 @@ public sealed class CodeAssetGraphAdapter : IGraphQueryService
 
     public IReadOnlyList<NodeInfo> Nodes => _view.Nodes;
     public IReadOnlyList<CodeAssetEdge> Relationships { get; }
+    public IReadOnlyList<CodeAssetDiagnostic> Diagnostics { get; }
     public IReadOnlySet<string> NodesWithConnections { get; }
 
     internal CodeAssetGraphAdapter(AssetGraph assets, CodeGraph code, CodeAssetGraph graph)
     {
         Relationships = Array.AsReadOnly(graph.GetEdges().ToArray());
+        Diagnostics = Array.AsReadOnly(graph.GetDiagnostics().ToArray());
         NodesWithConnections = Relationships.SelectMany(edge => new[] { edge.SourceNodeId, edge.TargetNodeId })
             .ToHashSet(StringComparer.Ordinal);
         // A script asset duplicates its code node. Keep it only when a relationship names it.
@@ -55,6 +57,7 @@ public sealed class CodeAssetGraphAdapter : IGraphQueryService
             GraphTraversal.Traverse(id, GetDependents(id), GetDependents);
 
         public IEnumerable<ViewEdge> GetViewEdges(string id) =>
-            _outgoing[id].Select(edge => new ViewEdge(edge.SourceNodeId, edge.TargetNodeId, edge.Relationship));
+            _outgoing[id].Select(edge => new ViewEdge(edge.SourceNodeId, edge.TargetNodeId, edge.Relationship, 
+            edge.Sites.Any(site => site.IsPotential), edge.CodeFilePath, edge.Sites.ToArray()));
     }
 }
