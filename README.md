@@ -23,7 +23,7 @@ See [Getting started](docs/getting-started.md) for the full requirements.
    ```
 
 5. Select the Unity project folder.
-6. Click **Analyze**.
+6. Click **Analyze**. If the exporter package is absent, click **Install package**.
 7. Select a graph mode.
 8. Select a node to see its dependencies.
 

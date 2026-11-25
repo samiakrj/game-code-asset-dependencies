@@ -40,14 +40,28 @@ The renderer loads its JavaScript files from the application directory.
 4. Click **Browse…**.
 5. Select the project root folder.
 6. Click **Analyze**.
-7. Wait for **Analysis completed**.
-8. Select **Asset Graph**, **Code Graph**, or **Code-Asset Graph**.
-9. Enter a name, path, type, qualified name, or ID in the search field.
-10. Select a result.
+7. If the exporter package is absent, click **Install package**.
+8. Wait for **Analysis completed**.
+9. Select **Asset Graph**, **Code Graph**, or **Code-Asset Graph**.
+10. Enter a name, path, type, qualified name, or ID in the search field.
+11. Select a result.
 
 The project root must contain `Assets`, `Packages`, and `ProjectSettings`.
 You can also type or paste the folder path.
 The API installs a missing exporter, as described in the [API guide](analysis-api.md#project-prerequisites).
+
+### Exporter package consent
+
+Before **Analyze** or **Rebuild**, the application checks for the exporter package `com.gamedev.asset-dependency-visualizer`.
+If the package is absent, a dialog asks for permission to install it.
+
+| Button | Result |
+| --- | --- |
+| **Install package** | The analysis starts. The API installs the package. |
+| **Cancel** | The analysis stops. The application does not change the project. |
+
+If the project is open in Unity, the API cannot install the package.
+The **Unity must be closed** dialog opens. Save your work, close Unity, and click **Analyze** again.
 
 ## Saved graphs
 
@@ -116,6 +130,8 @@ The status line reports nodes and edges that the canvas omits.
 | Control | Action |
 | --- | --- |
 | Click a graph node | Select that node and update its details and queries. |
+| Click a graph edge | Show the edge on the **Edge** tab. See [Details panel](#details-panel). |
+| Right-click a node in a list | Open the node menu. See [Node menu](#node-menu). |
 | Click a query-list item | Select that item as the new node. |
 | **Include transitive** | Add indirect dependencies to the canvas. |
 | **Include impact** | Add nodes that can depend on the selected node. |
@@ -136,6 +152,7 @@ The status line reports nodes and edges that the canvas omits.
 | Orange | Direct dependent. |
 | Gray | Additional transitive or impact node. |
 | Gold border | Node that matches the selected git changes. |
+| Dashed edge | Code-Asset relationship with at least one potential reference site. |
 
 Arrows point from a node to its dependency.
 A node can have several roles. The first assigned role controls its color.
@@ -145,6 +162,34 @@ The Code Graph canvas combines parallel relationships into one visible dependenc
 The Code-Asset Graph canvas labels edges by relationship type.
 The graph engines calculate queries. Cytoscape arranges the supplied nodes.
 Cycles can make the layout less clear.
+
+## Details panel
+
+The right side of the window has these tabs:
+
+| Tab | Content |
+| --- | --- |
+| **Node** | Details of the selected node. Below them, the query tabs **Dependencies**, **Dependents**, **Transitive**, **Impact**, and **Changes**. |
+| **Edge** | The source, target, relationship, and code file of the clicked edge. For a Code-Asset edge, also each reference site with its kind, member, line, and column. |
+| **Diagnostics** | Code-Asset diagnostics, for example an unresolved dynamic load key. The tab shows only in **Code-Asset Graph** mode, and only when diagnostics exist. |
+
+A node selection opens the **Node** tab. An edge click opens the **Edge** tab.
+On the **Diagnostics** tab, a diagnostic that names a C# file shows its code as a button. Click the button to open the file.
+
+### Node menu
+
+Right-click a node in the node list, or in the **Dependencies**, **Dependents**, **Transitive**, or **Impact** list, to open its menu.
+
+| Item | Action |
+| --- | --- |
+| **Open file** | Open the file in its default application. |
+| **Show in folder** | Open the folder that contains the file. |
+| **Copy name** | Copy the node name. |
+| **Copy path** | Copy the project-relative path, without a line number. |
+| **Copy ID** | Copy the node ID. |
+
+The application finds a package file in `Packages/` or in `Library/PackageCache/`.
+If the file does not exist, the status line shows an error.
 
 ## Analysis and errors
 
@@ -225,8 +270,9 @@ For the API rules, see [Remove the exporter and saved data](analysis-api.md#remo
 | `AssetGraphEngine`, `CodeGraphEngine` | Load graphs and answer dependency queries. |
 | `CodeAssetGraphEngine`, `CodeAssetGraphAdapter` | Validate cross-graph relationships and query them using nodes from both base graphs. |
 | `EngineGraphAdapter<TNode>` | Convert engine results to node details and a limited graph view. |
-| `MainWindow` | Manage project selection, analysis, search, modes, and query lists. |
-| `GraphRenderer` | Manage NativeWebView and the `renderGraph(data)` / `nodeSelected(id)` messages. |
+| `MainWindow` | Manage project selection, analysis, search, modes, query lists, and the details tabs. |
+| `FileService` | Find a node file in the project or the package cache. Open the file or its folder. |
+| `GraphRenderer` | Manage NativeWebView and the `renderGraph(data)`, `nodeSelected`, and `edgeSelected` messages. |
 | `Renderer/Web` | Draw the supplied nodes and edges. Handle layout, pan, zoom, and clicks. |
 
 The core project includes the existing API contract source files in its build.
@@ -248,7 +294,8 @@ Dependency queries follow outgoing cross-graph edges. Dependents and impact quer
 follow incoming cross-graph edges. Asset-only and code-only edges are available
 in their respective modes.
 
-Potential links participate in traversal.
+Potential links participate in traversal. The canvas draws them as dashed edges.
+The **Diagnostics** tab lists the references that the extractor could not resolve.
 
 ## Tests
 
@@ -280,6 +327,8 @@ The test opens the real application and runs analysis.
 It checks the empty canvas, selection, JavaScript node clicks, details, and **Fit graph** in all three modes.
 It also checks these items:
 
+- If the fixture has no exporter, **Cancel** in the consent dialog leaves the manifest, the package, and the graphs unchanged.
+- If the fixture has no exporter, an open Editor lock shows the **Unity must be closed** dialog and blocks the installation.
 - A typed path loads the saved graphs without a click.
 - The status tooltip lists the stage times.
 - **Uncommitted** lists the code node of an edited C# file. The script commits the project to a new git repository first.
