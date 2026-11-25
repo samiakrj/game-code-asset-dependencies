@@ -53,6 +53,14 @@ public sealed class WindowDialogs(Window owner) : IShellDialogs
         return dialog.ShowDialog<CleanupChoice?>(owner);
     }
 
+    public Task<bool> ConfirmUpdateAsync(string version)
+    {
+        var (dialog, install) = Create("Update available",
+            $"Refscope {version} is available. Download it and restart now? A running analysis stops.", "Update and restart", "Later");
+        install.Click += (_, _) => dialog.Close(true);
+        return dialog.ShowDialog<bool>(owner);
+    }
+
     /// <summary>Shows the version, the license, and links to the repository.</summary>
     /// <param name="repositoryUrl">The repository root, with a final slash.</param>
     public Task ShowAboutAsync(string repositoryUrl)

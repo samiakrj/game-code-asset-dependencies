@@ -58,6 +58,7 @@
         <MenuItem Header="_Documentation" Tag="blob/main/docs/guides/dependency-explorer.md" Click="OnOpenLink" />
         <MenuItem Header="_Report an issue" Tag="issues" Click="OnOpenLink" />
         <Separator />
+        <MenuItem Header="_Check for updates" Click="OnCheckForUpdates" />
         <MenuItem Header="_About Refscope" Click="OnAbout" />
       </MenuItem>
     </Menu>

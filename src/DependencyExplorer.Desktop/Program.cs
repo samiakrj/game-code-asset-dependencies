@@ -1,6 +1,7 @@
 using Avalonia;
 using DependencyExplorer.Core;
 using DependencyExplorer.Desktop.Services;
+using Velopack;
 
 namespace DependencyExplorer.Desktop;
 
@@ -9,6 +10,8 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // The installer and the updater start the app with special arguments. Velopack handles them and can exit here.
+        VelopackApp.Build().Run();
         using var api = ApiHost.Start();
         return BuildAvaloniaApp(api.Http, args.FirstOrDefault(), new SettingsStore(SettingsStore.DefaultPath))
             .StartWithClassicDesktopLifetime(args);
