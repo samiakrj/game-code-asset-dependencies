@@ -20,7 +20,7 @@ public sealed class ApiAndValidationTests
         var client = new AnalysisApiClient(http);
         await client.AnalyzeAsync("C:/Game & Test", default);
         await client.GetAssetGraphAsync("C:/Game & Test", default);
-        await client.GetCodeGraphAsync("C:/Game & Test", default);
+        await client.GetCodeGraphAsync("C:/Game & Test", default, "0f0f");
         await client.GetCodeAssetEdgesAsync("C:/Game & Test", default);
         Assert.AreEqual("POST", requests[0].Method);
         StringAssert.EndsWith(requests[0].Uri, "/api/unity/analysis");
@@ -29,8 +29,50 @@ public sealed class ApiAndValidationTests
         StringAssert.Contains(requests[1].Uri, "/api/unity/asset-graph?projectPath=");
         StringAssert.Contains(requests[1].Uri, "%26");
         StringAssert.Contains(requests[2].Uri, "/api/unity/code-graph?projectPath=");
+        StringAssert.EndsWith(requests[2].Uri, "&snapshotId=0f0f");
+        Assert.DoesNotContain("snapshotId", requests[1].Uri);
         StringAssert.Contains(requests[3].Uri, "/api/unity/code-asset-edges?projectPath=");
         StringAssert.Contains(requests[3].Uri, "%26");
+    }
+
+    [TestMethod]
+    public async Task Client_GetsGitChangesWithEncodedQuery()
+    {
+        string? uri = null;
+        using var handler = new Handler((request, _) => {
+            uri = request.RequestUri!.AbsoluteUri;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(
+                """{"commit":"abc123","snapshotId":"0f0f","paths":["Assets/A.cs","Assets/Gone.txt"],"assetNodes":["guid"],"codeNodes":["T:A"],"unmatchedPaths":["Assets/Gone.txt"]}""") });
+        });
+        using var http = new HttpClient(handler) { BaseAddress = new("http://127.0.0.1:5288/") };
+
+        var changes = await new AnalysisApiClient(http).GetChangesAsync("C:/Game & Test", "since:abc", default, "0f0f");
+
+        StringAssert.EndsWith(uri, "/api/unity/changes?projectPath=C%3A%2FGame%20%26%20Test&source=since%3Aabc&snapshotId=0f0f");
+        Assert.AreEqual("abc123", changes.Commit);
+        Assert.AreEqual("0f0f", changes.SnapshotId);
+        CollectionAssert.AreEqual(new[] { "guid" }, changes.AssetNodes.ToArray());
+        CollectionAssert.AreEqual(new[] { "T:A" }, changes.CodeNodes.ToArray());
+        CollectionAssert.AreEqual(new[] { "Assets/Gone.txt" }, changes.UnmatchedPaths.ToArray());
+    }
+
+    [TestMethod]
+    public async Task Client_GetsCommitHistory()
+    {
+        string? uri = null;
+        using var handler = new Handler((request, _) => {
+            uri = request.RequestUri!.AbsoluteUri;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(
+                """[{"sha":"abc123","subject":"Fix player","author":"Sam","date":"2026-11-20T10:00:00+00:00"}]""") });
+        });
+        using var http = new HttpClient(handler) { BaseAddress = new("http://127.0.0.1:5288/") };
+
+        var commits = await new AnalysisApiClient(http).GetCommitsAsync("C:/Game & Test", default);
+
+        StringAssert.EndsWith(uri, "/api/unity/commits?projectPath=C%3A%2FGame%20%26%20Test");
+        Assert.AreEqual("abc123", commits.Single().Sha);
+        Assert.AreEqual("Fix player", commits.Single().Subject);
+        Assert.AreEqual(new DateTimeOffset(2026, 11, 20, 10, 0, 0, TimeSpan.Zero), commits.Single().Date);
     }
 
     [TestMethod]

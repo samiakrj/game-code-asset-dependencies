@@ -88,12 +88,16 @@ Invoke-RestMethod "http://127.0.0.1:5288/api/unity/code-graph?projectPath=$([uri
 | `POST /api/unity/asset-graph` | Create the asset graph. |
 | `POST /api/unity/code-graph` | Create the code graph. |
 | `POST /api/unity/code-asset-edges` | Reuse the stored asset graph. Create a new code graph and code-to-asset edges. |
-| `GET /api/unity/asset-graph?projectPath=` | Download the asset graph. |
-| `GET /api/unity/code-graph?projectPath=` | Download the code graph. |
-| `GET /api/unity/code-asset-edges?projectPath=` | Download code-to-asset edges and diagnostics. |
+| `GET /api/unity/asset-graph?projectPath=&snapshotId=` | Download the asset graph. |
+| `GET /api/unity/code-graph?projectPath=&snapshotId=` | Download the code graph. |
+| `GET /api/unity/code-asset-edges?projectPath=&snapshotId=` | Download code-to-asset edges and diagnostics. |
 | `GET /api/unity/diff?projectPath=&kind=` | Added and removed nodes and edges. `kind` is `AssetGraph`, `CodeGraph`, or `CodeAssetEdges`. |
+| `GET /api/unity/changes?projectPath=&source=&snapshotId=` | Files that git changed and the matching nodes. See [Git changes](#git-changes). |
+| `GET /api/unity/commits?projectPath=` | The newest 100 commits that changed files in the project folder, newest first. |
 
 All extraction routes accept the project body shown above.
+The download routes use the published set. Set `snapshotId` to download the three graphs of one set.
+Then another analysis cannot give you graphs from two sets.
 See the [extractor guide](code-extraction.md#cross-graph-json-contract) for graph formats and supported references.
 
 ### Reuse of current graphs
@@ -116,6 +120,48 @@ Use `rebuild` after you rename a serialized field.
 
 `GET /api/unity/project` returns `changes` and `snapshot`.
 `snapshot` gives the ID, creation time, git commit, and fingerprints of the published graphs.
+
+### Git changes
+
+`GET /api/unity/changes` finds the nodes that a commit, a commit range, or uncommitted work changed.
+It uses git paths and one graph set. It does not run Unity or Roslyn.
+It does not lock the project, so an analysis can start during the request.
+
+Set `snapshotId` to the ID of the graph set on screen. Without `snapshotId`, the API uses the published set.
+The API keeps the published set and the set that it replaced. It returns 409 for an older set.
+It also returns 409 when a newer analysis deletes the set during the request.
+
+| `source` | Files |
+| --- | --- |
+| `uncommitted` | Staged, unstaged, and untracked files. A staged edit counts when the work-tree file is the same as `HEAD` again. |
+| `commit:<sha>` | The files of the commit. A merge commit gives the files changed from its first parent. |
+| `since:<sha>` | The files changed after the commit, plus the uncommitted and untracked files. For a commit on another branch, the files changed after the branch point. |
+
+`<sha>` can also be another git revision, for example `HEAD~3` or a branch name.
+A renamed file gives two paths: the old path and the new path.
+The API lists only files in `Assets/`, `Packages/`, and `ProjectSettings/`. The project can be in a subfolder of the repository.
+Paths start at the project root, for example `Assets/Player.cs`.
+
+The response contains these values:
+
+| Field | Value |
+| --- | --- |
+| `commit` | The resolved commit. For `uncommitted`, the `HEAD` commit. |
+| `snapshotId` | The graph set that the node IDs come from. |
+| `paths` | All changed paths. |
+| `assetNodes` | Asset GUIDs whose path changed. A `.meta` path matches the asset with the same path without `.meta`. A file in an embedded package folder matches the asset path `Packages/<package name>/`. |
+| `codeNodes` | Code node IDs that have a declaration in a changed file. |
+| `unmatchedPaths` | Changed paths that match no node, for example deleted or new files. |
+
+When git ignores case (`core.ignorecase`), paths match without case. Then a case-only rename still matches its node.
+A removed file matches its node until the next analysis removes the node. Then the file is an unmatched path.
+To include new files in the graphs, run an analysis first.
+
+`GET /api/unity/commits` gives the `sha`, `subject`, `author`, and `date` of each commit for a commit picker.
+It lists only the commits that changed files in the project folder.
+
+The API returns 400 for an unknown commit, `source`, or `snapshotId` format.
+Both routes return 404 when the project is not in a git work tree or git is not installed.
 
 ### Publication and cancellation
 
@@ -155,7 +201,7 @@ Read `title` for the error summary and `detail` for the cause.
 | --- | --- |
 | 400 | Invalid request or missing Editor. |
 | 403 | Browser-origin restriction. |
-| 404 | Missing graph or replaced generation. |
+| 404 | Missing graph, replaced generation, or no git work tree. |
 | 409 | Project-state conflict. |
 | 422 | Unity or extraction failed. Read `detail` and the named log file. |
 | 500 | Unexpected server error. |
