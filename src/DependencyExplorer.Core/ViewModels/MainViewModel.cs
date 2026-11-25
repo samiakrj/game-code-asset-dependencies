@@ -9,8 +9,7 @@ namespace DependencyExplorer.Core.ViewModels;
 public sealed partial class MainViewModel : ObservableObject
 {
     /// <summary>The 409 message that the API returns when the project's Editor is open and must close first.</summary>
-    internal const string CloseUnityConflict =
-        "Analysis API (409): Close this project's Editor and retry. The API will install its exporter automatically before launching Unity.";
+    internal const string CloseUnityConflict = "Analysis API (409): " + AnalysisApi.Unity.UnityProjectAnalyzer.CloseEditorForSetupDetail;
 
     private readonly AnalysisApiClient _api;
     private readonly IShellDialogs _dialogs;
@@ -152,7 +151,13 @@ public sealed partial class MainViewModel : ObservableObject
         try { path = UnityProjectValidator.Validate(ProjectPath); }
         catch (Exception error) { Report(NoticeSeverity.Error, "Select a project first", error.Message); return; }
         var choice = await _dialogs.AskCleanupAsync(path);
-        if (choice is null || _closed || _analysis is not null) return;
+        if (choice is null || _closed) return;
+        // A saved-graph load can start while the dialog is open. Tell the user that nothing was deleted.
+        if (_analysis is not null)
+        {
+            Report(NoticeSeverity.Warning, "Clean up skipped", "Another request started. Nothing was deleted. Wait for the request to end, then try again.");
+            return;
+        }
         var removed = new List<string>();
         var notes = "";
         try
