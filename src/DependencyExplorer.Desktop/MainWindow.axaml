@@ -38,9 +38,9 @@
         <MenuItem Header="E_xit" Click="OnExit" />
       </MenuItem>
       <MenuItem Header="_View">
-        <MenuItem Header="_Assets graph" InputGesture="Ctrl+1" Tag="0" Click="OnShowMode" />
-        <MenuItem Header="_Code graph" InputGesture="Ctrl+2" Tag="1" Click="OnShowMode" />
-        <MenuItem Header="Code ↔ Assets _graph" InputGesture="Ctrl+3" Tag="2" Click="OnShowMode" />
+        <MenuItem Header="_Assets graph" InputGesture="Ctrl+D1" Tag="0" Click="OnShowMode" />
+        <MenuItem Header="_Code graph" InputGesture="Ctrl+D2" Tag="1" Click="OnShowMode" />
+        <MenuItem Header="Code ↔ Assets _graph" InputGesture="Ctrl+D3" Tag="2" Click="OnShowMode" />
         <Separator />
         <MenuItem Header="_Explorer" InputGesture="Ctrl+B" Click="OnToggleExplorer" />
         <MenuItem Header="_Inspector" InputGesture="Ctrl+Alt+B" Click="OnToggleInspector" />
@@ -49,7 +49,7 @@
         <MenuItem Header="F_orward" InputGesture="Alt+Right" Command="{Binding GoForwardCommand}" />
         <Separator />
         <MenuItem Header="_Find node" InputGesture="Ctrl+F" Click="OnFind" />
-        <MenuItem Header="_Fit graph" InputGesture="Ctrl+0" Click="OnFit" />
+        <MenuItem Header="_Fit graph" InputGesture="Ctrl+D0" Click="OnFit" />
         <Separator />
         <MenuItem x:Name="ThemeMenu" Header="_Theme">
           <MenuItem Header="_System" Tag="Default" ToggleType="Radio" GroupName="Theme" Click="OnTheme" />
