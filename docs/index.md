@@ -1,19 +1,20 @@
-# Game Code Asset Dependencies
+# Refscope documentation
 
-This tool helps you find which files and code types depend on other parts of a Unity project.
-It reads saved data and source code.
+Refscope finds the dependencies in a Unity project.
+It reads the saved assets and the C# source code, and it shows the asset graph, the code graph, and the links between them.
 
 ## Start here
 
 | Task | Guide |
 | --- | --- |
-| Install the tools and analyze a project | [Getting started](getting-started.md) |
-| Explore asset, code, and code-to-asset dependencies in the desktop application | [Unity Dependency Explorer](guides/dependency-explorer.md) |
+| Install Refscope or build it from source | [Getting started](getting-started.md) |
+| Use the desktop application, step by step | [User guide](guides/dependency-explorer.md) |
 | Send analysis requests through HTTP | [Analysis API](guides/analysis-api.md) |
 | Create graphs through the CLI or .NET library | [Code extraction](guides/code-extraction.md) |
 | Understand how the tool finds code-to-asset edges | [Asset linking](guides/asset-linking.md) |
 | Read the component and folder descriptions | [Architecture](architecture.md) |
 | Run tests and Unity fixtures | [Testing](guides/testing.md) |
+| Publish a release | [Releasing](guides/releasing.md) |
 | Look up public .NET types and methods | [.NET API reference](reference.md) |
 
 ## Graph terms

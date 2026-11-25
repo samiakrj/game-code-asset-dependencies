@@ -63,6 +63,7 @@ internal static class Smoke
         await RendererSmokeTests.RunAsync(renderer);
         await CheckThemeAsync(renderer);
         await CheckNoticeAsync(window, vm);
+        await CheckGraphShortcutAsync(vm, renderer);
         await CheckSelectionAsync(window, vm, renderer);
         await CheckCodeAssetSelectionAsync(window, vm, renderer);
         if (Program.RendererOnly) return;
@@ -190,6 +191,19 @@ internal static class Smoke
     }
 
     // The close button of the notice bar clears the notice. A later notice opens the bar again.
+    // The web view has the focus after a click on the graph. Its shortcuts must still reach the window.
+    private static async Task CheckGraphShortcutAsync(MainViewModel vm, GraphRenderer renderer)
+    {
+        var before = vm.ModeIndex;
+        var result = await renderer.InvokeScript(
+            "document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit2', ctrlKey: true, cancelable: true }))");
+        await UntilAsync(() => Task.FromResult(vm.ModeIndex == 1), 5);
+        vm.ModeIndex = before;
+        // dispatchEvent returns false when the handler cancels the event, so the browser shortcut does not run.
+        if (result != "false") throw new Exception("The graph must stop the browser shortcut. dispatchEvent returned " + result);
+        Console.WriteLine("PASS: Ctrl+2 in the graph changes the graph mode, and the browser does not handle it");
+    }
+
     private static async Task CheckNoticeAsync(MainWindow window, MainViewModel vm)
     {
         vm.Notice = new Notice(NoticeSeverity.Error, "First", "Shown");

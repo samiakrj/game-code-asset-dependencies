@@ -17,7 +17,7 @@ Use a short, clear branch name. Use a prefix such as `fix/` only when it helps d
 ## Check the change
 
 1. Add or update tests for changed behavior.
-2. Run the commands in the [build and test guide](docs/getting-started.md#build-and-test).
+2. Run the commands in the [build and test guide](docs/getting-started.md#build-from-source).
 3. For Unity package changes, run the applicable [Unity fixtures](docs/guides/testing.md).
 4. Record the tested commit, Editor version, package versions, results, and skipped checks in the PR.
 5. Update the applicable guides and public API comments.
