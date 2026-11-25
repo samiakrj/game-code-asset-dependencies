@@ -160,6 +160,7 @@ A dashed edge is a potential reference. Refscope found a possible target, but no
 ![The Diagnostics tab with a dynamic asset path.](../images/diagnostics.png)
 
 1. In **Code ↔ Assets** mode, click the **Diagnostics** tab. It shows only when diagnostics exist.
+   When a node is selected, the tab shows only the diagnostics of that node. Without a selection, it shows all of them.
 2. Each diagnostic tells you why Refscope could not find a link, for example a non-constant asset path.
 3. Click **Open file** to open the C# file.
 
