@@ -5,8 +5,12 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="DependencyExplorer.Tests" />
     <ProjectReference Include="../GraphEngine/GraphEngine.csproj" />
     <!-- The desktop application hosts the API in-process, so the client shares its wire contracts. -->
     <ProjectReference Include="../AnalysisApi/AnalysisApi.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
   </ItemGroup>
 </Project>

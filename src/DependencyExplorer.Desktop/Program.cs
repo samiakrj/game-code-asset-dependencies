@@ -1,6 +1,4 @@
 using Avalonia;
-using Avalonia.Controls.ApplicationLifetimes;
-using FluentAvalonia.Styling;
 using DependencyExplorer.Desktop.Services;
 
 namespace DependencyExplorer.Desktop;
@@ -11,19 +9,11 @@ internal static class Program
     public static int Main(string[] args)
     {
         using var api = ApiHost.Start();
-        return AppBuilder.Configure(() => new App(api.Http))
-            .UsePlatformDetect().LogToTrace().StartWithClassicDesktopLifetime(args);
+        return BuildAvaloniaApp(api.Http, args.FirstOrDefault()).StartWithClassicDesktopLifetime(args);
     }
-}
 
-public sealed class App(HttpClient http) : Application
-{
-    public override void Initialize() => Styles.Add(new FluentAvaloniaTheme());
-
-    public override void OnFrameworkInitializationCompleted()
-    {
-        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            desktop.MainWindow = new MainWindow(http);
-        base.OnFrameworkInitializationCompleted();
-    }
+    /// <summary>Configures the application. The smoke check uses the same configuration.</summary>
+    /// <param name="projectPath">A project to open at start, from the command line. Null opens none.</param>
+    public static AppBuilder BuildAvaloniaApp(HttpClient http, string? projectPath = null) =>
+        AppBuilder.Configure(() => new App(http, projectPath)).UsePlatformDetect().LogToTrace();
 }
