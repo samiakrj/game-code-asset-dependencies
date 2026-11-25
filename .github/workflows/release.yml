@@ -1,0 +1,71 @@
+name: Release
+
+# Push a tag such as v0.1.0 or v0.2.0-rc.1 to publish a GitHub release.
+# A tag with a hyphen makes a pre-release.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Read the version from the tag
+        id: version
+        shell: pwsh
+        run: |
+          $version = '${{ github.ref_name }}'.Substring(1)
+          "value=$version" >> $env:GITHUB_OUTPUT
+          "pre=$(if ($version.Contains('-')) { '--pre' })" >> $env:GITHUB_OUTPUT
+
+      - run: dotnet restore GraphEngine.slnx
+      - run: dotnet build GraphEngine.slnx --no-restore -c Release -p:Version=${{ steps.version.outputs.value }}
+      - run: dotnet test --solution GraphEngine.slnx --no-build -c Release
+      - run: dotnet publish src/DependencyExplorer.Desktop -c Release -r win-x64 --self-contained -p:Version=${{ steps.version.outputs.value }} -o publish
+      - run: dotnet tool restore
+
+      # The release notes are the CHANGELOG section of this version. A version with no section uses "Unreleased".
+      - name: Write the release notes
+        shell: pwsh
+        run: |
+          $sections = (Get-Content CHANGELOG.md -Raw) -split '(?m)^## '
+          $section = $sections | Where-Object { $_ -match '^\[${{ steps.version.outputs.value }}\]' } | Select-Object -First 1
+          if (-not $section) { $section = $sections | Where-Object { $_ -match '^\[Unreleased\]' } | Select-Object -First 1 }
+          ($section -split "`n", 2)[1].Trim() | Set-Content notes.md
+
+      # The previous release lets Velopack create a delta package. The first release has none.
+      - name: Download the previous release
+        continue-on-error: true
+        run: dotnet vpk download github --repoUrl ${{ github.server_url }}/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} ${{ steps.version.outputs.pre }} -o releases
+
+      - name: Create the installer
+        run: >
+          dotnet vpk pack --packId Refscope --packVersion ${{ steps.version.outputs.value }} --packTitle Refscope
+          --packDir publish --mainExe Refscope.exe --icon assets/refscope.ico --releaseNotes notes.md -o releases
+
+      # Unity Package Manager installs a tarball whose root folder is "package".
+      - name: Pack the Unity exporter
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory unity-package | Out-Null
+          Copy-Item -Recurse unity/com.gamedev.asset-dependency-visualizer unity-package/package
+          tar -czf releases/refscope-exporter-${{ steps.version.outputs.value }}.tgz -C unity-package package
+
+      - name: Publish the release
+        run: >
+          dotnet vpk upload github --repoUrl ${{ github.server_url }}/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
+          --publish --releaseName "Refscope ${{ steps.version.outputs.value }}" --tag ${{ github.ref_name }} ${{ steps.version.outputs.pre }} -o releases
+
+      - name: Attach the Unity exporter
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload ${{ github.ref_name }} releases/refscope-exporter-${{ steps.version.outputs.value }}.tgz
