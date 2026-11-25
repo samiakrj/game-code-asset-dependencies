@@ -19,8 +19,17 @@ The project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The window uses the Refscope icon.
 - A `Release` workflow. A `v*` tag publishes the installer, the portable archive, the update packages, and the Unity exporter tarball to GitHub Releases.
 - **Help** > **Check for updates** downloads a newer release and restarts the application.
+- A step-by-step user guide with annotated screenshots. Run `dotnet run tools/annotate-screenshots.cs -- <folder>` to draw the numbered boxes again.
 
 ### Changed
 
 - The Unity exporter package shows the name "Refscope Exporter", the author "Refscope contributors", and the license `Apache-2.0`. The package ID and version do not change.
-- The README shows the Refscope name, logo, tagline, and license.
+- The README shows the Refscope name, logo, tagline, screenshots, features, and license.
+- The panes are rounded cards with a soft shadow. The dividers are thinner and lighter.
+- The graph draws its labels at full resolution. Small graphs show at 100 % zoom, and long names wrap between words.
+- The toolbar icons use their design size of 16 pixels.
+- Dialogs do not show minimize and maximize buttons.
+
+### Fixed
+
+- Window shortcuts such as Ctrl+F and F5 work when the graph has the keyboard focus. The browser find bar and page reload do not open.
