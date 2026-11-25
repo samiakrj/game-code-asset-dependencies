@@ -28,8 +28,6 @@ public sealed partial class MainWindow : Window
     private const double MinPaneWidth = 200;
     private const double ExplorerWidth = 300, InspectorWidth = 420;
 
-    private NodeInfo? _menuNode;
-
     /// <summary>For the XAML previewer only.</summary>
     public MainWindow() : this(new HttpClient()) { }
 
@@ -123,43 +121,42 @@ public sealed partial class MainWindow : Window
     }
 
     // Opens the node menu on a right click in any node list. An item of the Changes list has no node, so it opens no menu.
+    // ponytail: FluentAvalonia 3.1 has no ContextMenu theme, so a ContextMenu shows empty. Its menu flyout replaces it.
     private void OnRightPress(object? sender, PointerPressedEventArgs args)
     {
         if (!args.GetCurrentPoint(this).Properties.IsRightButtonPressed
             || (args.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not { DataContext: NodeInfo node } item)
             return;
         args.Handled = true;
-        _menuNode = node;
-        new ContextMenu
+        FAMenuFlyoutItem Item(string text, Action action)
         {
-            ItemsSource = new Control[]
+            var menuItem = new FAMenuFlyoutItem { Text = text };
+            menuItem.Click += (_, _) => action();
+            return menuItem;
+        }
+        new FAMenuFlyout
+        {
+            Items =
             {
-                MenuItem("Open file", OnOpenFile), MenuItem("Show in folder", OnShowInFolder), new Separator(),
-                MenuItem("Copy name", OnCopy, "name"), MenuItem("Copy path", OnCopy, "path"), MenuItem("Copy ID", OnCopy, "id")
+                Item("Open file", () => RunFileAction(node.Path, FileService.Open)),
+                Item("Show in folder", () => RunFileAction(node.Path, FileService.ShowInFolder)),
+                new FAMenuFlyoutSeparator(),
+                Item("Copy name", () => CopyAsync(node.Name)),
+                Item("Copy path", () => CopyAsync(FileService.GetFilePath(node.Path))),
+                Item("Copy ID", () => CopyAsync(node.Id))
             }
-        }.Open(item);
+        }.ShowAt(item, showAtPointer: true);
     }
 
-    private static MenuItem MenuItem(string header, EventHandler<RoutedEventArgs> click, string? tag = null)
+    private async void CopyAsync(string text)
     {
-        var item = new MenuItem { Header = header, Tag = tag };
-        item.Click += click;
-        return item;
-    }
-
-    private void OnOpenFile(object? sender, RoutedEventArgs args) => RunFileAction(_menuNode?.Path, FileService.Open);
-    private void OnShowInFolder(object? sender, RoutedEventArgs args) => RunFileAction(_menuNode?.Path, FileService.ShowInFolder);
-
-    private void OnOpenDiagnosticFile(object? sender, RoutedEventArgs args) =>
-        RunFileAction(((sender as Control)?.DataContext as DiagnosticItem)?.CodeFilePath, FileService.Open);
-
-    private async void OnCopy(object? sender, RoutedEventArgs args)
-    {
-        if (_menuNode is not { } node || Clipboard is not { } clipboard) return;
-        var text = (sender as MenuItem)?.Tag switch { "name" => node.Name, "path" => FileService.GetFilePath(node.Path), _ => node.Id };
+        if (Clipboard is not { } clipboard) return;
         try { await clipboard.SetTextAsync(text); }
         catch (Exception error) { ShowError("Copy failed", error.Message); }
     }
+
+    private void OnOpenDiagnosticFile(object? sender, RoutedEventArgs args) =>
+        RunFileAction(((sender as Control)?.DataContext as DiagnosticItem)?.CodeFilePath, FileService.Open);
 
     private void RunFileAction(string? filePath, Action<string, string> action)
     {
