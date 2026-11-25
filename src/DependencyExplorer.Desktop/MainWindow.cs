@@ -55,7 +55,7 @@ public sealed class MainWindow : Window
     private readonly GraphRenderer _renderer = new();
     private readonly TabControl _queries = new() { TabStripPlacement = Dock.Top, FontSize = 12 };
     private readonly TabControl _details = new();
-    private readonly HttpClient _http = new() { BaseAddress = new("http://127.0.0.1:5288/"), Timeout = TimeSpan.FromMinutes(30) };
+    private readonly HttpClient _http;
     // Restarts on each path change, so the saved graphs load once the user stops typing.
     private readonly DispatcherTimer _pathDebounce = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly Dictionary<GraphMode, IGraphQueryService> _graphs = [];
@@ -75,8 +75,10 @@ public sealed class MainWindow : Window
     private bool _closed;
     private IGraphQueryService? ActiveGraph => _graphs.GetValueOrDefault((GraphMode)_mode.SelectedIndex);
 
-    public MainWindow()
+    /// <param name="http">A client for the Analysis API. The caller owns it.</param>
+    public MainWindow(HttpClient http)
     {
+        _http = http;
         Title = "Unity Dependency Explorer";
         Width = 1280; Height = 760; MinWidth = 1100; MinHeight = 650;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -186,7 +188,7 @@ public sealed class MainWindow : Window
         _renderer.NodeSelected += async id => await SelectAsync(id);
         _renderer.EdgeSelected += ShowEdgeDetails;
         _renderer.Failed += message => _viewStatus.Text = message;
-        Closed += (_, _) => { _closed = true; _selectionVersion++; _pathDebounce.Stop(); _analysis?.Cancel(); _http.Dispose(); };
+        Closed += (_, _) => { _closed = true; _selectionVersion++; _pathDebounce.Stop(); _analysis?.Cancel(); };
     }
 
     private async Task BrowseAsync()
@@ -257,7 +259,7 @@ public sealed class MainWindow : Window
                 };
         }
         catch (OperationCanceledException) { status = "Loading cancelled."; }
-        catch (HttpRequestException error) { status = $"Could not read saved graphs: {error.Message} Ensure AnalysisApi is running at http://127.0.0.1:5288."; }
+        catch (HttpRequestException error) { status = $"Could not read saved graphs: {error.Message}"; }
         catch (Exception error) { status = "Could not read saved graphs: " + error.Message; }
         finally { _analysis?.Dispose(); _analysis = null; if (!_closed) SetBusy(false); }
         if (_closed) return;
@@ -349,7 +351,7 @@ public sealed class MainWindow : Window
             _status.Text = "Analysis paused. Close Unity before trying again.";
             if (!_closed) await ShowCloseUnityDialogAsync();
         }
-        catch (HttpRequestException error) { _status.Text = $"Analysis failed: {error.Message} Ensure AnalysisApi is running at http://127.0.0.1:5288."; }
+        catch (HttpRequestException error) { _status.Text = $"Analysis failed: {error.Message}"; }
         catch (Exception error) { _status.Text = "Analysis failed: " + error.Message; }
         finally { _analysis?.Dispose(); _analysis = null; if (!_closed) SetBusy(false); }
     }
