@@ -58,6 +58,8 @@ public sealed class ApiContractTests
             .Order(StringComparer.Ordinal).ToArray();
         CollectionAssert.AreEqual(new[]
         {
+            "DELETE /api/unity/exporter RemoveUnityExporter",
+            "DELETE /api/unity/project/data DeleteUnityProjectData",
             "GET /api/health GetHealth",
             "GET /api/unity/asset-graph GetUnityAssetGraph",
             "GET /api/unity/changes GetUnityGitChanges",
@@ -78,6 +80,11 @@ public sealed class ApiContractTests
         Assert.AreEqual("number", schemas.GetProperty("ExtractionResult").GetProperty("properties").GetProperty("durationSeconds")
             .GetProperty("type").GetString(), "Numbers must not also be documented as strings.");
         Assert.IsTrue(schemas.GetProperty("UnityAsset").GetProperty("properties").TryGetProperty("_guid", out _));
+        foreach (var route in new[] { "/api/unity/exporter", "/api/unity/project/data" })
+        {
+            var responses = openApiDocument.RootElement.GetProperty("paths").GetProperty(route).GetProperty("delete").GetProperty("responses");
+            Assert.IsTrue(responses.TryGetProperty("204", out _) && responses.TryGetProperty("409", out _), route);
+        }
         foreach (var path in openApiDocument.RootElement.GetProperty("paths").EnumerateObject())
             foreach (var operation in path.Value.EnumerateObject())
                 Assert.IsTrue(operation.Value.GetProperty("responses").TryGetProperty("403", out _), path.Name);
