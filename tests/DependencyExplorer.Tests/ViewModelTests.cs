@@ -57,6 +57,21 @@ public sealed class ViewModelTests
     }
 
     [TestMethod]
+    public async Task CleanupAfterARequestStartedSaysSo()
+    {
+        var pending = new TaskCompletionSource<HttpResponseMessage>();
+        MainViewModel? vm = null;
+        // A request starts while the dialog is open.
+        var dialogs = new Dialogs { Cleanup = () => { _ = vm!.AnalyzeCommand.ExecuteAsync(null); return new CleanupChoice(true, false); } };
+        vm = Create(dialogs, _ => pending.Task);
+
+        await vm.CleanUpCommand.ExecuteAsync(null);
+
+        Assert.AreEqual("Clean up skipped", vm.Notice?.Title);
+        pending.SetCanceled();
+    }
+
+    [TestMethod]
     public void HighlightDoesNotSelectAgain()
     {
         var selected = new List<string>();
@@ -84,7 +99,10 @@ public sealed class ViewModelTests
         Assert.AreEqual(InspectorViewModel.EdgeSection, inspector.Section);
     }
 
-    private MainViewModel Create(Dialogs dialogs, Func<HttpRequestMessage, HttpResponseMessage> respond)
+    private MainViewModel Create(Dialogs dialogs, Func<HttpRequestMessage, HttpResponseMessage> respond) =>
+        Create(dialogs, request => Task.FromResult(respond(request)));
+
+    private MainViewModel Create(Dialogs dialogs, Func<HttpRequestMessage, Task<HttpResponseMessage>> respond)
     {
         var http = new HttpClient(new Handler(respond)) { BaseAddress = new Uri("http://localhost/") };
         return new MainViewModel(http, dialogs) { ProjectPath = _project };
@@ -103,12 +121,12 @@ public sealed class ViewModelTests
         public Task<string?> PickFolderAsync() => Task.FromResult<string?>(null);
         public Task<bool> ConfirmExporterInstallationAsync() => Task.FromResult(InstallExporter);
         public Task ShowCloseUnityAsync() { ShowedCloseUnity = true; return Task.CompletedTask; }
-        public Task<CleanupChoice?> AskCleanupAsync(string projectPath) => Task.FromResult<CleanupChoice?>(null);
+        public Func<CleanupChoice?> Cleanup { get; init; } = () => null;
+        public Task<CleanupChoice?> AskCleanupAsync(string projectPath) => Task.FromResult(Cleanup());
     }
 
-    private sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    private sealed class Handler(Func<HttpRequestMessage, Task<HttpResponseMessage>> respond) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) =>
-            Task.FromResult(respond(request));
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) => respond(request);
     }
 }
