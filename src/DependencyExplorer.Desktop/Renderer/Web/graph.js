@@ -3,10 +3,11 @@
 // Colors come from the CSS variables of the active theme in graph.css.
 const token = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const graphStyle = () => [
-  { selector: 'node', style: { 'label': 'data(label)', 'shape': 'roundrectangle', 'width': 128,
+  // A zero-width space before each capital and dot lets a long name wrap between words, not inside one.
+  { selector: 'node', style: { 'label': n => n.data('label').replace(/(?<=[a-z0-9])(?=[A-Z.])/g, '\u200b'), 'shape': 'roundrectangle', 'width': 128,
     'height': 48, 'background-color': token('--node'), 'color': token('--node-text'), 'font-size': 13,
     'font-family': '"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif', 'font-weight': 600, 'corner-radius': 8,
-    'text-valign': 'center', 'text-wrap': 'wrap', 'text-overflow-wrap': 'anywhere', 'text-max-width': 116, 'line-height': 1.15 } },
+    'text-valign': 'center', 'text-wrap': 'wrap', 'text-overflow-wrap': 'whitespace', 'text-max-width': 116, 'line-height': 1.15 } },
   { selector: 'node[category="selected"]', style: { 'background-color': token('--selected'), 'border-width': 3, 'border-color': token('--selected-border') } },
   { selector: 'node[category="dependency"]', style: { 'background-color': token('--dependency') } },
   // A dashed border tells dependents apart without color.
