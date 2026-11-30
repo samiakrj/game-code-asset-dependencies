@@ -1,4 +1,28 @@
-html, body { margin: 0; height: 100%; font: 13px system-ui, sans-serif; background: #f3f5f8; color: #26354a; }
-#graph { position: absolute; inset: 0 0 55px; }
-#hint { position: absolute; top: 45%; width: 100%; text-align: center; pointer-events: none; }
-#legend { position: absolute; bottom: 0; padding: 10px; background: #fff; width: 100%; box-sizing: border-box; }
+/* Theme tokens. Keep them in step with Themes/Tokens.axaml. */
+:root, :root[data-theme="light"] {
+  --shell: #eef0f3; --background: #ffffff; --text: #1a1a1a; --muted: #5c5c5c; --panel: #f7f8fa; --border: #e1e3e8;
+  --node: #616161; --node-text: #ffffff; --edge: #8a8a8a;
+  --selected: #2563eb; --selected-border: #1e3a8a;
+  --dependency: #047857; --dependent: #c2410c; --dependent-border: #fdba74; --changed: #ca8a04;
+}
+:root[data-theme="dark"] {
+  --shell: #161616; --background: #232323; --text: #e6e6e6; --muted: #b0b0b0; --panel: #1e1e1e; --border: #383838;
+  --node: #5a5a5a; --node-text: #ffffff; --edge: #808080;
+  --selected: #3b82f6; --selected-border: #bfdbfe;
+  --dependency: #059669; --dependent: #c2410c; --dependent-border: #fed7aa; --changed: #facc15;
+}
+html, body { margin: 0; height: 100%; font: 12px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  background: var(--shell); color: var(--text); overflow: hidden; }
+/* The page sits in a rounded card, and the native view cannot be clipped. The shell color shows outside the round bottom corners. */
+#graph { position: absolute; inset: 0 0 32px; background: var(--background); }
+#hint { position: absolute; top: 45%; width: 100%; text-align: center; pointer-events: none; color: var(--muted); font-size: 13px; }
+#legend { position: absolute; bottom: 0; height: 32px; width: 100%; box-sizing: border-box; padding: 0 12px;
+  display: flex; align-items: center; gap: 14px; background: var(--panel); border-top: 1px solid var(--border); border-radius: 0 0 7px 7px;
+  color: var(--muted); white-space: nowrap; overflow: hidden; }
+.key { display: inline-flex; align-items: center; gap: 6px; }
+.swatch { width: 12px; height: 10px; border-radius: 3px; background: var(--node); box-sizing: border-box; }
+.swatch.selected { background: var(--selected); border: 2px solid var(--selected-border); }
+.swatch.dependency { background: var(--dependency); }
+.swatch.dependent { background: var(--dependent); border: 1px dashed var(--dependent-border); }
+.swatch.changed { background: transparent; border: 3px double var(--changed); }
+.note { margin-left: auto; }

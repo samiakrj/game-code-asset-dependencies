@@ -2,7 +2,7 @@
   href: index.md
 - name: Getting started
   href: getting-started.md
-- name: Unity Dependency Explorer
+- name: User guide
   href: guides/dependency-explorer.md
 - name: Analysis API
   href: guides/analysis-api.md
@@ -14,6 +14,8 @@
   href: architecture.md
 - name: Testing
   href: guides/testing.md
+- name: Releasing
+  href: guides/releasing.md
 - name: .NET API reference
   href: api/toc.yml
   homepage: reference.md

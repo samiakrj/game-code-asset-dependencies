@@ -168,6 +168,9 @@ internal static partial class CodeAssetEdgeExtractor
             AddResolvedAssetLoadEdges(loadReference with { LookupKey = configuredValue.Value, FieldLookup = null }, configuredValue, linkState);
     }
 
+    // The most targets that one statically constrained key can give potential edges to.
+    internal const int MaxPotentialTargets = 100;
+
     private static void AddPotentialAssetLoadEdges(CodeAssetLoadReference loadReference, EdgeLinkState linkState)
     {
         if (loadReference.HasDynamicTypeFilter)
@@ -192,9 +195,19 @@ internal static partial class CodeAssetEdgeExtractor
         IEnumerable<string> availableKeys = isAddressable ? linkState.AddressableAssetsByKey.Keys
             : isEditorLoad ? linkState.AssetsByPath.Keys : linkState.AssetsByResourceKey.Keys;
         var previousEdgeCount = linkState.Edges.Count;
+        var previousDiagnosticCount = linkState.Diagnostics.Count;
         foreach (var key in availableKeys.Where(key => matcher.IsMatch(key)).Order(StringComparer.Ordinal))
             AddResolvedAssetLoadEdges(loadReference with { LookupKey = key, KeyPattern = null, IsPotential = true }, null, linkState);
         var candidateCount = linkState.Edges.Skip(previousEdgeCount).Select(edge => edge.TargetNodeId).Distinct().Count();
+        // A key such as "Assets/" + name matches almost every asset. Those edges say nothing and flood the graph.
+        if (candidateCount > MaxPotentialTargets)
+        {
+            linkState.Edges.RemoveRange(previousEdgeCount, linkState.Edges.Count - previousEdgeCount);
+            linkState.Diagnostics.RemoveRange(previousDiagnosticCount, linkState.Diagnostics.Count - previousDiagnosticCount);
+            AddLoadDiagnostic("BroadAssetKey", $"The key expression can match {candidateCount} assets. Potential edges are added only for "
+                + $"{MaxPotentialTargets} or fewer targets.", loadReference, linkState);
+            return;
+        }
         AddLoadDiagnostic(candidateCount == 0 ? "UnresolvedAssetLoad" : "PotentialAssetLoad", candidateCount == 0
             ? "The statically constrained key matches no known asset."
             : $"Static analysis found {candidateCount} possible asset targets; the selected key depends on execution.", loadReference, linkState);

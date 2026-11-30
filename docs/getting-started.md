@@ -1,23 +1,28 @@
 # Getting started
 
-Use the API and desktop application to analyze a Unity project.
-Use the CLI to create graph files from a terminal.
+Install Refscope to analyze a Unity project.
+Build from source to change the code, use the Analysis API, or use the CLI.
 
-## Prerequisites
+## Install Refscope
 
-| Tool | Requirement |
+1. Open the [Releases](https://github.com/samiakrj/game-code-asset-dependencies/releases) page.
+2. Download `Refscope-win-Setup.exe` and start it.
+3. If Windows SmartScreen shows a warning, click **More info**, then click **Run anyway**. The installer has no code signature.
+
+Refscope starts after the installation. To update it, select **Help** > **Check for updates**.
+To use Refscope, read the [User guide](guides/dependency-explorer.md).
+
+| Requirement | Version |
 | --- | --- |
-| .NET | .NET 10 SDK. |
-| Unity | Unity 2022.3 or later. Use the exact Editor version in `ProjectSettings/ProjectVersion.txt`. |
-| Windows | Required for the desktop application. |
-| WebView2 | Required for the desktop application on Windows. |
+| Windows | Windows 10 or 11, 64-bit. |
+| WebView2 | Included in Windows 11. For Windows 10, install the [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/). |
+| Unity | Unity 2022.3 or later. Use the Editor version in `ProjectSettings/ProjectVersion.txt`. |
 
-Unity imports and Editor initialization run project code.
-Source generators run inside the extractor process.
+Unity imports and Editor initialization run project code. Analyze only projects that you trust.
 
-## Build and test
+## Build from source
 
-Run these commands from the repository root:
+Install the .NET 10 SDK. Then run these commands from the repository root:
 
 ```sh
 dotnet restore GraphEngine.slnx
@@ -25,8 +30,15 @@ dotnet build GraphEngine.slnx --no-restore
 dotnet test --solution GraphEngine.slnx --no-build
 ```
 
-The normal .NET tests include a controlled fixture with a portable compilation manifest.
-See [Testing](guides/testing.md) for the additional Unity checks.
+See [Testing](guides/testing.md) for the Unity checks.
+
+To start the desktop application, run:
+
+```sh
+dotnet run --project src/DependencyExplorer.Desktop
+```
+
+The application starts the Analysis API in its own process.
 
 ## Analyze through the API
 
@@ -65,21 +77,6 @@ See the [API guide](guides/analysis-api.md) for downloads, errors, and cancellat
 | `code-asset-edges.json` | Connections between existing asset nodes and code nodes. |
 
 The manual asset scanner uses the name `scan_output.json`. Its format matches `asset-graph.json`.
-
-## View a graph
-
-For the desktop application, start this command in a second terminal:
-
-```sh
-dotnet run --project src/DependencyExplorer.Desktop
-```
-
-1. Click **Browse…** to select the Unity project folder.
-2. Click **Analyze**.
-3. Select **Asset Graph**, **Code Graph**, or **Code-Asset Graph**.
-4. Select a node to display its dependencies.
-
-See the [Dependency Explorer guide](guides/dependency-explorer.md) for controls and screenshots.
 
 ## Scan a Unity project
 

@@ -1,0 +1,46 @@
+<!-- Design tokens. Controls use these resources, never raw colors. Keep the colors in step with Renderer/Web/graph.css.
+     The grays follow the Windows 11 surfaces. The strokes are darker than the Windows defaults, so the edges of controls are easy to see. -->
+<ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <Color x:Key="StrokeColor">#BDBDBD</Color>
+      <Color x:Key="DividerColor">#E1E3E8</Color>
+      <SolidColorBrush x:Key="ShellBackgroundBrush" Color="#EEF0F3" />
+      <SolidColorBrush x:Key="PanelBackgroundBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="ChromeBackgroundBrush" Color="#F7F8FA" />
+      <BoxShadows x:Key="CardShadow">0 1 3 0 #1A000000, 0 4 12 0 #0D000000</BoxShadows>
+      <SolidColorBrush x:Key="MutedTextBrush" Color="#5C5C5C" />
+      <SolidColorBrush x:Key="SuccessBrush" Color="#047857" />
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Dark">
+      <Color x:Key="StrokeColor">#555555</Color>
+      <Color x:Key="DividerColor">#383838</Color>
+      <SolidColorBrush x:Key="ShellBackgroundBrush" Color="#161616" />
+      <SolidColorBrush x:Key="PanelBackgroundBrush" Color="#232323" />
+      <SolidColorBrush x:Key="ChromeBackgroundBrush" Color="#1E1E1E" />
+      <BoxShadows x:Key="CardShadow">0 1 3 0 #66000000, 0 4 12 0 #33000000</BoxShadows>
+      <SolidColorBrush x:Key="MutedTextBrush" Color="#B0B0B0" />
+      <SolidColorBrush x:Key="SuccessBrush" Color="#34D399" />
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+
+  <!-- One stroke for the FluentAvalonia control borders. These keys replace the FluentAvalonia brushes. -->
+  <!-- Layout dividers are lighter than control strokes, so the panes recede and the controls stand out. -->
+  <SolidColorBrush x:Key="DividerBrush" Color="{DynamicResource DividerColor}" />
+  <SolidColorBrush x:Key="ControlElevationBorderBrush" Color="{DynamicResource StrokeColor}" />
+  <SolidColorBrush x:Key="CircleElevationBorderBrush" Color="{DynamicResource StrokeColor}" />
+  <SolidColorBrush x:Key="ButtonBorderBrush" Color="{DynamicResource StrokeColor}" />
+  <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="{DynamicResource StrokeColor}" />
+  <SolidColorBrush x:Key="ToggleButtonBorderBrush" Color="{DynamicResource StrokeColor}" />
+  <SolidColorBrush x:Key="ToggleButtonBorderBrushPointerOver" Color="{DynamicResource StrokeColor}" />
+  <SolidColorBrush x:Key="RepeatButtonBorderBrush" Color="{DynamicResource StrokeColor}" />
+  <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="{DynamicResource StrokeColor}" />
+  <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="{DynamicResource StrokeColor}" />
+  <SolidColorBrush x:Key="TextControlBorderBrush" Color="{DynamicResource StrokeColor}" />
+  <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="{DynamicResource StrokeColor}" />
+  <SolidColorBrush x:Key="ControlStrokeColorDefaultBrush" Color="{DynamicResource StrokeColor}" />
+  <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="{DynamicResource StrokeColor}" />
+  <SolidColorBrush x:Key="DividerStrokeColorDefaultBrush" Color="{DynamicResource StrokeColor}" />
+
+  <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas, Menlo, monospace</FontFamily>
+</ResourceDictionary>

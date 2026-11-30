@@ -13,6 +13,7 @@ public static class UnityEndpoints
     public static IServiceCollection AddUnityAnalysis(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<UnityAnalysisOptions>(configuration.GetSection("Unity"));
+        GraphSnapshots.GitTimeout = TimeSpan.FromSeconds(Math.Max(1, configuration.GetValue("Unity:GitTimeoutSeconds", 60)));
         services.AddSingleton<UnityEditorLocator>();
         services.AddSingleton<UnityEditorCommandClient>();
         services.AddSingleton<IUnityEditorRunner, UnityEditorRunner>();
@@ -40,6 +41,18 @@ public static class UnityEndpoints
                 RunAsync(() => analyzer.AnalyzeProjectAsync(request, cancellationToken)))
             .WithName("AnalyzeUnityProject")
             .WithSummary("Creates the asset graph, code graph, and code-to-asset edges through a connected or background Unity Editor.")
+            .ProducesProjectProblems();
+
+        // Reads no project lock, so it answers while the analysis request runs.
+        unity.MapGet("/analysis/progress", Results<Ok<AnalysisProgress>, NoContent, ProblemHttpResult> (string projectPath,
+                UnityProjectAnalyzer analyzer) =>
+            {
+                try { return analyzer.GetProgress(projectPath) is { } progress ? TypedResults.Ok(progress) : TypedResults.NoContent(); }
+                catch (Exception exception) when (TryCreateProblem(exception) is { } problem) { return problem; }
+            })
+            .WithName("GetUnityAnalysisProgress")
+            .WithSummary("Reports the running stage and the estimated time left of the project's running analysis. " +
+                "Returns 204 when no analysis runs. The estimate uses the last duration of each stage.")
             .ProducesProjectProblems();
 
         MapGeneratedFile<UnityAssetGraph>(unity, "/asset-graph", "GetUnityAssetGraph", GraphFileKind.AssetGraph,

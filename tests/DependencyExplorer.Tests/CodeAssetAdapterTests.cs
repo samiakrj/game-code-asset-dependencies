@@ -1,5 +1,6 @@
 using System.Text.Json;
 using DependencyExplorer.Core;
+using DependencyExplorer.Core.ViewModels;
 
 namespace DependencyExplorer.Tests;
 
@@ -61,6 +62,33 @@ public sealed class CodeAssetAdapterTests
         var diagnostic = graph.Diagnostics.Single();
         Assert.AreEqual("unresolved", diagnostic.Code);
         Assert.AreEqual("Dynamic load key", diagnostic.Message);
+    }
+
+    [TestMethod]
+    public void InspectorShowsOnlyTheDiagnosticsOfTheSelectedNode()
+    {
+        var graph = GraphQueryService.BuildAll(GraphAdapterTests.Assets(("data", [])), Code("Controller"), JsonSerializer.Serialize(new {
+            schemaVersion = 1,
+            edges = Array.Empty<object>(),
+            diagnostics = new object[] {
+                new { code = "code", message = "m", codeNodeId = "Controller" },
+                new { code = "asset", message = "m", assetGuid = "DATA" },
+                new { code = "other", message = "m" } }
+        })).CodeAsset;
+        var inspector = new InspectorViewModel((_, _) => Task.CompletedTask);
+
+        inspector.ShowDiagnostics(graph);
+        Assert.HasCount(3, inspector.Diagnostics);
+        inspector.ShowNode(graph.Select("Controller"), null, keepTab: false, fromChanges: false);
+        Assert.AreEqual("code", inspector.Diagnostics.Single().Code);
+        inspector.ShowNode(graph.Select("data"), null, keepTab: false, fromChanges: false);
+        Assert.AreEqual("asset", inspector.Diagnostics.Single().Code);
+        // A node without diagnostics keeps the tab and shows the empty state.
+        inspector.ShowNode(new NodeSelection(new NodeInfo("none", "None", "", "Class"), [], [], [], [], GraphViewModel.Empty), null, false, false);
+        Assert.IsTrue(inspector.HasDiagnostics);
+        Assert.IsFalse(inspector.HasNodeDiagnostics);
+        inspector.Clear(null);
+        Assert.HasCount(3, inspector.Diagnostics);
     }
 
     [TestMethod]
