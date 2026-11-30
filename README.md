@@ -1,62 +1,141 @@
-# Game Code Asset Dependencies
+<p align="center">
+  <img src="assets/logo.svg" alt="Refscope logo" width="120">
+</p>
 
-Find dependencies in a Unity project. The tool reads saved assets and C# source code.
-It creates an asset graph, a code graph, and edges that connect code to assets.
+<h1 align="center">Refscope</h1>
 
-## Analyze a project
+<p align="center">
+  <strong>Dependency explorer for game projects.</strong><br>
+  See what every asset and C# type in your Unity project uses, and what uses it.
+</p>
 
-Use Windows, the .NET 10 SDK, and the Unity Editor version required by your project.
-See [Getting started](docs/getting-started.md) for the full requirements.
+<p align="center">
+  <a href="https://github.com/samiakrj/game-code-asset-dependencies/actions/workflows/ci.yml"><img src="https://github.com/samiakrj/game-code-asset-dependencies/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/.NET-10-512BD4" alt=".NET 10">
+  <img src="https://img.shields.io/badge/platform-Windows-0078D4" alt="Platform: Windows">
+  <img src="https://img.shields.io/badge/Unity-2022.3%2B-black" alt="Unity 2022.3 or later">
+</p>
 
-1. Save all changes in the Unity project.
-2. If the exporter package is absent, close Unity. The API installs the package on the first analysis request.
-3. From this repository, start the API:
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="docs/guides/dependency-explorer.md">User guide</a> ·
+  <a href="docs/index.md">Documentation</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
 
-   ```sh
-   dotnet run --project src/AnalysisApi
-   ```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
+  <img src="docs/images/hero-light.png" alt="Refscope shows the dependencies of Player.prefab in a sample Unity project.">
+</picture>
 
-4. In a second terminal, start the desktop application:
+## Why Refscope
 
-   ```sh
-   dotnet run --project src/DependencyExplorer.Desktop
-   ```
+A Unity project connects assets and code in many ways. A prefab uses a script. A script holds a reference to a prefab. A material uses a texture.
+Before you delete, rename, or change a file, you must know what it touches. Unity does not show you this.
 
-5. Select the Unity project folder.
-6. Click **Analyze**. If the exporter package is absent, click **Install package**.
-7. Select a graph mode.
-8. Select a node to see its dependencies.
+Refscope reads the saved assets and the C# source code. It builds three graphs and lets you explore them.
 
-The API also provides a request form at `http://127.0.0.1:5288/swagger`.
-See the [Analysis API guide](docs/guides/analysis-api.md) for direct HTTP requests.
+## Features
+
+- **Three graphs.** Explore the asset graph, the C# code graph, and the links between code and assets.
+- **Dependencies and dependents.** Select a node to see what it uses and what uses it.
+- **Impact analysis.** See every asset and type that a change can affect, before you make the change.
+- **Code-to-asset links.** Find the serialized fields, `Resources.Load` calls, and Addressables keys that connect code to assets. Each link shows its file and line.
+- **Git changes.** Show only the nodes of uncommitted files, of one commit, or of all changes since a commit.
+- **Fast updates.** Refscope runs Unity only when assets, settings, or the C# file list change. Other C# changes take a few seconds.
+- **Diagnostics.** Refscope tells you which references it cannot resolve, and why.
+- **Light and dark themes**, keyboard shortcuts, and automatic updates.
+
+## Install
+
+1. Download `Refscope-win-Setup.exe` from the [latest release](https://github.com/samiakrj/game-code-asset-dependencies/releases/latest).
+2. Start the installer.
+3. If Windows SmartScreen shows a warning, click **More info**, then click **Run anyway**. The installer has no code signature.
+
+Refscope needs Windows 10 or 11 and the Unity Editor version that your project uses.
+To update, select **Help** > **Check for updates**.
+
+## Quick start
+
+1. Save your work in Unity. For the first analysis, close the project in Unity.
+2. Start Refscope and click **Open project…**. Select the Unity project folder.
+3. Click **Analyze**. When Refscope asks to install its exporter package, click **Install package**.
+4. Select a node in the **Explorer**. The graph shows its dependencies.
+
+The [User guide](docs/guides/dependency-explorer.md) shows each step with screenshots.
+
+## Screenshots
+
+| Code ↔ Assets graph | Git changes |
+| --- | --- |
+| ![The links between the Weapon class and its prefabs.](docs/images/code-assets.png) | ![The nodes of the uncommitted files.](docs/images/git-changes.png) |
+| **Impact analysis** | **Reference sites** |
+| ![The assets that a change to Health.cs can affect.](docs/images/impact.png) | ![The file, line, and property of each reference.](docs/images/code-edge.png) |
 
 ## How it works
 
 ![Unity exports project data. The .NET extractor creates graphs. The API provides the graphs to the viewers.](docs/images/analysis-flow.svg)
 
-Unity exports saved project data. The library in `src/GraphExtraction` creates the code graph and code-to-asset edges.
-The graph engines load and query the results.
-See [Architecture](docs/architecture.md) for the component and folder descriptions.
+1. A Unity Editor package exports the asset dependencies and the C# compilation settings.
+2. Roslyn reads the C# source code and creates the code graph and the code-to-asset edges.
+3. The graph engines load the graphs and answer the dependency queries.
+4. The desktop application shows the results. It hosts the Analysis API in its own process.
+
+See [Architecture](docs/architecture.md) for the components.
+
+## Build from source
+
+Install the [.NET 10 SDK](https://dotnet.microsoft.com/download). Then run:
+
+```sh
+git clone https://github.com/samiakrj/game-code-asset-dependencies.git
+cd game-code-asset-dependencies
+dotnet build GraphEngine.slnx
+dotnet test --solution GraphEngine.slnx --no-build
+dotnet run --project src/DependencyExplorer.Desktop
+```
+
+To use the HTTP API without the desktop application, run `dotnet run --project src/AnalysisApi` and open `http://127.0.0.1:5288/swagger`.
+To create graphs from a terminal, use the [CLI](docs/guides/code-extraction.md).
 
 ## Documentation
 
-Start with the [documentation overview](docs/index.md). It explains the graph terms and links to each guide.
+| Guide | Content |
+| --- | --- |
+| [Getting started](docs/getting-started.md) | Install, build, and the first analysis. |
+| [User guide](docs/guides/dependency-explorer.md) | The desktop application, step by step. |
+| [Analysis API](docs/guides/analysis-api.md) | HTTP routes, errors, and cancellation. |
+| [Code extraction](docs/guides/code-extraction.md) | The CLI and the .NET library. |
+| [Asset linking](docs/guides/asset-linking.md) | How Refscope finds code-to-asset links. |
+| [Architecture](docs/architecture.md) | The components and the data flow. |
+| [Testing](docs/guides/testing.md) and [Releasing](docs/guides/releasing.md) | For contributors. |
 
-To view the documentation on your computer, run:
+To build the documentation site, run `dotnet tool restore`, then `dotnet docfx docfx.json --serve`, and open `http://localhost:8080`.
 
-```sh
-dotnet tool restore
-dotnet docfx docfx.json --serve
-```
+## Project structure
 
-Then open `http://localhost:8080`.
-To build the documentation files, run:
+| Folder | Content |
+| --- | --- |
+| `src/DependencyExplorer.Desktop` | The Refscope desktop application (Avalonia). |
+| `src/DependencyExplorer.Core` | View models and graph adapters. |
+| `src/AnalysisApi` | The HTTP API that runs Unity and the extractor. |
+| `src/GraphExtraction` | Roslyn code graph and code-to-asset edges. |
+| `src/GraphEngine` | Graph loaders and dependency queries. |
+| `src/CodeGraph.Cli` | The command-line extractor. |
+| `unity/` | The Unity exporter package. |
+| `tests/` | Unit tests, integration tests, and Unity fixtures. |
+| `docs/` | The documentation site. |
 
-```sh
-dotnet docfx docfx.json --warningsAsErrors
-```
+## Contributing
 
-DocFX writes the site to `docs/_site/`.
-CI creates a `documentation` artifact for download.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, test, and pull request rules.
+To report a problem, open an [issue](https://github.com/samiakrj/game-code-asset-dependencies/issues).
 
-For contribution instructions, read [CONTRIBUTING.md](CONTRIBUTING.md).
+## License
+
+Refscope uses the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE).
+For the licenses of the third-party software, see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+Refscope uses [Avalonia](https://avaloniaui.net/), [FluentAvalonia](https://github.com/amwx/FluentAvalonia), [Cytoscape.js](https://js.cytoscape.org/), [Roslyn](https://github.com/dotnet/roslyn), and [Velopack](https://velopack.io/).

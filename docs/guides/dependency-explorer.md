@@ -1,344 +1,265 @@
-# Unity Dependency Explorer
+# User guide
 
-Unity Dependency Explorer is the Avalonia desktop application.
-It displays related nodes after you select an asset or code type.
-It uses the existing Analysis API and graph engines.
+Refscope shows the dependencies in a Unity project.
+Select an asset or a C# type. Refscope shows what it uses and what uses it.
 
-The application supports **Asset Graph**, **Code Graph**, and **Code-Asset Graph**.
+This guide uses a small sample project. The numbers in each screenshot match the numbered steps or items below it.
 
-## Build and run
+## Before you start
 
-Use the .NET 10 SDK.
-On Windows, install the Microsoft Edge WebView2 runtime.
-See the [NativeWebView requirements](https://docs.avaloniaui.net/docs/app-development/embedding-web-content) for platform details.
+- Install Refscope. See [Install](../getting-started.md#install-refscope).
+- Install the Unity Editor version that your project uses.
+- Save all scene, prefab, and asset changes in Unity.
+- For the first analysis of a project, close the project in Unity.
 
-From the repository root, run:
+## Open a project
 
-```powershell
-dotnet build GraphEngine.slnx
-dotnet run --project src/AnalysisApi
-```
+![The Start page with the Open project button and the recent projects.](../images/start.png)
 
-In a second terminal, run:
+1. Click **Open project…** and select the Unity project folder.
+   The folder must contain `Assets`, `Packages`, and `ProjectSettings`.
+2. Or, click a project under **RECENT**. The list keeps the last 10 projects.
 
-```powershell
-dotnet run --project src/DependencyExplorer.Desktop
-```
+You can also type or paste the folder path in the toolbar. Press Ctrl+O to open a project at any time.
 
-The application connects to `http://127.0.0.1:5288`.
-Start the API separately. The API starts Unity for analysis.
-
-The project pins Avalonia 12.1.6 and Avalonia.Controls.WebView 12.1.1.
-It includes Cytoscape.js 3.33.1 and its MIT license under `Renderer/Web/vendor`.
-The renderer loads its JavaScript files from the application directory.
-
-## Demo with a Unity project
-
-1. Install the Editor version required by the project.
-2. Save all scene, prefab, and asset changes.
-3. If the exporter package is absent, close Unity before analysis.
-4. Click **Browse…**.
-5. Select the project root folder.
-6. Click **Analyze**.
-7. If the exporter package is absent, click **Install package**.
-8. Wait for **Analysis completed**.
-9. Select **Asset Graph**, **Code Graph**, or **Code-Asset Graph**.
-10. Enter a name, path, type, qualified name, or ID in the search field.
-11. Select a result.
-
-The project root must contain `Assets`, `Packages`, and `ProjectSettings`.
-You can also type or paste the folder path.
-The API installs a missing exporter, as described in the [API guide](analysis-api.md#project-prerequisites).
-
-### Exporter package consent
-
-Before **Analyze** or **Rebuild**, the application checks for the exporter package `com.gamedev.asset-dependency-visualizer`.
-If the package is absent, a dialog asks for permission to install it.
-
-| Button | Result |
-| --- | --- |
-| **Install package** | The analysis starts. The API installs the package. |
-| **Cancel** | The analysis stops. The application does not change the project. |
-
-If the project is open in Unity, the API cannot install the package.
-The **Unity must be closed** dialog opens. Save your work, close Unity, and click **Analyze** again.
-
-## Saved graphs
-
-The application loads the saved graphs when you select a project root.
-Click **Browse…**, or type or paste the path.
-After you stop typing for 0.5 seconds, the application loads the graphs.
-An incomplete path does not show an error.
-The status line shows when the API created the graphs and if they are current:
+If the project has saved graphs, Refscope loads them. The status bar tells you if the graphs are current:
 
 | Status | Next step |
 | --- | --- |
-| **They are current.** | No analysis is necessary. |
+| **They are current.** | Use the graphs. |
 | **C# files changed.** | Click **Analyze**. Unity does not run. |
 | **The project changed.** | Click **Analyze**. Unity runs. |
 
-![Dependency Explorer with a selected prefab, its script dependency, and the dependency query list.](../images/dependency-explorer-assets.png)
+## Analyze the project
 
-The canvas stays empty until you select a node.
-The result list shows the first 500 matches.
-Use a more specific search to find other nodes.
+1. Click **Analyze**, or press F5.
+2. The first time, Refscope asks to install its Unity exporter package in the project.
 
-### Filter the node list
+   ![The dialog that asks to install the exporter package.](../images/consent.png)
 
-| Control | Action |
-| --- | --- |
-| **Show connected nodes only** | Hide nodes that have no dependency and no dependent in the current mode. |
-| **Packages** | Show or hide the nodes of each package under `Packages/`. |
+   1. Click **Install package** to continue.
+   2. Click **Cancel** to stop. Refscope does not change the project.
 
-The list hides the exporter package `com.gamedev.asset-dependency-visualizer` by default.
-The filters change only the node list. Query lists and the canvas show all related nodes.
+3. Wait for the analysis to complete.
 
-### Show git changes
+   ![The window during an analysis.](../images/analyzing.png)
 
-The **Git changes** selector shows the nodes whose files git reports as changed.
-It uses the [changes route](analysis-api.md#git-changes) and the loaded graphs. It does not start an analysis.
+   1. Click **Cancel**, or press Esc, to stop the analysis.
+   2. The status bar shows the current step.
+   3. The progress bar shows the running stage, the elapsed time, and the time left, for example **Running Unity · 0:42 · about 2 min left**.
 
-| Selection | Nodes |
-| --- | --- |
-| **All** | All nodes. |
-| **Uncommitted** | Nodes of staged, unstaged, and untracked files. |
-| **Commit…** | Nodes of the files in one commit. |
-| **Since commit…** | Nodes of the files changed after a commit, plus uncommitted work. |
+   Refscope estimates the time left from the last analysis of the project. The first analysis has no estimate, so the bar only moves.
 
-To show the nodes of a commit:
+The first analysis imports the project in Unity. This can take several minutes.
+The next analyses run Unity only when assets, settings, or the C# file list change.
 
-1. Select **Commit…** or **Since commit…**.
-   The commit list opens. It shows the newest 100 commits that changed files in the project folder.
-2. Select a commit in the list. You can also use the Up and Down arrow keys, then press Enter.
+![The window after the analysis.](../images/analyzed.png)
 
-To use a commit that is not in the list, type its SHA or another git revision, for example `HEAD~3`. Then press Enter.
+1. The **Explorer** lists the nodes of the graph.
+2. The **Changes** tab lists the nodes that the analysis added or removed.
+3. The status bar shows the time of the analysis and the number of changes.
+4. Hold the pointer on the clock to see the time of each analysis stage.
 
-The node list shows only the matched nodes. The canvas gives them a gold border.
-The text next to the selector gives the number of changed files, matched nodes, and files that match no node.
-Click **Refresh** to read the commit history and the git changes again, for example after you edit a file.
-Hover over the text to see the files that match no node, for example deleted files.
-The project must be in a git repository.
-An analysis or a project change sets the selector to **All**.
+If the project is open in Unity, the **Unity must be closed** dialog opens. Save your work, close Unity, and click **Analyze** again.
 
-## Focus and readability
+Click **Rebuild**, or press Ctrl+F5, to create all graphs again. Use it after you rename a serialized field.
 
-The canvas shows at most **60 nodes** and **180 directed edges**.
-It gives priority to the selected node and its direct relationships.
-The complete query results remain available in the lists.
-The status line reports nodes and edges that the canvas omits.
+## Explore a node
 
-| Control | Action |
-| --- | --- |
-| Click a graph node | Select that node and update its details and queries. |
-| Click a graph edge | Show the edge on the **Edge** tab. See [Details panel](#details-panel). |
-| Right-click a node in a list | Open the node menu. See [Node menu](#node-menu). |
-| Click a query-list item | Select that item as the new node. |
-| **Include transitive** | Add indirect dependencies to the canvas. |
-| **Include impact** | Add nodes that can depend on the selected node. |
-| **Fit graph** | Fit the visible graph inside the canvas. |
-| Mouse wheel | Zoom. |
-| Drag the canvas | Pan. |
-| **Analyze** | Update the changed graphs. |
-| **Rebuild** | Create all graphs again. Use after you rename a serialized field. |
-| **Cancel** | Cancel the HTTP operation. |
-| **Clean up…** | Delete the saved graphs or remove the exporter. See [Clean up a project](#clean-up-a-project). |
+![The main window with a selected prefab.](../images/main-window.png)
 
-![The selected node uses its dependencies. Its dependents can be affected by a change.](../images/dependency-queries.svg)
-
-| Color | Meaning |
-| --- | --- |
-| Blue | Selected node. |
-| Green | Direct dependency. |
-| Orange | Direct dependent. |
-| Gray | Additional transitive or impact node. |
-| Gold border | Node that matches the selected git changes. |
-| Dashed edge | Code-Asset relationship with at least one potential reference site. |
+1. The project folder. Click **Open** to select a different project.
+2. **Analyze** updates the graphs.
+3. **Graph** selects the graph mode. See [Graph modes](#graph-modes).
+4. Click a node in the **Explorer** list.
+5. The graph shows the selected node in blue, its dependencies in green, and its dependents in orange.
+6. The **Inspector** shows the type, the path, and the ID of the node.
+7. The tabs list the **Dependencies**, **Dependents**, **Transitive** dependencies, and **Impact** of the node.
 
 Arrows point from a node to its dependency.
-A node can have several roles. The first assigned role controls its color.
-The selected node always stays blue.
+Click a node in the graph or in a tab list to select it.
+Scroll to zoom. Drag the canvas to pan. Press Ctrl+0 to fit the graph.
 
-The Code Graph canvas combines parallel relationships into one visible dependency edge.
-The Code-Asset Graph canvas labels edges by relationship type.
-The graph engines calculate queries. Cytoscape arranges the supplied nodes.
-Cycles can make the layout less clear.
+To go back to the previous node, click the back arrow above the graph, press Alt+Left, or press the mouse back button.
+To go forward again, click the forward arrow or press Alt+Right.
+The history keeps the last 50 nodes. A change of the graph mode or of the graphs clears it.
 
-## Details panel
+### Find a node
 
-The right side of the window has these tabs:
+Type a name, path, type, or ID in the search box, or press Ctrl+F.
+The list shows the first 500 matches.
 
-| Tab | Content |
+| Control | Action |
 | --- | --- |
-| **Node** | Details of the selected node. Below them, the query tabs **Dependencies**, **Dependents**, **Transitive**, **Impact**, and **Changes**. |
-| **Edge** | The source, target, relationship, and code file of the clicked edge. For a Code-Asset edge, also each reference site with its kind, member, line, and column. |
-| **Diagnostics** | Code-Asset diagnostics, for example an unresolved dynamic load key. The tab shows only in **Code-Asset Graph** mode, and only when diagnostics exist. |
+| **Connected only** | Hide the nodes that have no dependency and no dependent. |
+| **Packages** | Show or hide the nodes of each package under `Packages/`. |
 
-A node selection opens the **Node** tab. An edge click opens the **Edge** tab.
-On the **Diagnostics** tab, a diagnostic that names a C# file shows its code as a button. Click the button to open the file.
-
-### Node menu
-
-Right-click a node in the node list, or in the **Dependencies**, **Dependents**, **Transitive**, or **Impact** list, to open its menu.
+Right-click a node in a list to open its menu:
 
 | Item | Action |
 | --- | --- |
 | **Open file** | Open the file in its default application. |
-| **Show in folder** | Open the folder that contains the file. On Windows, Explorer selects the file. |
-| **Copy name** | Copy the node name. |
-| **Copy path** | Copy the project-relative path, without a line number. |
-| **Copy ID** | Copy the node ID. |
+| **Show in folder** | Open the folder that contains the file. |
+| **Copy name**, **Copy path**, **Copy ID** | Copy the value to the clipboard. |
 
-The application finds a package file in `Packages/` or in `Library/PackageCache/`.
-If the file does not exist, the status line shows an error.
+### Show indirect dependencies
 
-## Analysis and errors
+![The graph with Transitive on.](../images/transitive.png)
 
-Analysis disables duplicate requests, cleanup, and project changes until the request ends.
-The client timeout is 30 minutes.
-Cancellation follows the [API rules](analysis-api.md#publication-and-cancellation).
+1. Click **Transitive**.
+2. The graph adds the dependencies of the dependencies in gray.
+3. The **Transitive** tab lists all of them.
 
-The application updates all three modes after all outputs pass validation.
-An analysis failure preserves the previous results for the same project.
-Changing the project path clears the displayed graphs, the **Changes** tab, and the stage times.
-The status area displays the API error details.
-Graph creation and queries run outside the UI thread.
-The application ignores results from an outdated selection.
-A graph-mode change clears the selection and canvas.
+### Find what a change can break
 
-### Stage times
+![The graph with Impact on for a script.](../images/impact.png)
 
-After an analysis, the status line shows the stage groups that took the most time.
-For example: **(Unity 22.8 s, Roslyn 9.4 s)**.
-It shows each group that takes at least 0.1 s and at least 10 % of the total time.
-To see the time of each stage, hold the pointer on the status line.
+1. Select the node that you plan to change, for example `Health.cs`.
+2. Click **Impact**.
+3. The graph adds each node that a change to the selected node can affect.
+4. The **Impact** tab lists all of them.
 
-| Stage | Work | Group |
+### Inspect an edge
+
+![The Edge tab for a prefab-to-material edge.](../images/edge.png)
+
+1. Click an edge in the graph.
+2. The **Edge** tab opens.
+3. It shows the source, the target, and the number of reference sites.
+
+## Graph modes
+
+| Mode | Nodes | Edges |
 | --- | --- | --- |
-| `git`, `fingerprint` | Change checks. Usually less than 0.2 s. | Checks |
-| `unity` | Editor start, import, and exports. | Unity |
-| `roslyn.load`, `roslyn.compileCheck`, `roslyn.codeGraph`, `roslyn.codeAssetEdges` | C# extraction. | Roslyn |
-| `write` | Write the graph files to disk. | Write |
+| **Assets** | Unity assets: prefabs, materials, textures, scripts. | One asset uses another asset. |
+| **Code** | C# types. | One type uses another type. |
+| **Code ↔ Assets** | Assets and C# types. | An asset uses a script, or code references or loads an asset. |
 
-The tooltip lists the stages in the order that they finished.
-Publication is not a stage, so the sum of the stages is a little less than the total.
+Press Ctrl+1, Ctrl+2, or Ctrl+3 to change the mode.
 
-### Changes tab
+### Connect code and assets
 
-After an analysis publishes new graphs, the status line gives the number of changes.
-For example: **Changes: +1 / −0 code nodes, +3 / −0 code edges.**
+![The Code ↔ Assets graph for the Weapon class.](../images/code-assets.png)
 
-The **Changes** tab lists the nodes that the analysis added or removed in the current mode.
+1. In **Graph**, select **Code ↔ Assets**.
+2. Type a class name in the search box, for example `Weapon`.
+3. Select the class.
+4. `UsesScript` edges come from the prefabs that use the class.
+5. A `ReferencesAsset` edge goes to the asset that the class references.
 
-- Click an added node to select it.
-- Removed nodes are gray. You cannot select them, because the graph does not contain them.
-- The summary gives the number of added and removed edges. The tab does not list edges.
+![The Edge tab for a ReferencesAsset edge.](../images/code-edge.png)
 
-![The Changes tab after a C# change. The status line gives the stage time and the changes. The added class is selected.](../images/dependency-explorer-changes.png)
+1. Click a `ReferencesAsset` edge.
+2. The **Edge** tab shows the relationship and the C# file.
+3. Each site shows where the reference is: the asset, the object, the property, and the line.
 
-The tab compares the new graphs with the graphs that they replaced.
-The API keeps only these two graph sets.
-After the first analysis, the tab has no comparison.
-A graph-mode change updates the tab.
+A dashed edge is a potential reference. Refscope found a possible target, but not a certain one.
+
+### Diagnostics
+
+![The Diagnostics tab with a dynamic asset path.](../images/diagnostics.png)
+
+1. In **Code ↔ Assets** mode, click the **Diagnostics** tab. It shows only when diagnostics exist.
+   When a node is selected, the tab shows only the diagnostics of that node. Clear the selection to see all of them.
+2. Each diagnostic tells you why Refscope could not find a link, for example a non-constant asset path.
+3. Click **Open file** to open the C# file.
+
+## Show git changes
+
+Use git changes to see the nodes of the files that you changed. The project must be in a git repository.
+
+![The Git changes list.](../images/git-sources.png)
+
+1. Click the **Git changes** box.
+2. Select the changes to show:
+
+| Selection | Nodes |
+| --- | --- |
+| **All** | All nodes. |
+| **Uncommitted** | The nodes of staged, unstaged, and untracked files. |
+| **Commit…** | The nodes of the files in one commit. |
+| **Since commit…** | The nodes of the files changed after a commit, and uncommitted work. |
+
+![The uncommitted changes with a changed script selected.](../images/git-changes.png)
+
+1. The selected changes.
+2. Click refresh after you edit or commit a file.
+3. The number of changed files, and the files that match no node.
+4. The list shows only the changed nodes.
+5. The graph gives a changed node a gold border.
+
+For **Commit…** and **Since commit…**, select a commit in the list. Or, type a SHA or a revision such as `HEAD~3` and press Enter.
 
 ## Clean up a project
 
-1. Close the project in Unity.
-2. Click **Clean up…**.
-3. Select one or both items:
-   - **Delete saved graphs and cache** deletes `Library/CodeGraphExtractor/`. The API also removes its cached Roslyn results.
-   - **Remove the exporter package** deletes `Packages/com.gamedev.asset-dependency-visualizer/`.
+Remove the Refscope data from a project when you do not use Refscope with it.
+
+![The Clean up project dialog.](../images/cleanup.png)
+
+1. Close the project in Unity. Then click **File** > **Clean up project…**.
+2. Select **Delete saved graphs and cache** to delete `Library/CodeGraphExtractor/`.
+3. Select **Remove the exporter package** to delete `Packages/com.gamedev.asset-dependency-visualizer/`.
 4. Click **Delete**.
 
-The dialog shows the full path of each folder.
-**Delete** stays disabled until you select an item.
-After a deletion, the application clears the displayed graphs.
-After you delete the saved graphs, the next **Analyze** runs Unity.
-The next analysis that runs Unity installs a removed exporter again.
+The next analysis installs the exporter again.
+Refscope does not remove an exporter that `Packages/manifest.json` declares. Remove it in Unity Package Manager.
 
-The API does not remove an exporter that `Packages/manifest.json` declares.
-Remove that package in Unity Package Manager.
-For the API rules, see [Remove the exporter and saved data](analysis-api.md#remove-the-exporter-and-saved-data).
+## Layout and settings
 
-## Architecture
+- Drag the edge of a side pane to change its width. A pane narrower than 200 pixels collapses to a tab. Click the tab to open it.
+- Press Ctrl+B to show or hide the **Explorer**. Press Ctrl+Alt+B to show or hide the **Inspector**.
+- Select **View** > **Theme** > **System**, **Light**, or **Dark**.
 
-![The API creates graph files. The graph engines answer queries for the desktop application.](../images/analysis-flow.svg)
+Refscope keeps the theme, the window size, the panes, and the recent projects in `%AppData%\Refscope\settings.json`.
+To reset the settings, close Refscope and delete the file.
 
-| Component | Responsibility |
+Select **Help** > **Check for updates** to install a new version.
+Select **Help** > **About Refscope** to see the version and the licenses.
+
+## Keyboard shortcuts
+
+| Keys | Action |
 | --- | --- |
-| `AnalysisApi` | Validate the project, run Unity and extraction, and publish graph files. |
-| `AnalysisApiClient` | Send HTTP requests. Download the graphs and graph comparisons. Delete the saved data and the exporter. |
-| `AssetGraphEngine`, `CodeGraphEngine` | Load graphs and answer dependency queries. |
-| `CodeAssetGraphEngine`, `CodeAssetGraphAdapter` | Validate cross-graph relationships and query them using nodes from both base graphs. |
-| `EngineGraphAdapter<TNode>` | Convert engine results to node details and a limited graph view. |
-| `MainWindow` | Manage project selection, analysis, search, modes, query lists, and the details tabs. |
-| `FileService` | Find a node file in the project or the package cache. Open the file or its folder. |
-| `GraphRenderer` | Manage NativeWebView and the `renderGraph(data)`, `nodeSelected`, and `edgeSelected` messages. |
-| `Renderer/Web` | Draw the supplied nodes and edges. Handle layout, pan, zoom, and clicks. |
+| Ctrl+O | Open a project. |
+| F5 | Analyze. |
+| Ctrl+F5 | Rebuild all graphs. |
+| Esc | Cancel the analysis. |
+| Ctrl+F | Find a node. |
+| Ctrl+1, Ctrl+2, Ctrl+3 | Show the Assets, Code, or Code ↔ Assets graph. |
+| Ctrl+0 | Fit the graph. |
+| Alt+Left, Alt+Right | Go back or forward to a node that you selected before. |
+| Ctrl+B | Show or hide the Explorer. |
+| Ctrl+Alt+B | Show or hide the Inspector. |
 
-The core project includes the existing API contract source files in its build.
+## Reference
 
-## Code-Asset Graph
+### Graph colors
 
-The desktop application builds the Asset and Code graphs first.
-`CodeAssetGraphEngine` uses both to validate and load `code-asset-edges.json`.
-
-| Relationship | Direction |
+| Color | Meaning |
 | --- | --- |
-| `UsesScript` | Asset → code |
-| `ReferencesAsset` | Code → asset |
-| `LoadsAsset` | Code → asset |
+| Blue | The selected node. |
+| Green | A direct dependency. |
+| Orange, dashed border | A direct dependent. |
+| Gray | A transitive or impact node. |
+| Gold border | A node that matches the git changes. |
+| Dashed edge | A potential code-to-asset reference. |
 
-Search results and node details identify each node as Asset or Code.
-Each script appears as its code node. This mode lists a `.cs` asset only when a relationship names it.
-Dependency queries follow outgoing cross-graph edges. Dependents and impact queries
-follow incoming cross-graph edges. Asset-only and code-only edges are available
-in their respective modes.
+The graph shows at most 60 nodes and 180 edges. The tab lists show all results.
+The text above the graph tells you the number of nodes and edges that it does not show.
 
-Potential links participate in traversal. The canvas draws them as dashed edges.
-The **Diagnostics** tab lists the references that the extractor could not resolve.
+### Stage times
 
-## Tests
+| Stage | Work |
+| --- | --- |
+| `git`, `fingerprint` | Change checks. |
+| `unity` | Editor start, import, and exports. |
+| `roslyn.*` | C# extraction. |
+| `write` | Write the graph files. |
 
-Run the normal tests after the build:
+### Changes tab
 
-```powershell
-dotnet test --solution GraphEngine.slnx --no-build
-```
+The **Changes** tab compares the new graphs with the graphs that they replaced.
+Click an added node to select it. A removed node is gray, because the graph does not contain it.
+The first analysis of a project has no comparison.
 
-`DependencyExplorer.Tests` checks query direction, node details, and additional transitive and impact nodes.
-It also checks a 10,000-neighbor limit case, dense graphs, invalid inputs, HTTP contracts, errors, and project-folder validation.
-
-For a live desktop check, start AnalysisApi first.
-Then run:
-
-```powershell
-$fixture = & ./tests/DependencyExplorer.Desktop.Smoke/Prepare-Fixture.ps1
-dotnet run --project tests/DependencyExplorer.Desktop.Smoke -- $fixture
-```
-
-The script creates a disposable project with a short temporary path.
-It copies the controlled fixture, converts namespaces for Unity 2022.3, installs the exporter, and adds a prefab-to-script reference.
-The script prints the project path.
-You can also supply another disposable project with a dependency in each graph mode.
-That project must be a git repository that contains `Assets/ExplorerSmokeComponent.cs`.
-
-The test opens the real application and runs analysis.
-It checks the empty canvas, selection, JavaScript node clicks, details, and **Fit graph** in all three modes.
-It also checks these items:
-
-- If the fixture has no exporter, **Cancel** in the consent dialog leaves the manifest, the package, and the graphs unchanged.
-- If the fixture has no exporter, an open Editor lock shows the **Unity must be closed** dialog and blocks the installation.
-- A typed path loads the saved graphs without a click.
-- The status tooltip lists the stage times.
-- **Uncommitted** lists the code node of an edited C# file. The script commits the project to a new git repository first.
-- The **Commit…** list selects the fixture commit with the keyboard.
-- After a C# change, the **Changes** tab lists the new type and selects it.
-
-On Windows, it also opens and cancels the folder picker.
-
-The test can import files and change the disposable project `Library` directory.
-For a visual check, use the demo steps to select a folder, pan, zoom, and fit the graph.
-
-Unity 2022.3 can fail to write files at deeply nested Windows paths.
-Use a short local path.
-The preparation script also converts the controlled fixture from file-scoped to block namespaces for Unity 2022.3.
+For the analysis rules and the HTTP routes, see the [Analysis API guide](analysis-api.md).

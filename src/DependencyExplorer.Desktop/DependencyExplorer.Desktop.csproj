@@ -5,12 +5,21 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>Refscope</AssemblyName>
+    <RootNamespace>DependencyExplorer.Desktop</RootNamespace>
+    <ApplicationIcon>../../assets/refscope.ico</ApplicationIcon>
+    <!-- The hosted AnalysisApi is built with and without the runtime identifier. Only its apphost,
+         deps.json and runtimeconfig.json collide, and the desktop application uses none of them. -->
+    <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" Version="12.1.6" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
     <PackageReference Include="Avalonia.Controls.WebView" Version="12.1.1" />
+    <PackageReference Include="FluentAvaloniaUI" Version="3.1.0" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
     <ProjectReference Include="../DependencyExplorer.Core/DependencyExplorer.Core.csproj" />
     <Content Include="Renderer/Web/**/*" CopyToOutputDirectory="PreserveNewest" />
+    <AvaloniaResource Include="../../assets/refscope.ico" Link="Assets/refscope.ico" />
+    <InternalsVisibleTo Include="DependencyExplorer.Desktop.Smoke" />
   </ItemGroup>
 </Project>

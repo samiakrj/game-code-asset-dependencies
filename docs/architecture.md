@@ -18,6 +18,9 @@ It then runs these steps:
 4. The API publishes the completed graph files.
 
 The API uses a connected Editor or starts Unity in the background.
+
+The desktop application starts the API in its own process on a free loopback port.
+Scripts and Swagger use the standalone API on port 5288.
 The [CLI](guides/code-extraction.md) can also read data that Unity already exported.
 
 Roslyn identifies the meaning of a C# expression.
@@ -114,6 +117,23 @@ The code-to-asset engine connects nodes from the other two graphs.
 
 `DependencyExplorer.Core` adapts the three engines for `DependencyExplorer.Desktop`.
 The desktop application displays a limited set of related nodes after selection.
+
+### Desktop application
+
+| Component | Responsibility |
+| --- | --- |
+| `ApiHost` | Start the Analysis API in the desktop process on a free loopback port. Stop it when the application closes. |
+| `AnalysisApiClient` | Send HTTP requests. Download the graphs and graph comparisons. Delete the saved data and the exporter. |
+| `CodeAssetGraphAdapter` | Query code-to-asset edges with nodes from the asset and code graphs. |
+| `EngineGraphAdapter<TNode>` | Convert engine results to node details and a limited graph view. |
+| `MainViewModel` | Manage the project, analysis, search, graph modes, queries, and git changes. |
+| `MainWindow` | Show the view models. Keep the settings and the pane layout. |
+| `FileService` | Find a node file in the project or the package cache. Open the file or its folder. |
+| `GraphRenderer` | Manage the web view and its `renderGraph`, `nodeSelected`, `edgeSelected`, and `key` messages. |
+| `Renderer/Web` | Draw the nodes and edges with Cytoscape.js. Handle layout, pan, zoom, and clicks. |
+
+The canvas shows at most 60 nodes and 180 edges. It gives priority to the selected node and its direct relationships.
+Graph creation and queries run outside the UI thread. The application ignores results from an outdated selection.
 
 ## Documentation
 

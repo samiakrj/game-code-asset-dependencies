@@ -237,6 +237,25 @@ public sealed class CodeAssetEdgeTests
     }
 
     [TestMethod]
+    public void ReplacesTheEdgesOfAKeyThatMatchesTooManyAssetsWithOneDiagnostic()
+    {
+        var facts = CollectCodeFacts([("Assets/Spawner.cs", """
+            using UnityEngine;
+            using UnityEngine.AddressableAssets;
+            class Spawner : MonoBehaviour {
+                void Load(string selectedName) { Addressables.LoadAssetAsync<GameObject>("actors/" + selectedName); }
+            }
+            """)]);
+        var guids = Enumerable.Range(0, CodeAssetEdgeExtractor.MaxPotentialTargets + 1).Select(index => index.ToString("x32")).ToArray();
+        var data = new UnityCodeAssetReferenceData(2, "unused", "unused", [], [], [], [],
+            guids.Select(guid => new UnityAddressableAsset(guid, ["actors/" + guid], [GameObjectType])).ToArray(), []);
+        var assets = guids.Select(guid => new AssetIdentity(guid, $"Assets/{guid}.prefab")).ToArray();
+        var document = CodeAssetEdgeExtractor.BuildEdgeDocument(assets, facts.Graph, data, [], facts.Loads);
+        Assert.IsEmpty(document.Edges);
+        Assert.AreEqual("BroadAssetKey", document.Diagnostics.Single().Code);
+    }
+
+    [TestMethod]
     public void ResolvesSceneNamesBuildIndicesAndStaticSceneCandidates()
     {
         var facts = CollectCodeFacts([("Assets/SceneLoader.cs", """

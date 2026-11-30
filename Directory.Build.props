@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <Product>Refscope</Product>
+    <Company>Refscope contributors</Company>
+    <Copyright>Copyright 2026 The Refscope contributors</Copyright>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/samiakrj/game-code-asset-dependencies</RepositoryUrl>
+  </PropertyGroup>
+</Project>

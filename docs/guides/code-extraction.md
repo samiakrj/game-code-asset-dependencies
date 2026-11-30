@@ -4,7 +4,7 @@ The extractor analyzes the active Unity **Editor** compilation.
 It creates code nodes for source types in `Assets/`, registered packages, and generated source files.
 The asset scan includes imported files in `Assets/` and `Packages/`, including scripts and DLLs.
 
-For setup, read [Prerequisites](../getting-started.md#prerequisites).
+For setup, read [Prerequisites](../getting-started.md#install-refscope).
 Run the commands below from the repository root.
 
 Source generators run inside the extractor process.
@@ -230,6 +230,7 @@ Addressables type checks are separate from Resources prefab-component checks.
 An ambiguous single load keeps all candidates.
 Its sites use `isPotential: true`, with an `AmbiguousAssetLoad` diagnostic.
 For `"actors/" + selectedName`, matching catalog entries become potential targets.
+A key that can match more than 100 assets gives no edges. It gives one `BroadAssetKey` diagnostic.
 An unresolved key produces a diagnostic.
 
 <a id="boundaries-and-diagnostics"></a>

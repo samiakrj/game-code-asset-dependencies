@@ -1,6 +1,6 @@
 # Extractor integration testing
 
-Run the [normal build and test commands](../getting-started.md#build-and-test) before the optional Unity checks.
+Run the [normal build and test commands](../getting-started.md#build-from-source) before the optional Unity checks.
 Normal CI uses portable compilation inputs.
 Unity tests report a skip when their fixture environment variables are absent.
 
@@ -46,7 +46,7 @@ The test writes actual JSON under `TestResults/CodeGraph/`.
 
 ## Unity code-to-asset fixture
 
-1. Create a new disposable project that meets the [requirements](../getting-started.md#prerequisites).
+1. Create a new disposable project that meets the [requirements](../getting-started.md#install-refscope).
 2. Install the local exporter package.
 3. Copy `tests/CodeGraphFixtures/CodeAssetLinks` to `Assets/CodeAssetLinks` in that project.
 4. Close the Unity project.
@@ -159,6 +159,35 @@ The open-Editor fixture rejects expired requests and requests from another Edito
 It also finishes an accepted request after the queue deadline.
 This checks saved acceptance state.
 Before release, also test an accepted command through actual compilation and domain reload.
+
+## Desktop smoke test
+
+The smoke test opens the real application and analyzes a disposable copy of the controlled fixture.
+
+```powershell
+$fixture = & ./tests/DependencyExplorer.Desktop.Smoke/Prepare-Fixture.ps1
+dotnet run --project tests/DependencyExplorer.Desktop.Smoke -- $fixture
+```
+
+The script creates the project at a short temporary path and prints the path.
+It converts namespaces for Unity 2022.3, installs the exporter, and adds a prefab-to-script reference.
+Another project must be a git repository that contains `Assets/ExplorerSmokeComponent.cs`.
+
+The test checks these items in all three graph modes:
+
+- Node selection, JavaScript node clicks, the details, and the fit button.
+- **Cancel** in the consent dialog. The manifest, the package, and the graphs stay the same.
+- The **Unity must be closed** dialog when an Editor lock exists.
+- A typed path that loads the saved graphs.
+- The stage-time tooltip, the **Uncommitted** filter, and the **Commit…** list.
+- The **Changes** tab after a C# change.
+- Window shortcuts while the graph has the keyboard focus.
+
+To check only the renderer, run:
+
+```powershell
+dotnet run --project tests/DependencyExplorer.Desktop.Smoke -- --renderer-only
+```
 
 ## Release qualification
 
