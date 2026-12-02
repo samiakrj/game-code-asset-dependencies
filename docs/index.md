@@ -1,13 +1,13 @@
-# Refscope documentation
+# CADEX documentation
 
-Refscope finds the dependencies in a Unity project.
+CADEX (Code-Asset Dependency Explorer) finds the dependencies in a Unity project.
 It reads the saved assets and the C# source code, and it shows the asset graph, the code graph, and the links between them.
 
 ## Start here
 
 | Task | Guide |
 | --- | --- |
-| Install Refscope or build it from source | [Getting started](getting-started.md) |
+| Install CADEX or build it from source | [Getting started](getting-started.md) |
 | Use the desktop application, step by step | [User guide](guides/dependency-explorer.md) |
 | Send analysis requests through HTTP | [Analysis API](guides/analysis-api.md) |
 | Create graphs through the CLI or .NET library | [Code extraction](guides/code-extraction.md) |

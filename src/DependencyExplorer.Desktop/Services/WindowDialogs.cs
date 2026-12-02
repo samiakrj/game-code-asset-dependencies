@@ -20,7 +20,7 @@ public sealed class WindowDialogs(Window owner) : IShellDialogs
     public Task<bool> ConfirmExporterInstallationAsync()
     {
         var (dialog, install) = Create("Required Unity package is missing",
-            $"Refscope needs the {ExplorerViewModel.ExporterPackageName} package to analyze this project. Install it now?",
+            $"CADEX needs the {ExplorerViewModel.ExporterPackageName} package to analyze this project. Install it now?",
             "Install package", "Cancel");
         install.Click += (_, _) => dialog.Close(true);
         return dialog.ShowDialog<bool>(owner);
@@ -56,7 +56,7 @@ public sealed class WindowDialogs(Window owner) : IShellDialogs
     public Task<bool> ConfirmUpdateAsync(string version)
     {
         var (dialog, install) = Create("Update available",
-            $"Refscope {version} is available. Download it and restart now? A running analysis stops.", "Update and restart", "Later");
+            $"CADEX {version} is available. Download it and restart now? A running analysis stops.", "Update and restart", "Later");
         install.Click += (_, _) => dialog.Close(true);
         return dialog.ShowDialog<bool>(owner);
     }
@@ -72,8 +72,8 @@ public sealed class WindowDialogs(Window owner) : IShellDialogs
         var links = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
         links.Children.AddRange([Link("Repository", ""), Link("License", "blob/main/LICENSE"),
             Link("Third-party notices", "blob/main/THIRD-PARTY-NOTICES.md")]);
-        var (dialog, ok) = Create("About Refscope",
-            $"Refscope {version}\nDependency explorer for game projects.\nLicensed under the Apache License 2.0.", "OK", null, links);
+        var (dialog, ok) = Create("About CADEX",
+            $"CADEX {version}\nDependency explorer for game projects.\nLicensed under the Apache License 2.0.", "OK", null, links);
         ok.Click += (_, _) => dialog.Close();
         return dialog.ShowDialog(owner);
     }

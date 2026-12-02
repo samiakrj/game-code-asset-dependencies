@@ -10,7 +10,7 @@ public sealed class SettingsTests
     private string File => Path.Combine(_folder, "settings.json");
 
     [TestInitialize]
-    public void CreateFolder() => _folder = Path.Combine(Path.GetTempPath(), "refscope-settings-" + Guid.NewGuid().ToString("N"));
+    public void CreateFolder() => _folder = Path.Combine(Path.GetTempPath(), "cadex-settings-" + Guid.NewGuid().ToString("N"));
 
     [TestCleanup]
     public void DeleteFolder()

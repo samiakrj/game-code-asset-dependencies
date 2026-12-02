@@ -96,7 +96,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool IsIdle => !IsBusy;
     public bool HasProject => TryValidateProject(ProjectPath) is not null;
-    public string Title => TryValidateProject(ProjectPath) is { } path ? $"{Path.GetFileName(path)} — Refscope" : "Refscope";
+    public string Title => TryValidateProject(ProjectPath) is { } path ? $"{Path.GetFileName(path)} — CADEX" : "CADEX";
 
     /// <summary>Selects a node, for example after a click in the graph.</summary>
     public Task SelectNodeAsync(string id) => SelectAsync(id);

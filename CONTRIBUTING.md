@@ -27,6 +27,8 @@ CI has two jobs that run at the same time:
 - **.NET build and test** builds the solution and runs the .NET tests.
 - **Documentation** runs DocFX.
 
+After a push to `main`, the **Publish documentation** job publishes the site to GitHub Pages.
+
 If one job fails, open the run and select **Re-run failed jobs**.
 To run one job manually, open **Actions** > **CI** > **Run workflow** and select the job.
 

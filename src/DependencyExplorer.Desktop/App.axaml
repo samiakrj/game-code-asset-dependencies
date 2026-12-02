@@ -1,16 +1,16 @@
 <Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:sty="using:FluentAvalonia.Styling"
              x:Class="DependencyExplorer.Desktop.App"
-             Name="Refscope" RequestedThemeVariant="Default">
+             Name="CADEX" RequestedThemeVariant="Default">
   <Application.Styles>
     <!-- The brand accent replaces the user's Windows accent, so the product looks the same on every machine. -->
     <sty:FluentAvaloniaTheme PreferSystemTheme="False" PreferUserAccentColor="False" CustomAccentColor="#2563EB" />
-    <StyleInclude Source="avares://Refscope/Themes/Styles.axaml" />
+    <StyleInclude Source="avares://CADEX/Themes/Styles.axaml" />
   </Application.Styles>
   <Application.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
-        <ResourceInclude Source="avares://Refscope/Themes/Tokens.axaml" />
+        <ResourceInclude Source="avares://CADEX/Themes/Tokens.axaml" />
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
   </Application.Resources>

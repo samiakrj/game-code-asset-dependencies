@@ -1,7 +1,7 @@
 {
   "name": "com.gamedev.asset-dependency-visualizer",
   "version": "0.2.1",
-  "displayName": "Refscope Exporter",
+  "displayName": "CADEX Exporter",
   "description": "Editor tools and a batch-mode entry point for exporting Unity asset dependencies, script compilation inputs, and code-to-asset references for graph analysis.",
   "unity": "2022.3",
   "unityRelease": "0f1",
@@ -17,7 +17,7 @@
     "graph"
   ],
   "author": {
-    "name": "Refscope contributors",
+    "name": "CADEX contributors",
     "email": "",
     "url": ""
   }
