@@ -15,7 +15,7 @@ public sealed class ViewModelTests
     [TestInitialize]
     public void CreateProject()
     {
-        _project = Path.Combine(Path.GetTempPath(), "refscope-vm-" + Guid.NewGuid().ToString("N"));
+        _project = Path.Combine(Path.GetTempPath(), "cadex-vm-" + Guid.NewGuid().ToString("N"));
         foreach (var folder in new[] { "Assets", "Packages", "ProjectSettings" }) Directory.CreateDirectory(Path.Combine(_project, folder));
     }
 

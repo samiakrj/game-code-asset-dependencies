@@ -1,1 +1,1 @@
-<a class="navbar-brand" href="{{_rel}}index.html">{{_appName}}</a>
+<a class="navbar-brand" href="{{_rel}}index.html"><img id="logo" class="svg" src="{{_rel}}assets/logo.svg" alt="{{_appName}}" height="36"></a>

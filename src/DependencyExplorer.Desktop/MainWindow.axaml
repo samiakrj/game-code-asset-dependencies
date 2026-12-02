@@ -5,7 +5,7 @@
         xmlns:local="using:DependencyExplorer.Desktop"
         xmlns:renderer="using:DependencyExplorer.Desktop.Renderer"
         x:Class="DependencyExplorer.Desktop.MainWindow" x:DataType="vm:MainViewModel"
-        Title="{Binding Title}" Icon="avares://Refscope/Assets/refscope.ico"
+        Title="{Binding Title}" Icon="avares://CADEX/Assets/cadex.ico"
         MinWidth="960" MinHeight="600" WindowStartupLocation="CenterScreen">
   <Window.KeyBindings>
     <KeyBinding Gesture="Ctrl+O" Command="{Binding BrowseCommand}" />
@@ -67,7 +67,7 @@
         <MenuItem Header="_Report an issue" Tag="issues" Click="OnOpenLink" />
         <Separator />
         <MenuItem Header="_Check for updates" Click="OnCheckForUpdates" />
-        <MenuItem Header="_About Refscope" Click="OnAbout" />
+        <MenuItem Header="_About CADEX" Click="OnAbout" />
       </MenuItem>
     </Menu>
 
@@ -263,9 +263,9 @@
       <ScrollViewer>
         <StackPanel Width="480" Margin="0,64" Spacing="12" HorizontalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="14">
-            <Image Source="avares://Refscope/Assets/refscope.ico" Width="48" Height="48" />
+            <Image Source="avares://CADEX/Assets/cadex.ico" Width="48" Height="48" />
             <StackPanel VerticalAlignment="Center">
-              <TextBlock Classes="title" FontSize="24" Text="Refscope" />
+              <TextBlock Classes="title" FontSize="24" Text="CADEX" />
               <TextBlock Classes="muted" Text="Dependency explorer for game projects" />
             </StackPanel>
           </StackPanel>

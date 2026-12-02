@@ -1,13 +1,13 @@
 # User guide
 
-Refscope shows the dependencies in a Unity project.
-Select an asset or a C# type. Refscope shows what it uses and what uses it.
+CADEX shows the dependencies in a Unity project.
+Select an asset or a C# type. CADEX shows what it uses and what uses it.
 
 This guide uses a small sample project. The numbers in each screenshot match the numbered steps or items below it.
 
 ## Before you start
 
-- Install Refscope. See [Install](../getting-started.md#install-refscope).
+- Install CADEX. See [Install](../getting-started.md#install-cadex).
 - Install the Unity Editor version that your project uses.
 - Save all scene, prefab, and asset changes in Unity.
 - For the first analysis of a project, close the project in Unity.
@@ -22,7 +22,7 @@ This guide uses a small sample project. The numbers in each screenshot match the
 
 You can also type or paste the folder path in the toolbar. Press Ctrl+O to open a project at any time.
 
-If the project has saved graphs, Refscope loads them. The status bar tells you if the graphs are current:
+If the project has saved graphs, CADEX loads them. The status bar tells you if the graphs are current:
 
 | Status | Next step |
 | --- | --- |
@@ -33,12 +33,12 @@ If the project has saved graphs, Refscope loads them. The status bar tells you i
 ## Analyze the project
 
 1. Click **Analyze**, or press F5.
-2. The first time, Refscope asks to install its Unity exporter package in the project.
+2. The first time, CADEX asks to install its Unity exporter package in the project.
 
    ![The dialog that asks to install the exporter package.](../images/consent.png)
 
    1. Click **Install package** to continue.
-   2. Click **Cancel** to stop. Refscope does not change the project.
+   2. Click **Cancel** to stop. CADEX does not change the project.
 
 3. Wait for the analysis to complete.
 
@@ -48,7 +48,7 @@ If the project has saved graphs, Refscope loads them. The status bar tells you i
    2. The status bar shows the current step.
    3. The progress bar shows the running stage, the elapsed time, and the time left, for example **Running Unity · 0:42 · about 2 min left**.
 
-   Refscope estimates the time left from the last analysis of the project. The first analysis has no estimate, so the bar only moves.
+   CADEX estimates the time left from the last analysis of the project. The first analysis has no estimate, so the bar only moves.
 
 The first analysis imports the project in Unity. This can take several minutes.
 The next analyses run Unity only when assets, settings, or the C# file list change.
@@ -153,7 +153,7 @@ Press Ctrl+1, Ctrl+2, or Ctrl+3 to change the mode.
 2. The **Edge** tab shows the relationship and the C# file.
 3. Each site shows where the reference is: the asset, the object, the property, and the line.
 
-A dashed edge is a potential reference. Refscope found a possible target, but not a certain one.
+A dashed edge is a potential reference. CADEX found a possible target, but not a certain one.
 
 ### Diagnostics
 
@@ -161,7 +161,7 @@ A dashed edge is a potential reference. Refscope found a possible target, but no
 
 1. In **Code ↔ Assets** mode, click the **Diagnostics** tab. It shows only when diagnostics exist.
    When a node is selected, the tab shows only the diagnostics of that node. Clear the selection to see all of them.
-2. Each diagnostic tells you why Refscope could not find a link, for example a non-constant asset path.
+2. Each diagnostic tells you why CADEX could not find a link, for example a non-constant asset path.
 3. Click **Open file** to open the C# file.
 
 ## Show git changes
@@ -192,7 +192,7 @@ For **Commit…** and **Since commit…**, select a commit in the list. Or, type
 
 ## Clean up a project
 
-Remove the Refscope data from a project when you do not use Refscope with it.
+Remove the CADEX data from a project when you do not use CADEX with it.
 
 ![The Clean up project dialog.](../images/cleanup.png)
 
@@ -202,7 +202,7 @@ Remove the Refscope data from a project when you do not use Refscope with it.
 4. Click **Delete**.
 
 The next analysis installs the exporter again.
-Refscope does not remove an exporter that `Packages/manifest.json` declares. Remove it in Unity Package Manager.
+CADEX does not remove an exporter that `Packages/manifest.json` declares. Remove it in Unity Package Manager.
 
 ## Layout and settings
 
@@ -210,11 +210,11 @@ Refscope does not remove an exporter that `Packages/manifest.json` declares. Rem
 - Press Ctrl+B to show or hide the **Explorer**. Press Ctrl+Alt+B to show or hide the **Inspector**.
 - Select **View** > **Theme** > **System**, **Light**, or **Dark**.
 
-Refscope keeps the theme, the window size, the panes, and the recent projects in `%AppData%\Refscope\settings.json`.
-To reset the settings, close Refscope and delete the file.
+CADEX keeps the theme, the window size, the panes, and the recent projects in `%AppData%\CADEX\settings.json`.
+To reset the settings, close CADEX and delete the file.
 
 Select **Help** > **Check for updates** to install a new version.
-Select **Help** > **About Refscope** to see the version and the licenses.
+Select **Help** > **About CADEX** to see the version and the licenses.
 
 ## Keyboard shortcuts
 

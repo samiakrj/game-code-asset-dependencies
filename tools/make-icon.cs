@@ -1,4 +1,4 @@
-// Renders assets/logo.svg into assets/refscope.ico (16, 24, 32, 48 and 256 px PNG frames).
+// Renders assets/logo.svg into assets/cadex.ico (16, 24, 32, 48 and 256 px PNG frames).
 // Run from the repository root: dotnet run tools/make-icon.cs
 #:package Svg.Skia@5.2.4
 #:property PublishAot=false
@@ -21,7 +21,7 @@ var frames = sizes.Select(size =>
 }).ToArray();
 
 // ICO container with PNG frames. A size byte of 0 means 256 px.
-using var writer = new BinaryWriter(File.Create("assets/refscope.ico"));
+using var writer = new BinaryWriter(File.Create("assets/cadex.ico"));
 writer.Write((short)0); writer.Write((short)1); writer.Write((short)sizes.Length);
 var offset = 6 + 16 * sizes.Length;
 for (var i = 0; i < sizes.Length; i++)
