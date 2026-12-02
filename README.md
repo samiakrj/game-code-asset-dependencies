@@ -30,6 +30,10 @@
   <img src="docs/images/hero-light.png" alt="CADEX shows the dependencies of Player.prefab in a sample Unity project.">
 </picture>
 
+## Video demo
+
+[![Watch the CADEX video demo on YouTube](https://img.youtube.com/vi/LIFQLLG6twc/maxresdefault.jpg)](https://youtu.be/LIFQLLG6twc)
+
 ## Why CADEX
 
 A Unity project connects assets and code in many ways. A prefab uses a script. A script holds a reference to a prefab. A material uses a texture.
