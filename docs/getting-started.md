@@ -1,16 +1,16 @@
 # Getting started
 
-Install Refscope to analyze a Unity project.
+Install CADEX to analyze a Unity project.
 Build from source to change the code, use the Analysis API, or use the CLI.
 
-## Install Refscope
+## Install CADEX
 
 1. Open the [Releases](https://github.com/samiakrj/game-code-asset-dependencies/releases) page.
-2. Download `Refscope-win-Setup.exe` and start it.
+2. Download `CADEX-win-Setup.exe` and start it.
 3. If Windows SmartScreen shows a warning, click **More info**, then click **Run anyway**. The installer has no code signature.
 
-Refscope starts after the installation. To update it, select **Help** > **Check for updates**.
-To use Refscope, read the [User guide](guides/dependency-explorer.md).
+CADEX starts after the installation. To update it, select **Help** > **Check for updates**.
+To use CADEX, read the [User guide](guides/dependency-explorer.md).
 
 | Requirement | Version |
 | --- | --- |

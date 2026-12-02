@@ -25,7 +25,7 @@ public sealed class GraphRenderer : NativeWebView
         EnvironmentRequested += (_, args) =>
         {
             if (args is WindowsWebView2EnvironmentRequestedEventArgs windows)
-                windows.UserDataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Refscope", "WebView2");
+                windows.UserDataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CADEX", "WebView2");
         };
         NavigationCompleted += async (_, args) =>
         {

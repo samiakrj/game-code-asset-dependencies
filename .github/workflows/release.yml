@@ -57,8 +57,8 @@ jobs:
 
       - name: Create the installer
         run: >
-          dotnet vpk pack --packId Refscope --packVersion ${{ steps.version.outputs.value }} --packTitle Refscope
-          --packDir publish --mainExe Refscope.exe --icon assets/refscope.ico --releaseNotes notes.md -o releases
+          dotnet vpk pack --packId CADEX --packVersion ${{ steps.version.outputs.value }} --packTitle CADEX
+          --packDir publish --mainExe CADEX.exe --icon assets/cadex.ico --releaseNotes notes.md -o releases
 
       # Unity Package Manager installs a tarball whose root folder is "package".
       - name: Pack the Unity exporter
@@ -66,14 +66,14 @@ jobs:
         run: |
           New-Item -ItemType Directory unity-package | Out-Null
           Copy-Item -Recurse unity/com.gamedev.asset-dependency-visualizer unity-package/package
-          tar -czf releases/refscope-exporter-${{ steps.version.outputs.value }}.tgz -C unity-package package
+          tar -czf releases/cadex-exporter-${{ steps.version.outputs.value }}.tgz -C unity-package package
 
       - name: Publish the release
         run: >
           dotnet vpk upload github --repoUrl ${{ github.server_url }}/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
-          --publish --releaseName "Refscope ${{ steps.version.outputs.value }}" --tag v${{ steps.version.outputs.value }} ${{ steps.version.outputs.pre }} -o releases
+          --publish --releaseName "CADEX ${{ steps.version.outputs.value }}" --tag v${{ steps.version.outputs.value }} ${{ steps.version.outputs.pre }} -o releases
 
       - name: Attach the Unity exporter
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload v${{ steps.version.outputs.value }} releases/refscope-exporter-${{ steps.version.outputs.value }}.tgz
+        run: gh release upload v${{ steps.version.outputs.value }} releases/cadex-exporter-${{ steps.version.outputs.value }}.tgz

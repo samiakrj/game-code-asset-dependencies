@@ -27,6 +27,8 @@ CI has two jobs that run at the same time:
 - **.NET build and test** builds the solution and runs the .NET tests.
 - **Documentation** runs DocFX.
 
+After a push to `main`, the **Publish documentation** job publishes the site to GitHub Pages.
+
 If one job fails, open the run and select **Re-run failed jobs**.
 To run one job manually, open **Actions** > **CI** > **Run workflow** and select the job.
 
@@ -55,6 +57,32 @@ Before you push documentation changes, run:
 dotnet tool restore
 dotnet docfx docfx.json --warningsAsErrors
 ```
+
+### Update the screenshots
+
+`tools/capture-screenshots.ps1` captures the user-guide screenshots. It clicks and types in the CADEX window.
+
+Prerequisites:
+
+- A Debug build: `dotnet build src/DependencyExplorer.Desktop`.
+- The Unity Editor version in `tests/CodeGraphFixtures/ControlledUnityProject/ProjectSettings/ProjectVersion.txt`.
+- The demo Unity project in `C:\Demo\SampleGame`. To create it, run `pwsh tools/make-demo-project.ps1`. Then open it in CADEX and click **Analyze** one time.
+- A monitor at 100 % scale.
+
+To update the screenshots:
+
+1. Close CADEX and Unity.
+2. Run the script in Windows PowerShell 5.1. Set `-Display` to the monitor at 100 % scale. Omit it if the main monitor is at 100 %.
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File tools/capture-screenshots.ps1 -Out <raw folder> -Display DISPLAY2
+   ```
+
+3. Do not use the mouse or the keyboard until the script stops.
+4. Draw the numbered boxes: `dotnet run tools/annotate-screenshots.cs -- <raw folder>`.
+5. Examine each image in `docs/images`. If a control moved, change its box in `tools/screenshots.json` and its click in the script.
+
+The script writes `hero-light.png` and `hero-dark.png` directly to `docs/images`. At the end, it restores your CADEX settings and the exporter package of the demo project.
 
 ## Open a Pull Request
 
