@@ -65,8 +65,8 @@ dotnet docfx docfx.json --warningsAsErrors
 Prerequisites:
 
 - A Debug build: `dotnet build src/DependencyExplorer.Desktop`.
-- The demo Unity project in `C:\Demo\SampleGame`. It is a git repository with three uncommitted changes: `Health.cs` changed, and `PowerUp.cs` and its `.meta` file added.
-- The Unity Editor version of the demo project.
+- The Unity Editor version in `tests/CodeGraphFixtures/ControlledUnityProject/ProjectSettings/ProjectVersion.txt`.
+- The demo Unity project in `C:\Demo\SampleGame`. To create it, run `pwsh tools/make-demo-project.ps1`. Then open it in CADEX and click **Analyze** one time.
 - A monitor at 100 % scale.
 
 To update the screenshots:
