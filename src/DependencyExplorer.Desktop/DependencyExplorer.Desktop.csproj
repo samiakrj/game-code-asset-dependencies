@@ -5,9 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <AssemblyName>Refscope</AssemblyName>
+    <AssemblyName>CADEX</AssemblyName>
     <RootNamespace>DependencyExplorer.Desktop</RootNamespace>
-    <ApplicationIcon>../../assets/refscope.ico</ApplicationIcon>
+    <ApplicationIcon>../../assets/cadex.ico</ApplicationIcon>
     <!-- The hosted AnalysisApi is built with and without the runtime identifier. Only its apphost,
          deps.json and runtimeconfig.json collide, and the desktop application uses none of them. -->
     <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
@@ -19,7 +19,7 @@
     <PackageReference Include="Velopack" Version="1.2.161" />
     <ProjectReference Include="../DependencyExplorer.Core/DependencyExplorer.Core.csproj" />
     <Content Include="Renderer/Web/**/*" CopyToOutputDirectory="PreserveNewest" />
-    <AvaloniaResource Include="../../assets/refscope.ico" Link="Assets/refscope.ico" />
+    <AvaloniaResource Include="../../assets/cadex.ico" Link="Assets/cadex.ico" />
     <InternalsVisibleTo Include="DependencyExplorer.Desktop.Smoke" />
   </ItemGroup>
 </Project>

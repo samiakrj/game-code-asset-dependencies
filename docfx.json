@@ -56,6 +56,11 @@
           "**/bin/**",
           "**/obj/**"
         ]
+      },
+      {
+        "files": [
+          "assets/logo.svg"
+        ]
       }
     ],
     "dest": "docs/_site",
@@ -65,9 +70,10 @@
     ],
     "disableGitFeatures": true,
     "globalMetadata": {
-      "_appName": "Game Code Asset Dependencies",
-      "_appTitle": "Game Code Asset Dependencies",
-      "_enableSearch": true
+      "_appName": "CADEX",
+      "_appTitle": "CADEX",
+      "_enableSearch": true,
+      "_appFaviconPath": "assets/logo.svg"
     }
   }
 }

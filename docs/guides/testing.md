@@ -46,7 +46,7 @@ The test writes actual JSON under `TestResults/CodeGraph/`.
 
 ## Unity code-to-asset fixture
 
-1. Create a new disposable project that meets the [requirements](../getting-started.md#install-refscope).
+1. Create a new disposable project that meets the [requirements](../getting-started.md#install-cadex).
 2. Install the local exporter package.
 3. Copy `tests/CodeGraphFixtures/CodeAssetLinks` to `Assets/CodeAssetLinks` in that project.
 4. Close the Unity project.

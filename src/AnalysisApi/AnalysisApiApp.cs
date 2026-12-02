@@ -14,7 +14,7 @@ public static class AnalysisApiApp
         var builder = WebApplication.CreateBuilder(args);
         builder.Services.AddOpenApi(options => options.AddDocumentTransformer((document, _, _) =>
         {
-            document.Info.Title = "Game Code Asset Dependencies Analysis API";
+            document.Info.Title = "CADEX Analysis API";
             document.Info.Description = "Creates asset graphs, code graphs, and code-to-asset edges for local Unity projects. "
                 + "Unity operations use the /api/unity routes.";
             return Task.CompletedTask;
@@ -69,7 +69,7 @@ public static class AnalysisApiApp
         app.UseSwaggerUI(options =>
         {
             options.SwaggerEndpoint("/openapi/v1.json", "Analysis API v1");
-            options.DocumentTitle = "Game Code Asset Dependencies API";
+            options.DocumentTitle = "CADEX API";
             options.DisplayRequestDuration();
         });
         app.MapGet("/", () => TypedResults.Redirect("/swagger")).ExcludeFromDescription();

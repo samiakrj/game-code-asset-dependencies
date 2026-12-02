@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="assets/logo.svg" alt="Refscope logo" width="120">
+  <img src="assets/logo.svg" alt="CADEX logo" width="120">
 </p>
 
-<h1 align="center">Refscope</h1>
+<h1 align="center">CADEX</h1>
 
 <p align="center">
-  <strong>Dependency explorer for game projects.</strong><br>
+  <strong>Code-Asset Dependency Explorer for game projects.</strong><br>
   See what every asset and C# type in your Unity project uses, and what uses it.
 </p>
 
@@ -21,21 +21,21 @@
   <a href="#install">Install</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/guides/dependency-explorer.md">User guide</a> ·
-  <a href="docs/index.md">Documentation</a> ·
+  <a href="https://samiakrj.github.io/game-code-asset-dependencies/">Documentation</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
-  <img src="docs/images/hero-light.png" alt="Refscope shows the dependencies of Player.prefab in a sample Unity project.">
+  <img src="docs/images/hero-light.png" alt="CADEX shows the dependencies of Player.prefab in a sample Unity project.">
 </picture>
 
-## Why Refscope
+## Why CADEX
 
 A Unity project connects assets and code in many ways. A prefab uses a script. A script holds a reference to a prefab. A material uses a texture.
 Before you delete, rename, or change a file, you must know what it touches. Unity does not show you this.
 
-Refscope reads the saved assets and the C# source code. It builds three graphs and lets you explore them.
+CADEX reads the saved assets and the C# source code. It builds three graphs and lets you explore them.
 
 ## Features
 
@@ -44,24 +44,24 @@ Refscope reads the saved assets and the C# source code. It builds three graphs a
 - **Impact analysis.** See every asset and type that a change can affect, before you make the change.
 - **Code-to-asset links.** Find the serialized fields, `Resources.Load` calls, and Addressables keys that connect code to assets. Each link shows its file and line.
 - **Git changes.** Show only the nodes of uncommitted files, of one commit, or of all changes since a commit.
-- **Fast updates.** Refscope runs Unity only when assets, settings, or the C# file list change. Other C# changes take a few seconds.
-- **Diagnostics.** Refscope tells you which references it cannot resolve, and why.
+- **Fast updates.** CADEX runs Unity only when assets, settings, or the C# file list change. Other C# changes take a few seconds.
+- **Diagnostics.** CADEX tells you which references it cannot resolve, and why.
 - **Light and dark themes**, keyboard shortcuts, and automatic updates.
 
 ## Install
 
-1. Download `Refscope-win-Setup.exe` from the [latest release](https://github.com/samiakrj/game-code-asset-dependencies/releases/latest).
+1. Download `CADEX-win-Setup.exe` from the [latest release](https://github.com/samiakrj/game-code-asset-dependencies/releases/latest).
 2. Start the installer.
 3. If Windows SmartScreen shows a warning, click **More info**, then click **Run anyway**. The installer has no code signature.
 
-Refscope needs Windows 10 or 11 and the Unity Editor version that your project uses.
+CADEX needs Windows 10 or 11 and the Unity Editor version that your project uses.
 To update, select **Help** > **Check for updates**.
 
 ## Quick start
 
 1. Save your work in Unity. For the first analysis, close the project in Unity.
-2. Start Refscope and click **Open project…**. Select the Unity project folder.
-3. Click **Analyze**. When Refscope asks to install its exporter package, click **Install package**.
+2. Start CADEX and click **Open project…**. Select the Unity project folder.
+3. Click **Analyze**. When CADEX asks to install its exporter package, click **Install package**.
 4. Select a node in the **Explorer**. The graph shows its dependencies.
 
 The [User guide](docs/guides/dependency-explorer.md) shows each step with screenshots.
@@ -102,13 +102,15 @@ To create graphs from a terminal, use the [CLI](docs/guides/code-extraction.md).
 
 ## Documentation
 
+Read the documentation site at <https://samiakrj.github.io/game-code-asset-dependencies/>.
+
 | Guide | Content |
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Install, build, and the first analysis. |
 | [User guide](docs/guides/dependency-explorer.md) | The desktop application, step by step. |
 | [Analysis API](docs/guides/analysis-api.md) | HTTP routes, errors, and cancellation. |
 | [Code extraction](docs/guides/code-extraction.md) | The CLI and the .NET library. |
-| [Asset linking](docs/guides/asset-linking.md) | How Refscope finds code-to-asset links. |
+| [Asset linking](docs/guides/asset-linking.md) | How CADEX finds code-to-asset links. |
 | [Architecture](docs/architecture.md) | The components and the data flow. |
 | [Testing](docs/guides/testing.md) and [Releasing](docs/guides/releasing.md) | For contributors. |
 
@@ -118,7 +120,7 @@ To build the documentation site, run `dotnet tool restore`, then `dotnet docfx d
 
 | Folder | Content |
 | --- | --- |
-| `src/DependencyExplorer.Desktop` | The Refscope desktop application (Avalonia). |
+| `src/DependencyExplorer.Desktop` | The CADEX desktop application (Avalonia). |
 | `src/DependencyExplorer.Core` | View models and graph adapters. |
 | `src/AnalysisApi` | The HTTP API that runs Unity and the extractor. |
 | `src/GraphExtraction` | Roslyn code graph and code-to-asset edges. |
@@ -135,7 +137,7 @@ To report a problem, open an [issue](https://github.com/samiakrj/game-code-asset
 
 ## License
 
-Refscope uses the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE).
+CADEX uses the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE).
 For the licenses of the third-party software, see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-Refscope uses [Avalonia](https://avaloniaui.net/), [FluentAvalonia](https://github.com/amwx/FluentAvalonia), [Cytoscape.js](https://js.cytoscape.org/), [Roslyn](https://github.com/dotnet/roslyn), and [Velopack](https://velopack.io/).
+CADEX uses [Avalonia](https://avaloniaui.net/), [FluentAvalonia](https://github.com/amwx/FluentAvalonia), [Cytoscape.js](https://js.cytoscape.org/), [Roslyn](https://github.com/dotnet/roslyn), and [Velopack](https://velopack.io/).

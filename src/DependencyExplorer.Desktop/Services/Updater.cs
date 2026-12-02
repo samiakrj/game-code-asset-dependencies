@@ -18,7 +18,7 @@ internal static class Updater
             var probe = new UpdateManager(new GithubSource(repositoryUrl, null, false));
             if (!probe.IsInstalled)
             {
-                report(new(NoticeSeverity.Informational, "Updates need the installed app", "Install Refscope from the GitHub releases to get updates."));
+                report(new(NoticeSeverity.Informational, "Updates need the installed app", "Install CADEX from the GitHub releases to get updates."));
                 return;
             }
             var manager = probe.CurrentVersion?.IsPrerelease == true
@@ -26,12 +26,12 @@ internal static class Updater
                 : probe;
             if (await manager.CheckForUpdatesAsync() is not { } update)
             {
-                report(new(NoticeSeverity.Success, "Refscope is up to date", $"Version {manager.CurrentVersion} is the latest release."));
+                report(new(NoticeSeverity.Success, "CADEX is up to date", $"Version {manager.CurrentVersion} is the latest release."));
                 return;
             }
             var version = update.TargetFullRelease.Version.ToString();
             if (!await dialogs.ConfirmUpdateAsync(version)) return;
-            report(new(NoticeSeverity.Informational, "Downloading the update", $"Refscope restarts when version {version} is ready."));
+            report(new(NoticeSeverity.Informational, "Downloading the update", $"CADEX restarts when version {version} is ready."));
             await manager.DownloadUpdatesAsync(update);
             beforeRestart();
             manager.ApplyUpdatesAndRestart(update);

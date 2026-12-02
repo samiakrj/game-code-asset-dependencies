@@ -24,11 +24,11 @@ The release notes are the `CHANGELOG.md` section of the version. If that section
 
 | File | Contents |
 | --- | --- |
-| `Refscope-win-Setup.exe` | The installer. It installs Refscope for the current user and adds a Start menu shortcut. |
-| `Refscope-win-Portable.zip` | The same application. Extract it and run `Refscope.exe`. |
-| `Refscope-<version>-full.nupkg` | The full update package. The application downloads it to update. |
-| `Refscope-<version>-delta.nupkg` | The changes since the last release. The first release has no delta package. |
-| `refscope-exporter-<version>.tgz` | The Unity exporter package. In Unity, use **Package Manager** > **+** > **Install package from tarball**. |
+| `CADEX-win-Setup.exe` | The installer. It installs CADEX for the current user and adds a Start menu shortcut. |
+| `CADEX-win-Portable.zip` | The same application. Extract it and run `CADEX.exe`. |
+| `CADEX-<version>-full.nupkg` | The full update package. The application downloads it to update. |
+| `CADEX-<version>-delta.nupkg` | The changes since the last release. The first release has no delta package. |
+| `cadex-exporter-<version>.tgz` | The Unity exporter package. In Unity, use **Package Manager** > **+** > **Install package from tarball**. |
 
 ## Updates
 
@@ -47,7 +47,7 @@ Windows SmartScreen shows a warning when you start the installer. Click **More i
 ```powershell
 dotnet tool restore
 dotnet publish src/DependencyExplorer.Desktop -c Release -r win-x64 --self-contained -p:Version=0.1.0 -o publish
-dotnet vpk pack --packId Refscope --packVersion 0.1.0 --packTitle Refscope --packDir publish --mainExe Refscope.exe --icon assets/refscope.ico -o releases
+dotnet vpk pack --packId CADEX --packVersion 0.1.0 --packTitle CADEX --packDir publish --mainExe CADEX.exe --icon assets/cadex.ico -o releases
 ```
 
 The `releases` folder then contains the installer and the portable archive.

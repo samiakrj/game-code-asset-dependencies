@@ -73,7 +73,7 @@ public sealed class ApiContractTests
             "POST /api/unity/analysis AnalyzeUnityProject",
         }, operationIds);
         var schemas = openApiDocument.RootElement.GetProperty("components").GetProperty("schemas");
-        Assert.AreEqual("Game Code Asset Dependencies Analysis API", openApiDocument.RootElement.GetProperty("info").GetProperty("title").GetString());
+        Assert.AreEqual("CADEX Analysis API", openApiDocument.RootElement.GetProperty("info").GetProperty("title").GetString());
         Assert.IsTrue(schemas.TryGetProperty("UnityProjectRequest", out _));
         Assert.AreEqual("number", schemas.GetProperty("ExtractionResult").GetProperty("properties").GetProperty("durationSeconds")
             .GetProperty("type").GetString(), "Numbers must not also be documented as strings.");

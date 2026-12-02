@@ -31,7 +31,7 @@ public sealed class SettingsStore(string? path)
 
     /// <summary>The settings file in the user's application data folder.</summary>
     public static string DefaultPath { get; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Refscope", "settings.json");
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CADEX", "settings.json");
 
     /// <summary>Returns the saved settings. A missing or unreadable file gives the defaults. A damaged file is kept as <c>.bak</c>.</summary>
     /// <remarks>The window reads the settings at startup, so this method does not throw for a bad file.</remarks>
