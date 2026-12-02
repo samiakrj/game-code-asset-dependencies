@@ -32,7 +32,7 @@
 
 ## Video demo
 
-[![Watch the CADEX video demo on YouTube](https://img.youtube.com/vi/LIFQLLG6twc/maxresdefault.jpg)](https://youtu.be/LIFQLLG6twc)
+[![Watch the CADEX video demo on YouTube](docs/images/video-thumbnail.jpg)](https://youtu.be/LIFQLLG6twc)
 
 ## Why CADEX
 
