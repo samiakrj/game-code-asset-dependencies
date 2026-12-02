@@ -58,6 +58,32 @@ dotnet tool restore
 dotnet docfx docfx.json --warningsAsErrors
 ```
 
+### Update the screenshots
+
+`tools/capture-screenshots.ps1` captures the user-guide screenshots. It clicks and types in the CADEX window.
+
+Prerequisites:
+
+- A Debug build: `dotnet build src/DependencyExplorer.Desktop`.
+- The demo Unity project in `C:\Demo\SampleGame`. It is a git repository with three uncommitted changes: `Health.cs` changed, and `PowerUp.cs` and its `.meta` file added.
+- The Unity Editor version of the demo project.
+- A monitor at 100 % scale.
+
+To update the screenshots:
+
+1. Close CADEX and Unity.
+2. Run the script in Windows PowerShell 5.1. Set `-Display` to the monitor at 100 % scale. Omit it if the main monitor is at 100 %.
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File tools/capture-screenshots.ps1 -Out <raw folder> -Display DISPLAY2
+   ```
+
+3. Do not use the mouse or the keyboard until the script stops.
+4. Draw the numbered boxes: `dotnet run tools/annotate-screenshots.cs -- <raw folder>`.
+5. Examine each image in `docs/images`. If a control moved, change its box in `tools/screenshots.json` and its click in the script.
+
+The script writes `hero-light.png` and `hero-dark.png` directly to `docs/images`. At the end, it restores your CADEX settings and the exporter package of the demo project.
+
 ## Open a Pull Request
 
 Push the branch to your fork or the project repository:
