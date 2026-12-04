@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <Version>0.1.0</Version>
+    <Version>1.0.0-beta</Version>
     <Product>CADEX</Product>
     <Company>CADEX contributors</Company>
     <Copyright>Copyright 2026 The CADEX contributors</Copyright>
