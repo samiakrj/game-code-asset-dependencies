@@ -10,7 +10,7 @@ The project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The Apache-2.0 license in `LICENSE`, and a `NOTICE` file.
 - `THIRD-PARTY-NOTICES.md` with the licenses of the shipped NuGet packages and Cytoscape.js. Run `pwsh tools/update-third-party-notices.ps1` to update it.
-- A root `Directory.Build.props` with version 0.1.0 and the CADEX product metadata.
+- A root `Directory.Build.props` with version 1.0.0-beta and the CADEX product metadata.
 - The CADEX logo in `assets/logo.svg`, a monochrome variant in `assets/logo-mono.svg`, and `assets/cadex.ico`. Run `dotnet run tools/make-icon.cs` to create the icon again.
 - A `LICENSE.md` file in the Unity exporter package.
 - A start page with the recent projects. It shows while no project is open.
